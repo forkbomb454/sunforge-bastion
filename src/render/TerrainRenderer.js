@@ -290,19 +290,50 @@ export class TerrainRenderer {
         const len = Math.hypot(b.x - a.x, b.y - a.y);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
         const samples = Math.max(1, Math.floor(len / 12));
+        const span = [];
         for (let k = 0; k <= samples; k++) {
           const t = k / samples;
           const px = a.x + (b.x - a.x) * t;
           const py = a.y + (b.y - a.y) * t;
-          if (!insideWaterEllipse(w, px, py, -2)) continue;
+          if (insideWaterEllipse(w, px, py, -2)) span.push({ px, py, k });
+        }
+        if (!span.length) continue;
+
+        // Subtle dark drop-shadow beneath bridge deck
+        for (const s of span) {
           g.save();
-          g.translate(px, py);
+          g.translate(s.px, s.py + 5);
           g.rotate(ang);
-          g.fillStyle = k % 2 === 0 ? '#6e4c2e' : '#5e3f24';
+          g.fillStyle = 'rgba(0,0,0,0.32)';
+          g.fillRect(-6, -tw * 0.56, 12, tw * 1.12);
+          g.restore();
+        }
+        // Timber planks & brass side rails
+        for (const s of span) {
+          g.save();
+          g.translate(s.px, s.py);
+          g.rotate(ang);
+          g.fillStyle = s.k % 2 === 0 ? '#6e4c2e' : '#5e3f24';
           g.fillRect(-5, -tw * 0.55, 10, tw * 1.1);
           g.fillStyle = '#d9a441';
           g.fillRect(-6, -tw * 0.56, 12, 3.5);
           g.fillRect(-6, tw * 0.56 - 3.5, 12, 3.5);
+          g.restore();
+        }
+        // Stone bridgehead sills + 4 gleaming brass corner bollards at entry/exit of crossing
+        const ends = [span[0], span[span.length - 1]];
+        for (const end of ends) {
+          g.save();
+          g.translate(end.px, end.py);
+          g.rotate(ang);
+          g.fillStyle = '#8b8374';
+          g.fillRect(-3.5, -tw * 0.61, 7, tw * 1.22);
+          for (const sy of [-tw * 0.56, tw * 0.56]) {
+            g.fillStyle = '#473619';
+            g.beginPath(); g.arc(0, sy, 4.6, 0, Math.PI * 2); g.fill();
+            g.fillStyle = '#ffe169';
+            g.beginPath(); g.arc(-0.5, sy - 0.5, 3, 0, Math.PI * 2); g.fill();
+          }
           g.restore();
         }
       }
@@ -329,6 +360,43 @@ export class TerrainRenderer {
       ctx.stroke();
       ctx.restore();
       this.drawBridges(ctx, state.map);
+    }
+
+    // Subtle animated golden directional chevrons along active lanes
+    if (state.geom && state.geom.lanes) {
+      const laneCount = state.geom.lanes.length;
+      const spacing = 120;
+      const speed = 38;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,225,115,0.42)';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let li = 0; li < laneCount; li++) {
+        if (state.map.dynamicGate && li !== (state.activeGateLane % laneCount)) continue;
+        const pts = state.geom.lanes[li].pts;
+        const offset = (this.time * speed) % spacing;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+          if (segLen < 36) continue;
+          const ang = Math.atan2(b.y - a.y, b.x - a.x);
+          for (let d = offset; d < segLen - 16; d += spacing) {
+            if (d < 16) continue;
+            const t = d / segLen;
+            const cx = a.x + (b.x - a.x) * t;
+            const cy = a.y + (b.y - a.y) * t;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(ang);
+            ctx.beginPath();
+            ctx.moveTo(-4, -5); ctx.lineTo(3, 0); ctx.lineTo(-4, 5);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+      ctx.restore();
     }
 
     // Animated Entry Rift Portals & Spinning Sunforge Core Reactor

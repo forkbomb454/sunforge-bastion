@@ -104,6 +104,7 @@ export function placeTower(state, defId, x, y, saveMgr) {
     damage: 0,
     bankBalance: 0,
     elevated: !!check.elevated,
+    ascended: 0,
     cd: 0,
     turretTimer: 1.5,
     mineTimer: 1.2,
@@ -196,6 +197,57 @@ export function rebuildTowerStats(state, tower, saveMgr) {
     tower.range *= 1.15;
     tower.dmg *= (1.10 + getTalentBonus(p, 'tac_elev') * 0.10);
   }
+
+  // Sunforge Ascendancy I-III endgame scaling
+  const asc = tower.ascended || 0;
+  if (asc > 0) {
+    tower.dmg *= (1 + 0.40 * asc);
+    tower.rate *= (1 + 0.18 * asc);
+    tower.range *= (1 + 0.10 * asc);
+    tower.armorPierce = Math.max(tower.armorPierce || 0, Math.min(0.9, 0.25 * asc));
+    tower.seeStealth = true;
+    tower.antiJam = true;
+  }
+}
+
+export const ASCEND_COSTS = [5500, 9500, 15000];
+
+export function getAscendCost(state, tower, saveMgr) {
+  const rank = tower?.ascended || 0;
+  if (rank >= 3) return 0;
+  const mult = (state.mode.costMult || 1) * (hasRelic(state, 'relic_architect') ? 0.9 : 1);
+  return Math.round(ASCEND_COSTS[rank] * mult);
+}
+
+export function canAscendTower(state, tower, saveMgr) {
+  if (!tower) return { ok: false, cost: 0, nextRank: 0, reason: 'No tower' };
+  const rank = tower.ascended || 0;
+  if (rank >= 3) return { ok: false, cost: 0, nextRank: 3, reason: 'MAX ASCENDANCY' };
+  if (Math.max(...(tower.tiers || [0, 0, 0])) < 5) {
+    return { ok: false, cost: 0, nextRank: rank + 1, reason: 'Requires Tier 5' };
+  }
+  const cost = getAscendCost(state, tower, saveMgr);
+  if (state.gold < cost) {
+    return { ok: false, cost, nextRank: rank + 1, reason: `Need ${cost}g` };
+  }
+  return { ok: true, cost, nextRank: rank + 1 };
+}
+
+export function ascendTower(state, tower, saveMgr) {
+  const check = canAscendTower(state, tower, saveMgr);
+  if (!check.ok) return { ok: false, reason: check.reason };
+  state.gold -= check.cost;
+  tower.invested += check.cost;
+  tower.ascended = (tower.ascended || 0) + 1;
+  rebuildTowerStats(state, tower, saveMgr);
+  evaluateSynergies(state, saveMgr);
+  const roman = 'I'.repeat(tower.ascended);
+  addRing(state, tower.x, tower.y, 74, '#ffe169', 0.65);
+  addParticles(state, tower.x, tower.y, '#ffe169', 14);
+  addFloatingText(state, tower.x, tower.y - 26, `☀ ASCENDED ${roman}!`, '#ffe169', 15);
+  triggerShake(state, 5);
+  state.events.push({ type: 'ascend', rank: tower.ascended });
+  return { ok: true, rank: tower.ascended, cost: check.cost };
 }
 
 export function canUpgradePath(state, tower, pathIdx, saveMgr) {
@@ -246,10 +298,15 @@ export function upgradeTower(state, tower, pathIdx, saveMgr) {
   return { ok: true, cost: check.cost };
 }
 
+export function getSellRefund(state, tower, saveMgr) {
+  if (!tower) return 0;
+  const ratio = Math.min(0.95, ECONOMY.SELL_RATIO + getTalentBonus(saveMgr?.profile, 'eco_sell') * 0.05 + (tower.sellBonus || 0));
+  return Math.round((tower.invested || 0) * ratio + (tower.bankBalance || 0));
+}
+
 export function sellTower(state, tower, saveMgr) {
   if (state.mode.noSell) return { ok: false, reason: 'Selling disabled in Challenge mode' };
-  const ratio = Math.min(0.95, ECONOMY.SELL_RATIO + getTalentBonus(saveMgr?.profile, 'eco_sell') * 0.05 + (tower.sellBonus || 0));
-  const refund = Math.round(tower.invested * ratio + (tower.bankBalance || 0));
+  const refund = getSellRefund(state, tower, saveMgr);
   state.gold += refund;
   state.goldEarned += refund;
   state.towers = state.towers.filter(t => t.id !== tower.id);
@@ -257,6 +314,27 @@ export function sellTower(state, tower, saveMgr) {
   addFloatingText(state, tower.x, tower.y - 12, `+${refund}g`, '#ffe169', 14);
   state.events.push({ type: 'sell' });
   return { ok: true, refund };
+}
+
+export function findSmartPlacementSpot(state, defId, isHero = false) {
+  if (!state || !state.map) return { x: 480, y: 300 };
+  for (const p of (state.map.elevatedPads || [])) {
+    if (canPlaceUnit(state, defId, p.x, p.y, isHero).ok) {
+      return { x: p.x, y: p.y };
+    }
+  }
+  for (let rad = 0; rad <= 384; rad += 32) {
+    const steps = rad === 0 ? 1 : 12;
+    for (let i = 0; i < steps; i++) {
+      const ang = (Math.PI * 2 * i) / steps;
+      const x = Math.max(48, Math.min(912, Math.round(480 + Math.cos(ang) * rad)));
+      const y = Math.max(48, Math.min(552, Math.round(300 + Math.sin(ang) * rad)));
+      if (canPlaceUnit(state, defId, x, y, isHero).ok) {
+        return { x, y };
+      }
+    }
+  }
+  return { x: 480, y: 300 };
 }
 
 export function collectBank(state, tower) {

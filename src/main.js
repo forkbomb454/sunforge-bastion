@@ -6,7 +6,7 @@ import { TOWER_LIST } from './data/towers.js';
 import { SaveManager } from './storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from './engine/GameState.js';
 import { Simulation } from './engine/Simulation.js';
-import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats } from './engine/TowerSystem.js';
+import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats, ascendTower, findSmartPlacementSpot, TARGET_MODES } from './engine/TowerSystem.js';
 import { deployHero, buyHeroLevel, triggerHeroAbility, rebuildHeroStats } from './engine/HeroSystem.js';
 import { evaluateSynergies } from './engine/CombatSystem.js';
 import { TerrainRenderer } from './render/TerrainRenderer.js';
@@ -144,16 +144,18 @@ const hudUI = new HudUI(saveMgr, {
     if (!state) return;
     sound.click();
     if (state.hero) {
-      selectedTowerId = state.hero.id; selectedObsId = null;
+      selectedTowerId = state.hero.id; selectedObsId = null; selectedEnemyId = null;
       placement.active = false;
       hudUI.setTab('inspect');
     } else {
-      placement = { active: true, defId: state.heroId, isHero: true, x: 480, y: 300 };
+      const spot = findSmartPlacementSpot(state, state.heroId, true);
+      placement = { active: true, defId: state.heroId, isHero: true, x: spot.x, y: spot.y };
     }
   },
   onSelectTowerShop: (defId) => {
     sound.click();
-    placement = { active: true, defId, isHero: false, x: 480, y: 300 };
+    const spot = findSmartPlacementSpot(state, defId, false);
+    placement = { active: true, defId, isHero: false, x: spot.x, y: spot.y };
   },
   onConfirmPlacement: () => attemptPlace(placement.x, placement.y),
   onCancelPlacement: () => { placement.active = false; sound.click(); },
@@ -161,6 +163,17 @@ const hudUI = new HudUI(saveMgr, {
     const res = upgradeTower(state, t, pi, saveMgr);
     if (res.ok) { haptic(18); hudUI.inspKey = ''; hudUI.toast(`Upgraded to ${t.tiers.join('-')}`); }
     else hudUI.toast(res.reason);
+  },
+  onAscendTower: (t) => {
+    const res = ascendTower(state, t, saveMgr);
+    if (res.ok) { haptic(28); hudUI.inspKey = ''; hudUI.toast(`☀ Ascended Rank ${res.rank}!`); }
+    else hudUI.toast(res.reason);
+  },
+  onToggleMute: () => {
+    saveMgr.profile.settings.muted = !saveMgr.profile.settings.muted;
+    saveMgr.saveProfile();
+    sound.applySettings(saveMgr.profile.settings);
+    hudUI.invalidateAll();
   },
   onSellTower: (t) => {
     const res = sellTower(state, t, saveMgr);
@@ -267,7 +280,11 @@ canvas.addEventListener('pointerdown', (e) => {
   if (placement.active) {
     placement.x = pt.x;
     placement.y = pt.y;
-    if (!isTouch) attemptPlace(pt.x, pt.y);
+    if (isTouch) {
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    } else {
+      attemptPlace(pt.x, pt.y);
+    }
     return;
   }
 
@@ -285,7 +302,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   // Select Hero
   if (state.hero && Math.hypot(pt.x - state.hero.x, pt.y - state.hero.y) <= 24) {
-    selectedTowerId = state.hero.id; selectedObsId = null;
+    selectedTowerId = state.hero.id; selectedObsId = null; selectedEnemyId = null;
     hudUI.setTab('inspect');
     return;
   }
@@ -293,7 +310,7 @@ canvas.addEventListener('pointerdown', (e) => {
   // Select Tower
   for (const t of state.towers) {
     if (Math.hypot(pt.x - t.x, pt.y - t.y) <= t.radius + 8) {
-      selectedTowerId = t.id; selectedObsId = null;
+      selectedTowerId = t.id; selectedObsId = null; selectedEnemyId = null;
       hudUI.setTab('inspect');
       return;
     }
@@ -340,12 +357,28 @@ window.addEventListener('keydown', (e) => {
     if (state.paused) hudUI.showPause(state); else hudUI.hidePause();
     return;
   }
+  if (k === 'M') {
+    hudUI.cb.onToggleMute?.();
+    return;
+  }
+  if (e.code === 'Tab') {
+    const sel = state.towers.find(x => x.id === selectedTowerId) || (state.hero && state.hero.id === selectedTowerId ? state.hero : null);
+    if (sel) {
+      e.preventDefault();
+      const idx = TARGET_MODES.indexOf(sel.targetMode);
+      sel.targetMode = TARGET_MODES[(idx + 1) % TARGET_MODES.length];
+      hudUI.inspKey = '';
+      hudUI.toast(`Target: ${sel.targetMode}`);
+    }
+    return;
+  }
   if (e.code === 'Space') { e.preventDefault(); sim?.startNextWave(); return; }
   if (k === 'F') { state.speed = state.speed === 1 ? 2 : (state.speed === 2 ? 3 : 1); return; }
 
   const match = TOWER_LIST.find(t => t.hotkey === k);
   if (match && saveMgr.isTowerUnlocked(match.id)) {
-    placement = { active: true, defId: match.id, isHero: false, x: 480, y: 300 };
+    const spot = findSmartPlacementSpot(state, match.id, false);
+    placement = { active: true, defId: match.id, isHero: false, x: spot.x, y: spot.y };
   }
 });
 
@@ -383,6 +416,8 @@ window.__SUNFORGE__ = {
   getProfile: () => saveMgr.profile,
   getMode: () => mode,
   placeTestTower: (id, x, y) => placeTower(state, id, x, y, saveMgr),
+  ascendTower: (t) => ascendTower(state, t, saveMgr),
+  findSmartSpot: (id) => findSmartPlacementSpot(state, id, false),
   offerRelicDraft: () => offerRelicDraft(state),
   pickRelic: (id) => {
     const ok = pickRelic(state, id);

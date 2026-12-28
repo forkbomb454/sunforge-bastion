@@ -176,6 +176,7 @@ export function serializeState(state) {
     xp: Math.round(u.xp || 0),
     bankBalance: Math.round(u.bankBalance || 0),
     elevated: !!u.elevated,
+    ascended: u.ascended || 0,
     abCd: u.abCd ? { ...u.abCd } : {},
     abilityCd: u.abilityCd || 0
   });
@@ -277,6 +278,7 @@ export function deserializeState(snapshot, saveMgr, rebuildTowerStats, rebuildHe
       damage: td.damage || 0,
       bankBalance: td.bankBalance || 0,
       elevated: !!td.elevated,
+      ascended: td.ascended || 0,
       cd: 0, turretTimer: 2, mineTimer: 2, summonTimer: 2, fireRingTimer: 2,
       jamTimer: 0, slowTimer: 0, overclockTimer: 0, abilityCd: td.abilityCd || 0,
       recoil: 0, muzzleFlash: 0, beamTargetId: 0, beamRamp: 0,

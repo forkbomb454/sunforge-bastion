@@ -1,6 +1,7 @@
 // SUNFORGE: BASTION PROTOCOL — Key-Diffed Non-Thrashing HUD, Shop, 3-Path Inspector, Ability Dock, DPS Meter & End Screens
 
 import { DAMAGE_META, HERO_XP_TABLE, getMasteryRank } from '../config/balance.js';
+import { tr, TAB_LABELS, UI_TEXT } from '../config/i18n.js';
 import { TOWER_LIST, TOWER_DEFS, SYNERGY_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { RELIC_DEFS } from '../data/progression.js';
@@ -9,7 +10,7 @@ import { BOSS_DEFS } from '../data/bosses.js';
 import { getTowerBaseCost, getUpgradeCost } from '../engine/GameState.js';
 import { getWavePreview } from '../engine/WaveDirector.js';
 import { getActiveBossHUD } from '../engine/BossSystem.js';
-import { TARGET_MODES, ABILITY_META, canUpgradePath, canPlaceUnit } from '../engine/TowerSystem.js';
+import { TARGET_MODES, ABILITY_META, canUpgradePath, canPlaceUnit, canAscendTower, getAscendCost, getSellRefund } from '../engine/TowerSystem.js';
 import { getHeroDeployCost, getHeroGoldLevelCost } from '../engine/HeroSystem.js';
 import { paintPortrait, paintEnemyPortrait } from '../render/UnitRenderer.js';
 
@@ -27,13 +28,14 @@ export class HudUI {
     this.waveKey = '';
     this.dpsKey = '';
     this.placeKey = '';
+    this.langKey = '';
     this.toastTimer = null;
   }
 
   bind(doc) {
     const ids = [
       'hudRoot', 'hudLives', 'hudWard', 'hudGold', 'hudWave', 'btnRelicDraft',
-      'btnSpeed', 'btnAuto', 'btnSendWave', 'btnPause', 'btnHome',
+      'btnSpeed', 'btnAuto', 'btnSendWave', 'btnMute', 'btnPause', 'btnHome',
       'bossBarWrap', 'waveStrip', 'placeBanner', 'toastBanner',
       'abilityDock', 'mapMechDock', 'sidebarTabs', 'sidebarBody',
       'waveOverlay', 'relicOverlay', 'pauseOverlay', 'endOverlay'
@@ -43,6 +45,7 @@ export class HudUI {
     this.els.btnSpeed?.addEventListener('click', () => this.cb.onCycleSpeed());
     this.els.btnAuto?.addEventListener('click', () => this.cb.onToggleAuto());
     this.els.btnSendWave?.addEventListener('click', () => this.cb.onSendWave());
+    this.els.btnMute?.addEventListener('click', () => this.cb.onToggleMute?.());
     this.els.btnPause?.addEventListener('click', () => this.cb.onTogglePause());
     this.els.btnHome?.addEventListener('click', () => this.cb.onConfirmHome());
     this.els.hudWave?.addEventListener('click', () => this.cb.onOpenWaveIntel?.());
@@ -73,6 +76,7 @@ export class HudUI {
     this.waveKey = '';
     this.dpsKey = '';
     this.placeKey = '';
+    this.langKey = '';
   }
 
   setTab(tab) {
@@ -94,6 +98,14 @@ export class HudUI {
 
   update(state, selTower, selHero, selObs, selEnemy, placement) {
     if (!state || !this.els.hudRoot) return;
+    const lang = this.saveMgr.profile.settings.lang || 'en';
+    if (lang !== this.langKey) {
+      this.langKey = lang;
+      this.els.sidebarTabs?.querySelectorAll('[data-stab]').forEach(b => {
+        const lbl = TAB_LABELS[b.dataset.stab];
+        if (lbl) b.textContent = tr(lang, lbl.en, lbl.ar);
+      });
+    }
 
     // Topbar readouts (lightweight text updates only)
     if (this.els.hudLives) this.els.hudLives.textContent = `♥ ${Math.round(state.lives)}`;
@@ -108,6 +120,18 @@ export class HudUI {
       const hasDraft = !!(state.pendingRelicChoices && state.pendingRelicChoices.length);
       this.els.btnRelicDraft.classList.toggle('hidden', !hasDraft);
     }
+    if (this.els.btnMute) {
+      const muted = !!this.saveMgr.profile.settings.muted;
+      const want = muted ? 'muted' : 'on';
+      if (this.els.btnMute.dataset.state !== want) {
+        this.els.btnMute.dataset.state = want;
+        this.els.btnMute.setAttribute('aria-pressed', muted ? 'true' : 'false');
+        this.els.btnMute.innerHTML = muted
+          ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+          : '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+      }
+      this.els.btnMute.classList.toggle('btn-active', muted);
+    }
     if (this.els.btnSpeed) {
       this.els.btnSpeed.textContent = `${state.speed}x`;
       this.els.btnSpeed.classList.toggle('btn-active', state.speed > 1);
@@ -115,7 +139,18 @@ export class HudUI {
     if (this.els.btnAuto) this.els.btnAuto.classList.toggle('btn-active', state.autoWave);
     if (this.els.btnSendWave) {
       this.els.btnSendWave.disabled = state.waveActive || state.gameOver;
-      this.els.btnSendWave.textContent = state.waveActive ? 'Fighting...' : (state.wave === 0 ? '▶ Start W1' : `▶ W${state.wave + 1}`);
+      const nextBoss = !state.waveActive && ((state.wave + 1) % 20 === 0 || !!state.mode.bossRush);
+      if (state.waveActive) {
+        this.els.btnSendWave.textContent = tr(lang, UI_TEXT.fighting.en, UI_TEXT.fighting.ar);
+      } else if (state.wave === 0) {
+        this.els.btnSendWave.textContent = nextBoss
+          ? tr(lang, '⚠ BOSS W1', '⚠ زعيم م1')
+          : tr(lang, UI_TEXT.startW1.en, UI_TEXT.startW1.ar);
+      } else {
+        this.els.btnSendWave.textContent = nextBoss
+          ? tr(lang, `⚠ BOSS W${state.wave + 1}`, `⚠ زعيم م${state.wave + 1}`)
+          : tr(lang, `▶ W${state.wave + 1}`, `▶ م${state.wave + 1}`);
+      }
     }
 
     // Placement Banner (Android Touch Drop-and-Lock, key-diffed so clicks never swallow)
@@ -239,10 +274,11 @@ export class HudUI {
   }
 
   renderBuildTab(state, placement) {
+    const lang = this.saveMgr.profile.settings.lang || 'en';
     const heroDef = HERO_DEFS[state.heroId];
     const heroCost = getHeroDeployCost(state, this.saveMgr);
     const affordableKey = Math.floor(state.gold / 5);
-    const key = `build:${this.shopCat}:${affordableKey}:${state.hero ? state.hero.level : 'no'}:${placement?.active ? placement.defId : 'none'}`;
+    const key = `build:${lang}:${this.shopCat}:${affordableKey}:${state.hero ? state.hero.level : 'no'}:${placement?.active ? placement.defId : 'none'}`;
     if (key === this.shopKey) return;
     this.shopKey = key;
 
@@ -406,19 +442,26 @@ export class HudUI {
     }
 
     if (!t) {
-      if (this.inspKey === 'empty') return;
-      this.inspKey = 'empty';
-      this.els.sidebarBody.innerHTML = `<div class="plate" style="text-align:center;color:var(--ink-muted);font-size:12px;">Tap any placed Tower, Hero, Enemy, or Obstacle on the battlefield to inspect upgrades, cross-paths, targeting & stats.</div>`;
+      const lang = this.saveMgr.profile.settings.lang || 'en';
+      if (this.inspKey === `empty:${lang}`) return;
+      this.inspKey = `empty:${lang}`;
+      this.els.sidebarBody.innerHTML = `<div class="plate" style="text-align:center;color:var(--ink-muted);font-size:12px;">${tr(lang, UI_TEXT.inspectHint.en, UI_TEXT.inspectHint.ar)}</div>`;
       return;
     }
 
+    const lang = this.saveMgr.profile.settings.lang || 'en';
     const def = TOWER_DEFS[t.defId];
-    const key = `tw:${t.id}:${t.tiers.join('-')}:${t.targetMode}:${Math.floor(state.gold / 5)}:${Math.floor(t.bankBalance || 0)}:${Math.floor(t.damage / 20)}:${t.synergies.length}`;
+    const asc = t.ascended || 0;
+    const isT5 = Math.max(...t.tiers) >= 5;
+    const refund = getSellRefund(state, t, this.saveMgr);
+    const key = `tw:${lang}:${t.id}:${t.tiers.join('-')}:${asc}:${t.targetMode}:${Math.floor(state.gold / 5)}:${Math.floor(t.bankBalance || 0)}:${Math.floor(t.damage / 20)}:${t.synergies.length}:${refund}`;
     if (key === this.inspKey) return;
     this.inspKey = key;
 
     const synNames = t.synergies.map(id => SYNERGY_DEFS.find(s => s.id === id)?.name).filter(Boolean);
     const dmgParts = Object.entries(t.dmgBreakdown || {}).sort((a, b) => b[1] - a[1]);
+    const ascCheck = isT5 ? canAscendTower(state, t, this.saveMgr) : null;
+    const ascCost = isT5 && asc < 3 ? getAscendCost(state, t, this.saveMgr) : 0;
 
     this.els.sidebarBody.innerHTML = `
       <div class="plate" style="display:flex;flex-direction:column;gap:7px;" data-testid="tower-inspector">
@@ -430,7 +473,7 @@ export class HudUI {
               <div class="inspector-sub">${t.kills} kills • ${Math.round(t.damage).toLocaleString()} dmg${t.elevated ? ' • ▲ High Ground' : ''}</div>
             </div>
           </div>
-          <button class="btn btn-sm btn-danger" id="btnSellTower" ${state.mode.noSell ? 'disabled' : ''}>Sell</button>
+          <button class="btn btn-sm btn-danger" id="btnSellTower" data-testid="btn-sell-tower" ${state.mode.noSell ? 'disabled' : ''}>Sell (+${refund}g)</button>
         </div>
         <div class="stat-grid-3">
           <div class="stat-box"><div class="stat-box-k">DMG</div><div class="stat-box-v">${Math.round(t.dmg)}</div></div>
@@ -439,6 +482,7 @@ export class HudUI {
         </div>
         <div class="tag-row">
           <span class="tag amber">${t.dmgType.toUpperCase()}</span>
+          ${asc > 0 ? `<span class="tag amber">☀ Ascended ${'I'.repeat(asc)}</span>` : ''}
           ${t.seeStealth ? '<span class="tag">Stealth Sight</span>' : ''}
           ${t.antiJam ? '<span class="tag">Anti-Jam</span>' : ''}
           ${synNames.map(n => `<span class="tag ember">⚯ ${n}</span>`).join('')}
@@ -447,6 +491,15 @@ export class HudUI {
           ${TARGET_MODES.map(m => `<button class="filter-chip ${t.targetMode === m ? 'active' : ''}" data-tgt="${m}" data-testid="tgt-${m}">${m}</button>`).join('')}
         </div>
         ${t.isBank && t.bankBalance > 0 ? `<button class="btn btn-go" id="btnCollectBank">💰 Collect Vault (${Math.round(t.bankBalance)}g)</button>` : ''}
+        ${isT5 ? (asc < 3 ? `
+          <button class="path-btn ${ascCheck?.ok ? 'affordable' : ''}" id="btnAscendTower" data-testid="btn-ascend-tower" style="border-color:var(--brass-hi);" ${!ascCheck?.ok ? 'disabled' : ''}>
+            <div class="path-tier-row">
+              <span class="path-tier-title" style="color:var(--brass-hi);">☀ Sunforge Ascend ${'I'.repeat(asc + 1)}</span>
+              <span class="path-tier-cost ${ascCheck?.ok ? 'ok' : 'no'}">${ascCost.toLocaleString()}g</span>
+            </div>
+            <div class="path-tier-desc">+40% DMG, +18% SPD, +10% RNG, +25% Armor Pierce, Stealth & Anti-Jam</div>
+          </button>
+        ` : `<div class="plate" style="text-align:center;border-color:var(--brass-hi);color:var(--brass-hi);font-size:11px;font-weight:900;">☀ SUNFORGE ASCENDANCY III (MAX)</div>`) : ''}
         <div style="display:flex;flex-direction:column;gap:6px;">
           ${def.paths.map((path, pi) => {
             const cur = t.tiers[pi];
@@ -475,20 +528,22 @@ export class HudUI {
       </div>
     `;
 
-    paintPortrait(this.els.sidebarBody.querySelector('#inspPort'), t.defId, false, t.tiers);
+    paintPortrait(this.els.sidebarBody.querySelector('#inspPort'), t.defId, false, t.tiers, asc);
     this.els.sidebarBody.querySelectorAll('[data-tgt]').forEach(b => b.addEventListener('click', () => {
       t.targetMode = b.dataset.tgt; this.inspKey = '';
     }));
     this.els.sidebarBody.querySelectorAll('[data-upg]').forEach(b => b.addEventListener('click', () => {
       this.cb.onUpgradeTower(t, Number(b.dataset.upg));
     }));
+    this.els.sidebarBody.querySelector('#btnAscendTower')?.addEventListener('click', () => this.cb.onAscendTower?.(t));
     this.els.sidebarBody.querySelector('#btnSellTower')?.addEventListener('click', () => this.cb.onSellTower(t));
     this.els.sidebarBody.querySelector('#btnCollectBank')?.addEventListener('click', () => this.cb.onCollectBank(t));
   }
 
   renderStatsTab(state) {
+    const lang = this.saveMgr.profile.settings.lang || 'en';
     const relicCount = state.relics ? state.relics.length : 0;
-    const key = `dps:${state.kills}:${Math.floor(state.totalDamage / 50)}:${state.activeSynergies.length}:${state.towers.length}:${relicCount}`;
+    const key = `dps:${lang}:${state.kills}:${Math.floor(state.totalDamage / 50)}:${state.activeSynergies.length}:${state.towers.length}:${relicCount}`;
     if (key === this.dpsKey) return;
     this.dpsKey = key;
 
@@ -542,8 +597,9 @@ export class HudUI {
   }
 
   renderGuideTab(state) {
-    if (this.inspKey === `guide:${state.mapId}`) return;
-    this.inspKey = `guide:${state.mapId}`;
+    const lang = this.saveMgr.profile.settings.lang || 'en';
+    if (this.inspKey === `guide:${lang}:${state.mapId}`) return;
+    this.inspKey = `guide:${lang}:${state.mapId}`;
     this.els.sidebarBody.innerHTML = `
       <div class="plate" style="display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--ink-cream);">
         <div class="section-label">${state.map.name} Mechanic</div>
@@ -557,10 +613,11 @@ export class HudUI {
         <div>• <strong>Regen</strong> → Poison (blocks 80% healing)</div>
         <div>• <strong>Stealth</strong> → Radar Commander, Ranger, Assassin, Sunweaver</div>
         <div>• <strong>Jammers</strong> → Field Medic & Warden cleanse nearby towers</div>
+        <div>• <strong>Ascendancy</strong> → Upgrade any Tier-5 tower to Rank I–III!</div>
       </div>
       <div class="plate" style="font-size:11px;color:var(--ink-cream);">
         <div class="section-label">Controls</div>
-        <div style="margin-top:4px;">Tap/Click Tower → Place (<code>Drop</code> on touch) • Tap any Enemy to inspect • Hotkeys <code>1-0, Q/W/E/R/T/Y/U/I</code> • <code>Space</code> Send Wave • <code>F</code> Speed • <code>P</code>/<code>Esc</code> Pause</div>
+        <div style="margin-top:4px;">${tr(lang, UI_TEXT.guideControls.en, UI_TEXT.guideControls.ar)}</div>
       </div>
     `;
   }
@@ -632,15 +689,16 @@ export class HudUI {
   }
 
   showPause(state) {
+    const lang = this.saveMgr.profile.settings.lang || 'en';
     this.els.pauseOverlay.innerHTML = `
       <div class="screen-overlay" data-testid="pause-menu">
         <div class="modal-panel narrow">
-          <div class="modal-header"><h2 style="margin:0;font-size:18px;font-weight:900;">Match Paused — Wave ${state.wave}</h2></div>
+          <div class="modal-header"><h2 style="margin:0;font-size:18px;font-weight:900;">${tr(lang, UI_TEXT.pausedTitle.en, UI_TEXT.pausedTitle.ar)} ${state.wave}</h2></div>
           <div class="modal-body" style="gap:8px;">
-            <button class="btn btn-primary btn-lg btn-block" id="pzResume">▶ Resume Defense</button>
-            <button class="btn btn-teal btn-block" id="pzSave" data-testid="btn-save-match">💾 Save Match Progress</button>
-            <button class="btn btn-block" id="pzSettings">⚙ Settings & Audio</button>
-            <button class="btn btn-danger btn-block" id="pzQuit">⌂ Quit to Main Menu</button>
+            <button class="btn btn-primary btn-lg btn-block" id="pzResume">${tr(lang, UI_TEXT.resume.en, UI_TEXT.resume.ar)}</button>
+            <button class="btn btn-teal btn-block" id="pzSave" data-testid="btn-save-match">${tr(lang, UI_TEXT.saveMatch.en, UI_TEXT.saveMatch.ar)}</button>
+            <button class="btn btn-block" id="pzSettings">${tr(lang, UI_TEXT.settingsAudio.en, UI_TEXT.settingsAudio.ar)}</button>
+            <button class="btn btn-danger btn-block" id="pzQuit">${tr(lang, UI_TEXT.quitMenu.en, UI_TEXT.quitMenu.ar)}</button>
           </div>
         </div>
       </div>
@@ -656,13 +714,14 @@ export class HudUI {
   }
 
   showEnd(state) {
+    const lang = this.saveMgr.profile.settings.lang || 'en';
     const rw = state.endRewards || { xp: 0, starCores: 0 };
     const total = Math.max(1, Object.values(state.damageByType).reduce((a, b) => a + b, 0));
     this.els.endOverlay.innerHTML = `
       <div class="screen-overlay" data-testid="end-screen">
         <div class="modal-panel narrow">
           <div class="modal-header">
-            <h2 style="margin:0;font-size:20px;font-weight:900;color:${state.victory ? 'var(--brass-hi)' : 'hsl(352,82%,72%)'}">${state.victory ? '🏆 VICTORY!' : '✕ CORE BREACHED'}</h2>
+            <h2 style="margin:0;font-size:20px;font-weight:900;color:${state.victory ? 'var(--brass-hi)' : 'hsl(352,82%,72%)'}">${state.victory ? tr(lang, UI_TEXT.victory.en, UI_TEXT.victory.ar) : tr(lang, UI_TEXT.defeat.en, UI_TEXT.defeat.ar)}</h2>
             <span class="stat-pill stat-wave">Wave ${state.wave}</span>
           </div>
           <div class="modal-body">
@@ -683,9 +742,9 @@ export class HudUI {
             <div style="font-size:12px;color:var(--ink-cream);text-align:center;">Earned +${rw.xp} Commander XP & +${rw.starCores} Star-Cores</div>
           </div>
           <div class="modal-footer">
-            <button class="btn" id="endMenu">⌂ Main Menu</button>
-            ${state.victory ? `<button class="btn btn-teal" id="endEndless">∞ Continue Endless</button>` : ''}
-            <button class="btn btn-primary" id="endRetry">↻ Play Again</button>
+            <button class="btn" id="endMenu">${tr(lang, UI_TEXT.mainMenu.en, UI_TEXT.mainMenu.ar)}</button>
+            ${state.victory ? `<button class="btn btn-teal" id="endEndless">${tr(lang, UI_TEXT.continueEndless.en, UI_TEXT.continueEndless.ar)}</button>` : ''}
+            <button class="btn btn-primary" id="endRetry">${tr(lang, UI_TEXT.playAgain.en, UI_TEXT.playAgain.ar)}</button>
           </div>
         </div>
       </div>

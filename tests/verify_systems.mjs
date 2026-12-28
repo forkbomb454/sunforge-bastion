@@ -14,7 +14,7 @@ import { SaveManager } from '../src/storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from '../src/engine/GameState.js';
 import { Simulation } from '../src/engine/Simulation.js';
 import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy } from '../src/engine/CombatSystem.js';
-import { TARGET_MODES, placeTower, canUpgradePath, upgradeTower, sellTower, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon } from '../src/engine/TowerSystem.js';
+import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, sellTower, getSellRefund, canAscendTower, ascendTower, findSmartPlacementSpot, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon } from '../src/engine/TowerSystem.js';
 import { deployHero, grantHeroXP, triggerHeroAbility, rebuildHeroStats } from '../src/engine/HeroSystem.js';
 import { getActiveBossHUD } from '../src/engine/BossSystem.js';
 import { buildWaveQueue, getWavePreview } from '../src/engine/WaveDirector.js';
@@ -306,6 +306,45 @@ check('500-enemy + 30-tower performance stress test (<12ms avg/tick)', () => {
   console.log(`Stress test: 500 enemies + 30 towers => ${avgMs.toFixed(2)} ms/tick (kills=${st.kills}, dmg=${Math.round(st.totalDamage)}, particles=${st.particles.length})`);
   assert.ok(avgMs < 12, `Tick time too slow: ${avgMs.toFixed(2)}ms`);
   assert.ok(!Number.isNaN(st.totalDamage) && st.totalDamage > 0, 'Combat dealt zero or NaN damage');
+});
+
+// 10. v3.0 Smart Placement on all 12 maps & Sunforge Ascendancy I-III + Sell Refund + Save/Load
+check('v3.0 Smart Placement (12 maps), Ascendancy I-III, sell refund & persistence', () => {
+  const save = new SaveManager();
+  save.resetProfile();
+  save.profile.settings.unlockAll = true;
+  for (const m of MAPS) {
+    const st = createMatchState({ mapId: m.id, modeId: 'standard', heroId: 'vance' }, save);
+    const spot = findSmartPlacementSpot(st, 'marksman', false);
+    assert.ok(canPlaceUnit(st, 'marksman', spot.x, spot.y, false).ok, `${m.id} smart spot (${spot.x},${spot.y}) must be valid`);
+  }
+
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  st.gold = 99999;
+  const tw = placeTower(st, 'marksman', 355, 195, save).tower;
+  assert.ok(!canAscendTower(st, tw, save).ok, 'Pre-T5 tower must NOT ascend');
+
+  for (let i = 0; i < 5; i++) assert.ok(upgradeTower(st, tw, 0, save).ok);
+  const baseDmg = tw.dmg;
+  const baseRate = tw.rate;
+  const baseRange = tw.range;
+  const refundBefore = getSellRefund(st, tw, save);
+
+  assert.ok(canAscendTower(st, tw, save).ok, 'T5 tower must be eligible for Ascendancy');
+  assert.equal(ascendTower(st, tw, save).rank, 1);
+  assert.equal(ascendTower(st, tw, save).rank, 2);
+  assert.equal(ascendTower(st, tw, save).rank, 3);
+  assert.ok(!canAscendTower(st, tw, save).ok, 'Ascendancy must cap at Rank 3');
+
+  assert.ok(tw.dmg > baseDmg * 2.1, `Ascended III dmg should scale (+120%): ${baseDmg} -> ${tw.dmg}`);
+  assert.ok(tw.rate > baseRate * 1.5, `Ascended III rate should scale (+54%): ${baseRate} -> ${tw.rate}`);
+  assert.ok(tw.range > baseRange * 1.25, `Ascended III range should scale (+30%): ${baseRange} -> ${tw.range}`);
+  assert.ok(tw.armorPierce >= 0.74, `Ascended III armorPierce expected >=0.75, got ${tw.armorPierce}`);
+  assert.ok(tw.seeStealth && tw.antiJam, 'Ascended tower must gain seeStealth & antiJam');
+  assert.ok(getSellRefund(st, tw, save) > refundBefore, 'Sell refund must include Ascendancy investment');
+
+  const back = deserializeState(JSON.parse(JSON.stringify(serializeState(st))), save, rebuildTowerStats, rebuildHeroStats);
+  assert.equal(back.towers[0].ascended, 3, 'Ascended rank 3 must persist through Save/Load JSON');
 });
 
 console.log(`SUNFORGE SYSTEMS VERIFICATION PASS (${passed} suites, 0 failures)`);

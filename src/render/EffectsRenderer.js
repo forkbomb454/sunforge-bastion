@@ -1,6 +1,6 @@
-// SUNFORGE: BASTION PROTOCOL — Projectiles, Flame Puffs, Glowing Beams, Particles, Pools, Mines & Ghost Placement
+// SUNFORGE: BASTION PROTOCOL v3.0 — Elemental Projectiles, Flame Puffs, Beams, Particles & Live Synergy Ghost
 
-import { TOWER_DEFS } from '../data/towers.js';
+import { TOWER_DEFS, SYNERGY_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { canPlaceUnit } from '../engine/TowerSystem.js';
 
@@ -51,7 +51,7 @@ export function renderEffects(ctx, state, placement, selectedTrail = '#f5cb3b') 
     ctx.restore();
   }
 
-  // 5. Projectiles & Expanding Flame Stream Puffs
+  // 5. Elemental Projectiles & Expanding Flame Stream Puffs
   for (const p of state.projectiles) {
     ctx.save();
     if (p.isFlamePuff) {
@@ -65,8 +65,56 @@ export function renderEffects(ctx, state, placement, selectedTrail = '#f5cb3b') 
     } else {
       ctx.translate(p.x, p.y);
       ctx.rotate(Math.atan2(p.vy, p.vx));
-      ctx.fillStyle = p.dmgType === 'kinetic' ? (selectedTrail || p.color) : p.color;
-      ctx.beginPath(); ctx.roundRect(-p.r * 1.4, -p.r * 0.55, p.r * 2.8, p.r * 1.1, 3); ctx.fill();
+      const r = p.r || 4.5;
+      if (p.dmgType === 'explosive') {
+        // Dark-iron bomb sphere with orange fuse spark & trailing smoke ring
+        ctx.fillStyle = 'rgba(255,165,65,0.28)';
+        ctx.beginPath(); ctx.arc(-r * 1.1, 0, r * 0.9, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#2d3238';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#f2a13b'; ctx.lineWidth = 1.4; ctx.stroke();
+        ctx.fillStyle = '#ffdf78';
+        ctx.beginPath(); ctx.arc(-r * 0.85, -r * 0.35, 2.2, 0, Math.PI * 2); ctx.fill();
+      } else if (p.dmgType === 'cryo') {
+        // 4-point faceted ice crystal diamond with frost outline
+        ctx.fillStyle = '#d4f8ff';
+        ctx.strokeStyle = '#4dc9f0';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(r * 1.5, 0); ctx.lineTo(0, -r * 0.85); ctx.lineTo(-r * 1.2, 0); ctx.lineTo(0, r * 0.85);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      } else if (p.dmgType === 'voltaic') {
+        // Glowing golden-white plasma core with cross-spark ticks
+        ctx.strokeStyle = '#ffe169'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-r * 1.3, 0); ctx.lineTo(r * 1.3, 0); ctx.moveTo(0, -r * 0.95); ctx.lineTo(0, r * 0.95); ctx.stroke();
+        ctx.fillStyle = '#fffde0';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.65, 0, Math.PI * 2); ctx.fill();
+      } else if (p.dmgType === 'arcane') {
+        // Luminous verdigris/emerald orb with trailing aura ring
+        ctx.strokeStyle = 'rgba(105,240,200,0.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(-r * 0.5, 0, r * 0.95, 0, Math.PI * 2); ctx.stroke();
+        ctx.fillStyle = '#69f0c8';
+        ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e8fff7';
+        ctx.beginPath(); ctx.arc(r * 0.15, 0, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      } else if (p.dmgType === 'thermal') {
+        // Blazing ember core with bright yellow heart
+        ctx.fillStyle = '#ff6a26';
+        ctx.beginPath(); ctx.ellipse(0, 0, r * 1.35, r * 0.78, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff1a6';
+        ctx.beginPath(); ctx.arc(r * 0.25, 0, r * 0.44, 0, Math.PI * 2); ctx.fill();
+      } else {
+        // Fletched Solarian bolt with steel tip & motion streak
+        ctx.strokeStyle = selectedTrail || p.color;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(-r * 2.4, 0); ctx.lineTo(-r * 0.4, 0); ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = selectedTrail || p.color;
+        ctx.beginPath(); ctx.roundRect(-r * 1.2, -r * 0.42, r * 2.1, r * 0.84, 2); ctx.fill();
+        ctx.fillStyle = '#e4ecf2';
+        ctx.beginPath(); ctx.moveTo(r * 1.55, 0); ctx.lineTo(r * 0.65, -r * 0.55); ctx.lineTo(r * 0.65, r * 0.55); ctx.closePath(); ctx.fill();
+      }
     }
     ctx.restore();
   }
@@ -138,13 +186,60 @@ export function renderEffects(ctx, state, placement, selectedTrail = '#f5cb3b') 
     ctx.restore();
   }
 
-  // 10. Placement Ghost (Desktop hover + Android Touch Lock)
+  // 10. Placement Ghost + Live Synergy & Aura Preview (Desktop hover + Android Touch Lock)
   if (placement && placement.active && placement.x >= 0 && placement.y >= 0) {
     const isHero = placement.isHero;
     const def = isHero ? HERO_DEFS[state.heroId] : TOWER_DEFS[placement.defId];
     if (def) {
       const check = canPlaceUnit(state, placement.defId, placement.x, placement.y, isHero);
       ctx.save();
+
+      // Preview synergy links & commander/hero aura links BEFORE placing
+      const previewBadges = [];
+      if (!isHero) {
+        const seenSyns = new Set();
+        for (const other of state.towers) {
+          const dist = Math.hypot(other.x - placement.x, other.y - placement.y);
+          if (dist <= 165) {
+            for (const syn of SYNERGY_DEFS) {
+              const hit = (syn.pair[0] === placement.defId && syn.pair[1] === other.defId)
+                       || (syn.pair[1] === placement.defId && syn.pair[0] === other.defId);
+              if (!hit) continue;
+              ctx.save();
+              ctx.strokeStyle = syn.color;
+              ctx.lineWidth = 2.4;
+              ctx.setLineDash([6, 4]);
+              ctx.globalAlpha = 0.85;
+              ctx.beginPath(); ctx.moveTo(placement.x, placement.y); ctx.lineTo(other.x, other.y); ctx.stroke();
+              ctx.restore();
+              if (!seenSyns.has(syn.id)) {
+                seenSyns.add(syn.id);
+                previewBadges.push({ text: `⚯ ${syn.name}`, color: syn.color });
+              }
+            }
+          }
+          // Subtle gold link if within allied Commander aura range
+          if (other.defId === 'commander' && dist <= (other.auraRange || 145)) {
+            ctx.save();
+            ctx.strokeStyle = '#f5cb3b';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([3, 4]);
+            ctx.globalAlpha = 0.65;
+            ctx.beginPath(); ctx.moveTo(placement.x, placement.y); ctx.lineTo(other.x, other.y); ctx.stroke();
+            ctx.restore();
+          }
+        }
+        if (state.hero && Math.hypot(state.hero.x - placement.x, state.hero.y - placement.y) <= (state.hero.range || 145)) {
+          ctx.save();
+          ctx.strokeStyle = '#ffe169';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([3, 4]);
+          ctx.globalAlpha = 0.55;
+          ctx.beginPath(); ctx.moveTo(placement.x, placement.y); ctx.lineTo(state.hero.x, state.hero.y); ctx.stroke();
+          ctx.restore();
+        }
+      }
+
       ctx.fillStyle = check.ok ? 'rgba(92,208,140,0.16)' : 'rgba(235,88,62,0.18)';
       ctx.strokeStyle = check.ok ? '#6ee69c' : '#ff6b54';
       ctx.lineWidth = 2;
@@ -165,6 +260,19 @@ export function renderEffects(ctx, state, placement, selectedTrail = '#f5cb3b') 
         ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
         ctx.fillText('▲ HIGH GROUND', placement.x, placement.y - 31);
       }
+
+      // Draw floating synergy preview badges beneath ghost
+      previewBadges.slice(0, 3).forEach((b, idx) => {
+        const py = placement.y + 34 + idx * 19;
+        const bw = Math.max(96, b.text.length * 6.2 + 12);
+        ctx.fillStyle = 'rgba(12,16,22,0.92)';
+        ctx.beginPath(); ctx.roundRect(placement.x - bw / 2, py - 12, bw, 16, 5); ctx.fill();
+        ctx.strokeStyle = b.color; ctx.lineWidth = 1.2; ctx.stroke();
+        ctx.fillStyle = b.color;
+        ctx.font = 'bold 9.5px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(b.text, placement.x, py - 1);
+      });
+
       ctx.restore();
     }
   }

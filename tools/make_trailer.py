@@ -222,14 +222,16 @@ def run():
         rec.capture(42, 40)
 
         # ---- SCENE 2 (7.0s = 140 frames): Sunlit Gate Elemental Crossfire ----
+        page.click('[data-hero="kaelith"]')
         page.click('[data-testid="btn-launch-match"]')
         page.wait_for_selector('#gameCanvas')
         page.wait_for_timeout(250)
         page.evaluate("""async () => {
             const ts = await import('/src/engine/TowerSystem.js');
+            const hs = await import('/src/engine/HeroSystem.js');
             const s = window.__SUNFORGE__.getState();
             const sm = { profile: window.__SUNFORGE__.getProfile(), isTowerUnlocked: () => true };
-            s.gold = 95000;
+            s.gold = 165000;
             const put = (id, x, y) => { const r = ts.placeTower(s, id, x, y, sm); return r && r.ok ? r.tower : null; };
             const t1 = put('marksman', 355, 195);
             const t2 = put('cryomancer', 520, 380);
@@ -242,8 +244,11 @@ def run():
             up(t2, 0, 3); up(t2, 1, 2);
             up(t3, 0, 5); up(t3, 1, 2);
             up(t4, 0, 5); up(t4, 1, 2);
+            if (t4) ts.ascendTower(s, t4, sm);
             up(t5, 0, 4); up(t5, 2, 2);
             up(t6, 0, 4); up(t6, 1, 2);
+            const hsSpot = ts.findSmartPlacementSpot(s, s.heroId, true);
+            hs.deployHero(s, hsSpot.x, hsSpot.y, sm);
             s.wave = 7;
             s.speed = 2;
         }""")
@@ -296,28 +301,31 @@ def run():
         page.wait_for_selector('[data-testid="map-card-clockwork_plaza"]')
         page.click('[data-testid="map-card-clockwork_plaza"]')
         page.click('[data-testid="mode-card-boss_rush"]')
+        page.click('[data-hero="malakor"]')
         page.click('[data-testid="btn-launch-match"]')
         page.wait_for_selector('#gameCanvas')
         page.wait_for_timeout(200)
         page.evaluate("""async () => {
             const ts = await import('/src/engine/TowerSystem.js');
+            const hs = await import('/src/engine/HeroSystem.js');
             const s = window.__SUNFORGE__.getState();
             const sm = { profile: window.__SUNFORGE__.getProfile(), isTowerUnlocked: () => true };
-            s.gold = 140000;
+            s.gold = 240000;
+            hs.deployHero(s, 335, 240, sm);
             const list = [
-                ['sunweaver', 335, 240, 0, 5, 1, 2],
-                ['tesla', 625, 240, 0, 5, 2, 2],
-                ['cryomancer', 335, 440, 0, 4, 2, 2],
-                ['pyromancer', 480, 175, 0, 5, 1, 2],
-                ['assassin', 335, 175, 0, 5, 1, 2],
-                ['warden', 625, 175, 0, 5, 1, 2],
+                ['sunweaver', 625, 240, 0, 5, 1, 2, 2],
+                ['cryomancer', 335, 440, 0, 4, 2, 2, 0],
+                ['pyromancer', 480, 175, 0, 5, 1, 2, 0],
+                ['assassin', 335, 175, 0, 5, 1, 2, 0],
+                ['warden', 625, 175, 0, 5, 1, 2, 1],
             ];
-            for (const [id, x, y, p1, n1, p2, n2] of list) {
+            for (const [id, x, y, p1, n1, p2, n2, asc] of list) {
                 const r = ts.placeTower(s, id, x, y, sm);
                 const t = r && r.ok ? r.tower : null;
                 if (t && t.tiers) {
                     for (let i = 0; i < n1; i++) ts.upgradeTower(s, t, p1, sm);
                     for (let i = 0; i < n2; i++) ts.upgradeTower(s, t, p2, sm);
+                    for (let i = 0; i < asc; i++) ts.ascendTower(s, t, sm);
                 }
             }
             s.speed = 2;

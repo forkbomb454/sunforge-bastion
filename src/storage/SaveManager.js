@@ -73,7 +73,9 @@ export function createDefaultProfile() {
       particles: 'high',      // low | med | high
       damageNumbers: true,
       autoStartWave: false,
-      unlockAll: false        // Allows testing every tower/hero/map anytime
+      unlockAll: false,       // Allows testing every tower/hero/map anytime
+      muted: false,
+      lang: 'en'              // 'en' | 'ar'
     }
   };
 }

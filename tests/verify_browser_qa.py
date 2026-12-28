@@ -1,4 +1,4 @@
-"""SUNFORGE: BASTION PROTOCOL v2.0 — Real Headless Chromium QA across Desktop, Android Landscape & Android Portrait."""
+"""SUNFORGE: BASTION PROTOCOL v3.0.0 — Real Headless Chromium QA across Desktop, Android Landscape & Android Portrait."""
 
 import os
 import json
@@ -17,7 +17,7 @@ def run():
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
 
-        # ---- 1. Desktop 1280x720 full end-to-end v2.0 flow ----
+        # ---- 1. Desktop 1280x720 full end-to-end v3.0 flow ----
         ctx = browser.new_context(viewport={"width": 1280, "height": 720})
         page = ctx.new_page()
         page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
@@ -27,10 +27,20 @@ def run():
         page.wait_for_selector('[data-testid="main-menu"]')
         assert page.locator("h1").count() == 1, "Must have single h1"
         menu_text = page.locator('[data-testid="main-menu"]').inner_text()
-        assert "18 original towers" in menu_text and "270" in menu_text, f"Menu copy missing v2.0 stats: {menu_text}"
+        assert "18 original towers" in menu_text and "270" in menu_text, f"Menu copy missing v3.0 stats: {menu_text}"
         apk_btn = page.locator('[data-testid="btn-download-apk"]')
         assert apk_btn.is_visible(), "APK download button must be visible on web browser"
         assert apk_btn.get_attribute("href") == "./dist/sunforge-bastion-android.apk", "APK href mismatch"
+
+        # Test EN <-> Arabic toggle on Main Menu
+        page.click('[data-testid="btn-lang"]')
+        page.wait_for_timeout(120)
+        ar_text = page.locator('[data-testid="main-menu"]').inner_text()
+        assert "الحملة" in ar_text, f"Arabic toggle did not switch menu text: {ar_text}"
+        page.click('[data-testid="btn-lang"]')
+        page.wait_for_timeout(120)
+        en_text = page.locator('[data-testid="main-menu"]').inner_text()
+        assert "Play Campaign" in en_text, f"English toggle did not restore menu text: {en_text}"
         page.screenshot(path=f"{OUT}/01_desktop_menu.png")
 
         # Test Talent Tree buy & 100% reset
@@ -40,7 +50,7 @@ def run():
         page.click('[data-testid="btn-reset-talents"]')
         page.click('[data-testid="btn-modal-close"]')
 
-        # Test Hero Hall & Codex (verify 18 towers + enemy portraits)
+        # Test Hero Hall & Codex (verify 18 towers + 28 enemy portraits)
         page.click('[data-testid="btn-heroes"]')
         page.wait_for_selector('[data-testid="modal-heroes"]')
         page.screenshot(path=f"{OUT}/02_desktop_heroes.png")
@@ -70,13 +80,23 @@ def run():
         page.wait_for_selector('#gameCanvas')
         page.wait_for_timeout(400)
 
+        # Quick Mute Toggle
+        mute_btn = page.locator('[data-testid="btn-mute"]')
+        assert mute_btn.is_visible(), "Quick Mute button missing"
+        mute_btn.click()
+        page.wait_for_timeout(80)
+        assert mute_btn.get_attribute("data-state") == "muted" and mute_btn.get_attribute("aria-pressed") == "true", "Expected muted state"
+        mute_btn.click()
+        page.wait_for_timeout(80)
+        assert mute_btn.get_attribute("data-state") == "on" and mute_btn.get_attribute("aria-pressed") == "false", "Expected unmuted state"
+
         # Assert Build tab has All (18), sunweaver & warden
         build_text = page.locator('#sidebarBody').inner_text()
         assert "All (18)" in build_text, f"Build tab missing All (18): {build_text[:200]}"
         assert page.locator('[data-testid="shop-tower-sunweaver"]').is_visible(), "Sunweaver card missing"
         assert page.locator('[data-testid="shop-tower-warden"]').is_visible(), "Warden card missing"
 
-        # Place Marksman via shop + drop button (tests Touch-safe Drop-and-Lock)
+        # Place Marksman via shop + drop button (tests Smart Placement + Touch-safe Drop-and-Lock)
         page.click('[data-testid="shop-tower-marksman"]')
         page.wait_for_selector('[data-testid="btn-drop"]')
         box = page.locator("#gameCanvas").bounding_box()
@@ -87,24 +107,57 @@ def run():
         page.click('[data-testid="btn-drop"]')
         page.wait_for_selector('[data-testid="tower-inspector"]')
 
+        # Verify Sell refund readout format
+        sell_txt = page.locator('[data-testid="btn-sell-tower"]').inner_text()
+        assert "(+" in sell_txt and "g)" in sell_txt, f"Sell button missing refund amount: {sell_txt}"
+
         # Upgrade Path 0 Tier 1 & switch targeting mode to Strongest
         page.click('[data-testid="upg-path-0"]')
         page.click('[data-testid="tgt-Strongest"]')
         page.wait_for_timeout(150)
 
-        # Place v2.0 synergy pairs on clear meadow grass & elevated pads
+        # Grant gold & place Cryomancer + Pyromancer + Warden + Artillery (hold off Sunweaver to screenshot Live Synergy Preview!)
         placed = page.evaluate("""() => {
             const s = window.__SUNFORGE__.getState();
-            s.gold = 25000;
+            s.gold = 65000;
             return [
                 !!window.__SUNFORGE__.placeTestTower('cryomancer', 520, 380),
                 !!window.__SUNFORGE__.placeTestTower('pyromancer', 580, 380),
-                !!window.__SUNFORGE__.placeTestTower('sunweaver', 550, 430),
                 !!window.__SUNFORGE__.placeTestTower('warden', 675, 205),
                 !!window.__SUNFORGE__.placeTestTower('artillery', 740, 205),
             ];
         }""")
         assert all(placed), f"Some test towers failed to place: {placed}"
+
+        # Live Synergy Preview Screenshot: hover Sunweaver near Cryomancer (520, 380) at (550, 430)
+        page.click('[data-testid="tab-build"]')
+        page.wait_for_selector('[data-testid="shop-tower-sunweaver"]')
+        page.click('[data-testid="shop-tower-sunweaver"]')
+        page.wait_for_selector('[data-testid="btn-drop"]')
+        box = page.locator("#gameCanvas").bounding_box()
+        sx = box["x"] + (550 / 960.0) * box["width"]
+        sy = box["y"] + (430 / 600.0) * box["height"]
+        page.mouse.move(sx, sy)
+        page.wait_for_timeout(180)
+        page.screenshot(path=f"{OUT}/07b_synergy_preview.png")
+        page.click('[data-testid="btn-drop"]')
+        page.wait_for_selector('[data-testid="tower-inspector"]')
+
+        # Upgrade Sunweaver to Tier 5 via UI and trigger Sunforge Ascendancy I!
+        for _ in range(5):
+            page.click('[data-testid="upg-path-0"]')
+            page.wait_for_timeout(60)
+        page.wait_for_selector('[data-testid="btn-ascend-tower"]')
+        page.click('[data-testid="btn-ascend-tower"]')
+        page.wait_for_timeout(150)
+        asc_check = page.evaluate("""() => {
+            const s = window.__SUNFORGE__.getState();
+            const sw = s.towers.find(t => t.defId === 'sunweaver');
+            return sw ? { tiers: sw.tiers, ascended: sw.ascended } : null;
+        }""")
+        print("Ascended Sunweaver:", json.dumps(asc_check))
+        assert asc_check and asc_check["ascended"] == 1, f"Expected Sunweaver ascended=1: {asc_check}"
+        assert "Ascended I" in page.locator('[data-testid="tower-inspector"]').inner_text()
 
         # 10-Wave Tactical Intel Modal
         page.click('[data-testid="btn-wave-intel"]')
@@ -174,7 +227,7 @@ def run():
         assert st["relics"] == 1, f"Expected 1 relic: {st}"
         assert st["dmg"] > 0, f"Expected positive combat damage: {st}"
 
-        # Pause & Save Match, reload, verify Continue restores towers + relics
+        # Pause & Save Match, reload, verify Continue restores towers, ascended rank & relics
         page.click('[data-testid="btn-pause"]')
         page.wait_for_selector('[data-testid="pause-menu"]')
         page.click('[data-testid="btn-save-match"]')
@@ -185,12 +238,13 @@ def run():
         page.wait_for_timeout(200)
         restored = page.evaluate("""() => {
             const s = window.__SUNFORGE__.getState();
-            return { towers: s.towers.length, relics: s.relics.length };
+            const sw = s.towers.find(t => t.defId === 'sunweaver');
+            return { towers: s.towers.length, relics: s.relics.length, swAscended: sw ? sw.ascended : 0 };
         }""")
         print("Restored save state:", json.dumps(restored))
-        assert restored["towers"] >= 5 and restored["relics"] == 1, f"Continue restored {restored}"
+        assert restored["towers"] >= 5 and restored["relics"] == 1 and restored["swAscended"] == 1, f"Continue restored {restored}"
 
-        # ---- Amber Riverbank biome shot (bridges, river props, portals, reactor) ----
+        # ---- Amber Riverbank biome shot (bridge shadows, stone sills, brass bollards, chevrons) ----
         page.goto(URL, wait_until="networkidle")
         page.wait_for_selector('[data-testid="btn-play"]')
         page.click('[data-testid="btn-play"]')
@@ -213,6 +267,35 @@ def run():
         page.click('[data-testid="btn-send-wave"]')
         page.wait_for_timeout(900)
         page.screenshot(path=f"{OUT}/10_biome_amber_bridge.png")
+
+        # ---- Clockwork Plaza Boss Rush with bespoke Hero Malakor + Kragmor Boss model ----
+        page.goto(URL, wait_until="networkidle")
+        page.click('[data-testid="btn-play"]')
+        page.wait_for_selector('[data-testid="map-card-clockwork_plaza"]')
+        page.click('[data-testid="map-card-clockwork_plaza"]')
+        page.click('[data-testid="mode-card-boss_rush"]')
+        page.click('[data-hero="malakor"]')
+        page.click('[data-testid="btn-launch-match"]')
+        page.wait_for_selector('#gameCanvas')
+        page.wait_for_timeout(250)
+        page.evaluate("""async () => {
+            const hs = await import('/src/engine/HeroSystem.js');
+            const ts = await import('/src/engine/TowerSystem.js');
+            const s = window.__SUNFORGE__.getState();
+            const sm = { profile: window.__SUNFORGE__.getProfile(), isTowerUnlocked: () => true };
+            s.gold = 65000;
+            hs.deployHero(s, 335, 240, sm);
+            const r1 = ts.placeTower(s, 'sunweaver', 625, 240, sm);
+            if (r1.ok) { for (let i = 0; i < 5; i++) ts.upgradeTower(s, r1.tower, 0, sm); ts.ascendTower(s, r1.tower, sm); }
+            const r2 = ts.placeTower(s, 'cryomancer', 335, 440, sm);
+            if (r2.ok) { for (let i = 0; i < 3; i++) ts.upgradeTower(s, r2.tower, 0, sm); }
+            const r3 = ts.placeTower(s, 'artillery', 480, 175, sm);
+            if (r3.ok) { for (let i = 0; i < 3; i++) ts.upgradeTower(s, r3.tower, 0, sm); }
+        }""")
+        page.click('[data-testid="btn-speed"]')
+        page.click('[data-testid="btn-send-wave"]')
+        page.wait_for_timeout(2200)
+        page.screenshot(path=f"{OUT}/11_boss_hero_models.png")
         ctx.close()
 
         # ---- 2. Android Landscape 844x390 ----
@@ -255,7 +338,7 @@ def run():
             print(" -", e)
         raise SystemExit(1)
 
-    print("PLAYWRIGHT v2.0 QA PASS (0 console errors, Desktop + Modals + Enemy Inspector + Amber Bridge + Android Landscape + Portrait verified!)")
+    print("PLAYWRIGHT v3.0 QA PASS (0 console errors, i18n, Mute, Synergy Preview, Ascendancy, Enemy Inspector, Amber Bridge, Boss/Hero Models + Mobile verified!)")
 
 
 if __name__ == "__main__":

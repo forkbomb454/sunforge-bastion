@@ -1,6 +1,7 @@
 // SUNFORGE: BASTION PROTOCOL — Main Menu, Campaign/Map/Mode Select, Hero Hall, Talent Tree, Shop, Profile, Codex & Settings
 
 import { ACCOUNT_XP_PER_LEVEL, DAMAGE_META } from '../config/balance.js';
+import { tr, UI_TEXT } from '../config/i18n.js';
 import { MAPS } from '../data/maps.js';
 import { GAME_MODES, getDailyChallenge, getWeeklyChallenge } from '../data/modes.js';
 import { HERO_LIST, HERO_DEFS } from '../data/heroes.js';
@@ -40,6 +41,7 @@ export class MenuUI {
   renderMainMenu() {
     this.activeModal = null;
     const p = this.saveMgr.profile;
+    const lang = p.settings.lang || 'en';
     const xpNeed = ACCOUNT_XP_PER_LEVEL(p.level);
     const xpPct = Math.min(100, Math.round((p.xp / Math.max(1, xpNeed)) * 100));
     const hasSave = this.saveMgr.hasSavedMatch();
@@ -47,13 +49,13 @@ export class MenuUI {
     const weekly = getWeeklyChallenge();
 
     this.root.innerHTML = `
-      <div class="main-menu-screen" data-testid="main-menu">
+      <div class="main-menu-screen" data-testid="main-menu" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
         <div class="menu-frame">
           <div class="menu-hero-pane">
             <div>
-              <div class="brand-eyebrow">Wardens of Solaria • v2.0 Apex Edition</div>
+              <div class="brand-eyebrow">${tr(lang, UI_TEXT.eyebrow.en, UI_TEXT.eyebrow.ar)}</div>
               <h1 class="brand-title">SUNFORGE: Bastion Protocol</h1>
-              <p class="brand-sub">Command 18 original towers with 270 cross-path upgrades, 12 Bastion Relics, 8 leveling heroes, 12 interactive battlefields, and 5 multi-phase bosses against the Hollow Swarm.</p>
+              <p class="brand-sub">${tr(lang, UI_TEXT.subtitle.en, UI_TEXT.subtitle.ar)}</p>
             </div>
             <div class="plate" style="display:flex;flex-direction:column;gap:8px;">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -63,34 +65,35 @@ export class MenuUI {
               </div>
               <div>
                 <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-muted);margin-bottom:3px;">
-                  <span>Account XP</span><span class="tabular">${p.xp} / ${xpNeed}</span>
+                  <span>${tr(lang, 'Account XP', 'خبرة الحساب')}</span><span class="tabular">${p.xp} / ${xpNeed}</span>
                 </div>
                 <div class="bar-track"><div class="bar-fill bar-xp" style="width:${xpPct}%"></div></div>
               </div>
             </div>
             <div class="grid-2">
               <button class="selectable-card" data-act="daily" data-testid="btn-daily">
-                <span class="section-label" style="color:var(--brass-hi)">Daily • +40★</span>
+                <span class="section-label" style="color:var(--brass-hi)">${tr(lang, 'Daily • +40★', 'يومي • +40★')}</span>
                 <strong style="font-size:12px;">${daily.mapName}</strong>
                 <span style="font-size:10.5px;color:var(--ink-cream);">${this.saveMgr.profile.completedChallenges[daily.key] ? '✓ Completed Today' : daily.desc}</span>
               </button>
               <button class="selectable-card" data-act="weekly" data-testid="btn-weekly">
-                <span class="section-label" style="color:var(--verdigris-hi)">Weekly • +95★</span>
+                <span class="section-label" style="color:var(--verdigris-hi)">${tr(lang, 'Weekly • +95★', 'أسبوعي • +95★')}</span>
                 <strong style="font-size:12px;">${weekly.mapName}</strong>
                 <span style="font-size:10.5px;color:var(--ink-cream);">${this.saveMgr.profile.completedChallenges[weekly.key] ? '✓ Completed This Week' : weekly.desc}</span>
               </button>
             </div>
           </div>
           <div class="menu-nav-pane">
-            ${hasSave ? `<button class="btn btn-go btn-lg btn-block" data-act="continue" data-testid="btn-continue">▶ Continue Saved Match</button>` : ''}
-            <button class="btn btn-primary btn-lg btn-block" data-act="open-play" data-testid="btn-play">⚔ Play Campaign & Modes</button>
-            <button class="btn btn-block" data-act="open-heroes" data-testid="btn-heroes">🛡 Hero Hall (${HERO_LIST.length} Heroes)</button>
-            <button class="btn btn-block" data-act="open-talents" data-testid="btn-talents">★ Talents, Unlocks & Skins</button>
-            <button class="btn btn-block" data-act="open-profile" data-testid="btn-profile">📊 Profile & Achievements (${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length})</button>
-            <button class="btn btn-block" data-act="open-codex" data-testid="btn-codex">📖 Tower & Enemy Codex</button>
-            <button class="btn btn-block" data-act="open-settings" data-testid="btn-settings">⚙ Settings & Sandbox</button>
+            ${hasSave ? `<button class="btn btn-go btn-lg btn-block" data-act="continue" data-testid="btn-continue">${tr(lang, UI_TEXT.continueMatch.en, UI_TEXT.continueMatch.ar)}</button>` : ''}
+            <button class="btn btn-primary btn-lg btn-block" data-act="open-play" data-testid="btn-play">${tr(lang, UI_TEXT.playModes.en, UI_TEXT.playModes.ar)}</button>
+            <button class="btn btn-block" data-act="open-heroes" data-testid="btn-heroes">${tr(lang, UI_TEXT.heroHall.en, UI_TEXT.heroHall.ar)} (${HERO_LIST.length})</button>
+            <button class="btn btn-block" data-act="open-talents" data-testid="btn-talents">${tr(lang, UI_TEXT.talentsShop.en, UI_TEXT.talentsShop.ar)}</button>
+            <button class="btn btn-block" data-act="open-profile" data-testid="btn-profile">${tr(lang, UI_TEXT.profileAch.en, UI_TEXT.profileAch.ar)} (${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length})</button>
+            <button class="btn btn-block" data-act="open-codex" data-testid="btn-codex">${tr(lang, UI_TEXT.codex.en, UI_TEXT.codex.ar)}</button>
+            <button class="btn btn-block" data-act="open-settings" data-testid="btn-settings">${tr(lang, UI_TEXT.settings.en, UI_TEXT.settings.ar)}</button>
+            <button class="btn btn-block" data-act="toggle-lang" data-testid="btn-lang">${lang === 'ar' ? '🌐 English' : '🌐 عربي'}</button>
             ${!(window.AndroidBridge && window.AndroidBridge.isAndroidApp && window.AndroidBridge.isAndroidApp())
-              ? `<a class="btn btn-teal btn-block" href="./dist/sunforge-bastion-android.apk" download="sunforge-bastion-android.apk" data-testid="btn-download-apk" style="text-decoration:none;">📱 Download Android APK (Offline)</a>`
+              ? `<a class="btn btn-teal btn-block" href="./dist/sunforge-bastion-android.apk" download="sunforge-bastion-android.apk" data-testid="btn-download-apk" style="text-decoration:none;">${tr(lang, UI_TEXT.downloadApk.en, UI_TEXT.downloadApk.ar)}</a>`
               : ''}
           </div>
         </div>
@@ -110,6 +113,12 @@ export class MenuUI {
         else if (act === 'open-profile') this.openProfileModal();
         else if (act === 'open-codex') this.openCodexModal();
         else if (act === 'open-settings') this.openSettingsModal();
+        else if (act === 'toggle-lang') {
+          p.settings.lang = (p.settings.lang || 'en') === 'en' ? 'ar' : 'en';
+          this.saveMgr.saveProfile();
+          this.cb.onSettingsChanged?.();
+          this.renderMainMenu();
+        }
       });
     });
   }
@@ -493,19 +502,27 @@ export class MenuUI {
       <div class="setting-row"><span>Master Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.masterVol}" data-set="masterVol"></div>
       <div class="setting-row"><span>Music Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.musicVol}" data-set="musicVol"></div>
       <div class="setting-row"><span>SFX Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.sfxVol}" data-set="sfxVol"></div>
+      <div class="setting-row"><span>Mute All Audio (M)</span><input type="checkbox" ${st.muted ? 'checked' : ''} data-chk="muted" data-testid="chk-mute"></div>
+      <div class="setting-row">
+        <span>Language / اللغة</span>
+        <select data-sel="lang" data-testid="sel-lang" style="background:var(--bg-inset);padding:4px 8px;border-radius:6px;border:1px solid var(--border-iron);color:var(--ink-ivory);">
+          <option value="en" ${(st.lang || 'en') === 'en' ? 'selected' : ''}>English</option>
+          <option value="ar" ${st.lang === 'ar' ? 'selected' : ''}>العربية</option>
+        </select>
+      </div>
       <div class="setting-row"><span>Android Haptic Vibration</span><input type="checkbox" ${st.haptics ? 'checked' : ''} data-chk="haptics"></div>
       <div class="setting-row"><span>Damage Floating Numbers</span><input type="checkbox" ${st.damageNumbers ? 'checked' : ''} data-chk="damageNumbers"></div>
       <div class="setting-row"><span>Auto-Start Next Wave</span><input type="checkbox" ${st.autoStartWave ? 'checked' : ''} data-chk="autoStartWave"></div>
       <div class="setting-row">
         <span>Weather & Particle Quality</span>
-        <select data-sel="particles" style="background:var(--bg-inset);padding:4px 8px;border-radius:6px;border:1px solid var(--border-iron);">
+        <select data-sel="particles" style="background:var(--bg-inset);padding:4px 8px;border-radius:6px;border:1px solid var(--border-iron);color:var(--ink-ivory);">
           <option value="low" ${st.particles === 'low' ? 'selected' : ''}>Low (Best Battery)</option>
           <option value="med" ${st.particles === 'med' ? 'selected' : ''}>Medium</option>
           <option value="high" ${st.particles === 'high' ? 'selected' : ''}>High</option>
         </select>
       </div>
       <div class="setting-row">
-        <span>Unlock-All Sandbox Mode<br><small style="color:var(--ink-muted)">Test all 16 towers, 8 heroes & 12 maps anytime</small></span>
+        <span>Unlock-All Sandbox Mode<br><small style="color:var(--ink-muted)">Test all 18 towers, 8 heroes & 12 maps anytime</small></span>
         <input type="checkbox" ${st.unlockAll ? 'checked' : ''} data-chk="unlockAll" data-testid="chk-unlock-all">
       </div>
     `;
@@ -523,12 +540,15 @@ export class MenuUI {
     this.root.querySelectorAll('[data-chk]').forEach(el => el.addEventListener('change', () => {
       st[el.dataset.chk] = el.checked;
       this.saveMgr.saveProfile();
+      this.sound.applySettings(st);
       this.cb.onSettingsChanged?.();
     }));
-    this.root.querySelector('[data-sel]')?.addEventListener('change', (e) => {
-      st.particles = e.target.value;
+    this.root.querySelectorAll('[data-sel]').forEach(el => el.addEventListener('change', (e) => {
+      st[el.dataset.sel] = e.target.value;
       this.saveMgr.saveProfile();
-    });
+      this.cb.onSettingsChanged?.();
+      if (el.dataset.sel === 'lang') this.openSettingsModal(returnToGame);
+    }));
     this.root.querySelector('[data-wipe]')?.addEventListener('click', () => {
       this.saveMgr.resetProfile();
       this.cb.onNotify?.('Profile wiped cleanly.');

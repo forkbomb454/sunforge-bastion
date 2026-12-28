@@ -7,6 +7,7 @@ export class SoundEngine {
     this.masterVol = 0.80;
     this.musicVol = 0.42;
     this.sfxVol = 0.78;
+    this.muted = false;
     this.musicTimer = null;
     this.musicMode = 'none'; // none | menu | combat | boss
     this.beat = 0;
@@ -20,6 +21,16 @@ export class SoundEngine {
     this.masterVol = s.masterVol ?? 0.8;
     this.musicVol = s.musicVol ?? 0.42;
     this.sfxVol = s.sfxVol ?? 0.78;
+    this.muted = !!s.muted;
+  }
+
+  setMuted(flag) {
+    this.muted = !!flag;
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    return this.muted;
   }
 
   unlock() {
@@ -58,7 +69,7 @@ export class SoundEngine {
   }
 
   playTone(freq, dur = 0.08, type = 'triangle', vol = 0.14, freqEnd = null) {
-    if (!this.ctx || this.ctx.state !== 'running' || !this.canSpawnVoice()) return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running' || !this.canSpawnVoice()) return;
     const gainVal = this.masterVol * this.sfxVol * vol;
     if (gainVal < 0.002) return;
     const now = this.ctx.currentTime;
@@ -76,7 +87,7 @@ export class SoundEngine {
   }
 
   playNoiseBurst(dur = 0.04, filterFreq = 1400, filterType = 'bandpass', vol = 0.14) {
-    if (!this.ctx || this.ctx.state !== 'running' || !this.noiseBuffer || !this.canSpawnVoice()) return;
+    if (this.muted || !this.ctx || this.ctx.state !== 'running' || !this.noiseBuffer || !this.canSpawnVoice()) return;
     const gainVal = this.masterVol * this.sfxVol * vol;
     if (gainVal < 0.002) return;
     const now = this.ctx.currentTime;
@@ -142,6 +153,14 @@ export class SoundEngine {
         case 'upgrade':
           this.playTone(440, 0.09, 'triangle', 0.2, 660);
           setTimeout(() => this.playTone(660, 0.12, 'triangle', 0.2, 880), 65);
+          break;
+        case 'ascend':
+          this.playTone(523.25, 0.26, 'triangle', 0.24);
+          this.playTone(783.99, 0.30, 'triangle', 0.22);
+          setTimeout(() => {
+            this.playTone(1046.5, 0.40, 'triangle', 0.24);
+            this.playTone(1567.98, 0.34, 'sine', 0.10);
+          }, 95);
           break;
         case 'ability':
         case 'map_mech':
@@ -219,7 +238,7 @@ export class SoundEngine {
     };
     const notes = scales[mode] || scales.menu;
     this.musicTimer = setInterval(() => {
-      if (!this.ctx || this.ctx.state !== 'running') return;
+      if (this.muted || !this.ctx || this.ctx.state !== 'running') return;
       const g = this.masterVol * this.musicVol * 0.055;
       if (g < 0.002) return;
       const idx = this.beat % notes.length;
@@ -234,6 +253,18 @@ export class SoundEngine {
       gain.gain.exponentialRampToValueAtTime(0.0005, now + (tempo / 1000) * 0.85);
       osc.connect(gain); gain.connect(this.ctx.destination);
       osc.start(now); osc.stop(now + tempo / 1000);
+
+      // Gentle fifth harmony on alternating beats for menu & combat loops
+      if (mode !== 'boss' && idx % 2 === 1) {
+        const harm = this.ctx.createOscillator();
+        const hg = this.ctx.createGain();
+        harm.type = 'sine';
+        harm.frequency.setValueAtTime(freq * 1.498, now);
+        hg.gain.setValueAtTime(g * 0.42, now);
+        hg.gain.exponentialRampToValueAtTime(0.0005, now + (tempo / 1000) * 0.9);
+        harm.connect(hg); hg.connect(this.ctx.destination);
+        harm.start(now); harm.stop(now + tempo / 1000);
+      }
 
       // Subtle warm bass root note on downbeats
       if (idx % 4 === 0) {
