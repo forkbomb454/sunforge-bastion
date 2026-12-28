@@ -1,0 +1,103 @@
+/* SUNFORGE: BASTION PROTOCOL — Design Tokens (Warm Solarian Brass & Slate Iron) */
+:root {
+  /* Core Surfaces */
+  --bg-abyss: hsl(216, 33%, 8%);
+  --bg-slate: hsl(216, 30%, 11%);
+  --bg-charcoal: hsl(218, 28%, 16%);
+  --bg-iron: hsl(218, 24%, 21%);
+  --bg-iron-hover: hsl(218, 22%, 26%);
+  --bg-inset: hsl(217, 32%, 12%);
+
+  /* Text & Ink */
+  --ink-ivory: hsl(44, 52%, 93%);
+  --ink-cream: hsl(42, 26%, 78%);
+  --ink-muted: hsl(215, 16%, 62%);
+  --ink-dark: hsl(216, 36%, 9%);
+
+  /* Brand & Functional Accents */
+  --brass: hsl(38, 88%, 54%);
+  --brass-hi: hsl(45, 96%, 68%);
+  --brass-deep: hsl(32, 72%, 34%);
+  --verdigris: hsl(174, 61%, 44%);
+  --verdigris-hi: hsl(174, 66%, 56%);
+  --ember: hsl(14, 82%, 56%);
+  --ember-deep: hsl(10, 68%, 36%);
+  --moss: hsl(139, 53%, 43%);
+  --moss-hi: hsl(139, 58%, 54%);
+  --cryo: hsl(196, 80%, 56%);
+  --gold: hsl(44, 95%, 56%);
+  --crimson: hsl(352, 72%, 52%);
+
+  /* Category Tones (No purple-on-dark UI text) */
+  --cat-ballistics: hsl(204, 68%, 42%);
+  --cat-elemental: hsl(14, 72%, 44%);
+  --cat-tactical: hsl(174, 52%, 34%);
+  --cat-construct: hsl(38, 74%, 40%);
+  --cat-hero: hsl(352, 62%, 42%);
+
+  /* Borders & Depth */
+  --border-iron: hsla(214, 24%, 46%, 0.28);
+  --border-brass: hsla(38, 86%, 58%, 0.55);
+  --border-strong: hsla(44, 48%, 85%, 0.22);
+  --shadow-sm: 0 2px 6px rgba(4, 8, 16, 0.45);
+  --shadow-md: 0 6px 18px rgba(4, 8, 16, 0.55);
+  --shadow-lg: 0 16px 44px rgba(2, 6, 14, 0.72);
+
+  /* Typography */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+
+  /* Radii & Spacing */
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* Safe-area insets for Android notches & gesture bars */
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-abyss);
+  color: var(--ink-ivory);
+  font-family: var(--font-sans);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+button, input, select {
+  font-family: inherit;
+  color: inherit;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0,0,0,0);
+}

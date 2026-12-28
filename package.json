@@ -1,0 +1,11 @@
+{
+  "name": "sunforge-bastion",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sunforge: Bastion Protocol — Original commercial-grade Android & Web tower defense game.",
+  "scripts": {
+    "test": "node tests/verify_systems.mjs",
+    "build:apk": "bash tools/build_apk.sh"
+  }
+}

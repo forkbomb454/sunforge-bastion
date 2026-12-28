@@ -1,0 +1,7 @@
+build/
+node_modules/
+android/*.keystore
+dist/*.idsig
+qa_shots/
+*.mp4
+.DS_Store

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#101824">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>SUNFORGE: Bastion Protocol — Tower Defense</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101824'/%3E%3Cpolygon points='32,8 54,24 46,52 18,52 10,24' fill='%23d98e2b' stroke='%23ffe169' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%233fd4c2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles/tokens.css">
+  <link rel="stylesheet" href="./styles/layout.css">
+  <link rel="stylesheet" href="./styles/components.css">
+</head>
+<body>
+  <div id="menuRoot"></div>
+
+  <div id="hudRoot" class="app-root hidden">
+    <header class="hud-topbar">
+      <div class="hud-group">
+        <button class="btn btn-sm" id="btnHome" title="Main Menu" aria-label="Main Menu">⌂</button>
+        <span class="stat-pill stat-lives" id="hudLives">♥ 120</span>
+        <span class="stat-pill stat-ward hidden" id="hudWard">🛡 0</span>
+        <span class="stat-pill stat-gold" id="hudGold">⛃ 720</span>
+        <button class="stat-pill stat-wave" id="hudWave" data-testid="btn-wave-intel" title="View 10-Wave Tactical Intel" style="cursor:pointer;">W0/40</button>
+        <button class="btn btn-primary btn-sm hidden" id="btnRelicDraft" data-testid="btn-relic-draft">★ Relic!</button>
+      </div>
+      <div class="hud-group">
+        <button class="btn btn-sm" id="btnSpeed" data-testid="btn-speed">1x</button>
+        <button class="btn btn-sm" id="btnAuto" data-testid="btn-auto">Auto</button>
+        <button class="btn btn-go btn-sm" id="btnSendWave" data-testid="btn-send-wave">▶ Start W1</button>
+        <button class="btn btn-sm" id="btnPause" data-testid="btn-pause" aria-label="Pause">❚❚</button>
+      </div>
+    </header>
+
+    <main class="hud-main">
+      <section class="canvas-stage">
+        <canvas id="gameCanvas" width="960" height="600" aria-label="Sunforge Bastion Protocol Battlefield"></canvas>
+        <div id="waveStrip" class="wave-strip"></div>
+        <div id="bossBarWrap" class="boss-bar-wrap"></div>
+        <div id="placeBanner" class="place-banner hidden"></div>
+        <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+        <div id="abilityDock" class="ability-dock"></div>
+        <div id="mapMechDock" class="map-mech-dock"></div>
+      </section>
+
+      <aside class="hud-sidebar">
+        <nav class="sidebar-tabs" id="sidebarTabs" aria-label="Command Sidebar">
+          <button class="tab-btn active" data-stab="build" data-testid="tab-build">Build</button>
+          <button class="tab-btn" data-stab="inspect" data-testid="tab-inspect">Inspect</button>
+          <button class="tab-btn" data-stab="stats" data-testid="tab-stats">DPS</button>
+          <button class="tab-btn" data-stab="guide" data-testid="tab-guide">Guide</button>
+        </nav>
+        <div class="sidebar-scroll" id="sidebarBody"></div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="waveOverlay"></div>
+  <div id="relicOverlay"></div>
+  <div id="pauseOverlay"></div>
+  <div id="endOverlay"></div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
