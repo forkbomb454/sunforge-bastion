@@ -54,11 +54,17 @@
   --r-lg: 16px;
   --r-pill: 999px;
 
-  /* Safe-area insets for Android notches & gesture bars */
-  --safe-t: env(safe-area-inset-top, 0px);
-  --safe-r: env(safe-area-inset-right, 0px);
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-l: env(safe-area-inset-left, 0px);
+  /* Punch-hole & gesture-bar insets. The Android app supplies --cut-*; browsers supply env() */
+  --cut-t: 0px; --cut-r: 0px; --cut-b: 0px; --cut-l: 0px;
+  /* Least distance from every edge that keeps a button whole inside the phone's rounded screen corners */
+  --edge: 0px;
+  --safe-t: max(env(safe-area-inset-top, 0px), var(--cut-t), var(--edge));
+  --safe-r: max(env(safe-area-inset-right, 0px), var(--cut-r), var(--edge));
+  --safe-b: max(env(safe-area-inset-bottom, 0px), var(--cut-b), var(--edge));
+  --safe-l: max(env(safe-area-inset-left, 0px), var(--cut-l), var(--edge));
+
+  /* Smallest comfortable thumb target */
+  --tap: 44px;
 }
 
 *, *::before, *::after {
@@ -78,8 +84,12 @@ html, body {
   font-family: var(--font-sans);
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
   touch-action: manipulation;
+  overscroll-behavior: none;
 }
+
+svg { display: inline-block; vertical-align: -0.14em; flex: 0 0 auto; }
 
 button, input, select {
   font-family: inherit;

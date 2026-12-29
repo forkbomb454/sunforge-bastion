@@ -1,27 +1,147 @@
-"""SUNFORGE: BASTION PROTOCOL v3.0.0 — Real Headless Chromium QA across Desktop, Android Landscape & Android Portrait."""
+"""SUNFORGE: BASTION PROTOCOL v3.1 — Real headless Chromium QA.
 
-import os
+Desktop end-to-end flow, Android Landscape & Portrait, a OnePlus 15R sized phone driven by real touches,
+the Android app bridge, and a battle on every one of the 12 maps in both orientations.
+
+    pip install playwright && playwright install chromium
+    python3 tests/verify_browser_qa.py            # everything, sections side by side
+    python3 tests/verify_browser_qa.py desktop    # one section
+
+It serves the game itself, needs no internet, and leaves screenshots in qa_shots/ (or $SUNFORGE_QA_OUT).
+Set CHROME_PATH to use a specific browser.
+"""
+
+import functools
+import http.server
 import json
+import os
+import sys
+import threading
+import time
+import traceback
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:8790/"
-OUT = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/1f600c9d-ff28-418a-a420-a52370dd3d1b/qa_shots"
-os.makedirs(OUT, exist_ok=True)
+ROOT = Path(__file__).resolve().parent.parent
+OUT = Path(os.environ.get("SUNFORGE_QA_OUT") or ROOT / "qa_shots")
+
+# CSS sizes. The OnePlus 15R (2800x1272) is about 933x424 at its default display size.
+PHONE = {"land": (933, 424), "port": (424, 933)}
+MAP_IDS = [
+    "sunlit_gate", "amber_bridge", "whisper_orchard", "quarry_switch", "frost_canyon", "clockwork_plaza",
+    "verdant_bayou", "sunken_ruins", "obsidian_caldera", "tri_bastion", "aether_circuit", "crown_eclipse",
+]
 
 
-def run():
-    errors = []
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".mjs": "text/javascript"}
+
+    def log_message(self, *args):
+        pass
+
+
+def serve():
+    """Serves the repository on a free local port."""
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(QuietHandler, directory=str(ROOT)))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}/"
+
+
+def launch(p):
+    args = ["--no-sandbox", "--disable-dev-shm-usage", "--autoplay-policy=no-user-gesture-required"]
+    tried = []
+    for path in (os.environ.get("CHROME_PATH"), "", "/usr/bin/google-chrome", "/usr/bin/chromium", "/opt/pw-browsers/chromium"):
+        if path is None or (path and not os.path.exists(path)):
+            continue
+        try:
+            return p.chromium.launch(args=args, **({"executable_path": path} if path else {}))
+        except Exception as e:  # noqa: BLE001 - try the next browser
+            tried.append(f"{path or 'Playwright browser'}: {str(e).splitlines()[0]}")
+    raise RuntimeError("No Chromium found. Run 'playwright install chromium' or set CHROME_PATH.\n" + "\n".join(tried))
+
+
+def watch(page, errors, tag):
+    page.on("console", lambda m: errors.append(f"{tag}.{m.type}: {m.text}") if m.type == "error" else None)
+    page.on("pageerror", lambda e: errors.append(f"{tag}.pageerror: {e}"))
+
+
+# Controls that leave the screen, cover each other, or a battlefield squeezed too small. Returns a list of problems.
+LAYOUT = """() => {
+  const out = [], W = innerWidth, H = innerHeight;
+  const box = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
+  const name = (e) => e.dataset.testid || e.id || e.className;
+  for (const e of document.querySelectorAll('#hudRoot button, #hudRoot .stat-pill, #hudRoot .boss-card')) {
+    const r = box(e);
+    if (!r || e.closest('.sidebar-scroll, .ability-dock, .shop-filters')) continue;
+    if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`off screen: ${name(e)}`);
+  }
+  const bar = [...document.querySelectorAll('.hud-topbar > *:not(.hud-stats), .hud-stats > *')].map((e) => [name(e), box(e)]).filter((x) => x[1]);
+  bar.forEach(([a, p], i) => bar.slice(i + 1).forEach(([b, q]) => {
+    if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(`${a} covers ${b}`);
+  }));
+  const field = document.querySelector('.field').getBoundingClientRect();
+  if (field.width < 300) out.push(`battlefield only ${Math.round(field.width)}px wide`);
+  for (const e of document.querySelectorAll('.ability-btn')) {
+    const r = box(e);
+    if (r && Math.min(r.right, field.right) - Math.max(r.left, field.left) > 1 && Math.min(r.bottom, field.bottom) - Math.max(r.top, field.top) > 1) out.push(`${name(e)} covers the battlefield`);
+  }
+  return out;
+}"""
+
+# Buttons whose real touch area (by hit-testing, not by looks) is under 44x44. Half-scrolled ones are skipped.
+THUMBS = """(root) => {
+  const out = [];
+  for (const e of document.querySelectorAll(`${root} button, ${root} a, ${root} select, ${root} input`)) {
+    const b = e.getBoundingClientRect();
+    if (!b.width || e.disabled) continue;
+    let port = e.parentElement, cut = false;
+    for (; port && port !== document.body; port = port.parentElement) {
+      if (!/auto|scroll|hidden/.test(getComputedStyle(port).overflowY)) continue;
+      const p = port.getBoundingClientRect();
+      if (b.top < p.top - 1 || b.bottom > p.bottom + 1 || b.left < p.left - 1 || b.right > p.right + 1) cut = true;
+    }
+    const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
+    const mine = (x, y) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t) || (t.closest('label') || {}).control === e); };
+    if (cut || !mine(cx, cy)) continue;
+    const reach = (dx, dy) => { let n = 0; while (n < 22 && mine(cx + dx * (n + 1), cy + dy * (n + 1))) n++; return n; };
+    const w = reach(-1, 0) + reach(1, 0) + 1, h = reach(0, -1) + reach(0, 1) + 1;
+    if (w < 43 || h < 43) out.push(`${e.dataset.testid || e.id || e.className}: ${w}x${h}`);
+  }
+  return out;
+}"""
+
+# Stands in for the Java side of the Android app and records every call.
+FAKE_BRIDGE = """(() => {
+  const calls = window.__calls = [];
+  const log = (name) => (...args) => { calls.push([name, ...args]); };
+  window.AndroidBridge = {
+    isAndroidApp: () => true, insets: () => (innerWidth > innerHeight ? '0,0,0,38,34' : '38,0,0,0,34'),
+    vibrate: log('vibrate'), vibratePattern: log('vibratePattern'), guardEdges: log('guardEdges'),
+    setRefreshLimit: log('setRefreshLimit'), setOrientation: log('setOrientation')
+  };
+})()"""
+
+AIM = """async ([wx, wy]) => {
+  // Where must the finger be for the tower to hover over this spot?
+  const { toWorld } = await import('/src/ui/DragPlace.js');
+  const c = document.getElementById('gameCanvas'), r = c.getBoundingClientRect(), x = r.left + wx / 960 * r.width;
+  let best = r.top, gap = 1e9;
+  for (let y = r.top; y <= r.bottom; y += 0.5) { const d = Math.abs(toWorld(c, x, y, true).y - wy); if (d < gap) { gap = d; best = y; } }
+  return [x, best, toWorld(c, x, best, false).y];
+}"""
+
+
+def desktop(URL, errors):
+    """The complete v3.0 flow with mouse input at 1280x720."""
     with sync_playwright() as p:
-        browser = p.chromium.launch(
-            executable_path="/usr/bin/google-chrome",
-            args=["--no-sandbox", "--disable-dev-shm-usage"],
-        )
+        browser = launch(p)
 
         # ---- 1. Desktop 1280x720 full end-to-end v3.0 flow ----
         ctx = browser.new_context(viewport={"width": 1280, "height": 720})
         page = ctx.new_page()
-        page.on("console", lambda m: errors.append(f"console.{m.type}: {m.text}") if m.type == "error" else None)
-        page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
+        watch(page, errors, "desktop")
 
         page.goto(URL, wait_until="networkidle")
         page.wait_for_selector('[data-testid="main-menu"]')
@@ -298,48 +418,287 @@ def run():
         page.screenshot(path=f"{OUT}/11_boss_hero_models.png")
         ctx.close()
 
-        # ---- 2. Android Landscape 844x390 ----
-        ctx_l = browser.new_context(viewport={"width": 844, "height": 390}, has_touch=True, is_mobile=True)
-        pl = ctx_l.new_page()
-        pl.on("console", lambda m: errors.append(f"land.{m.type}: {m.text}") if m.type == "error" else None)
-        pl.on("pageerror", lambda e: errors.append(f"land.pageerror: {e}"))
-        pl.goto(URL, wait_until="networkidle")
-        pl.click('[data-testid="btn-play"]')
-        pl.click('[data-testid="btn-launch-match"]')
-        pl.wait_for_selector('#gameCanvas')
-        pl.wait_for_timeout(350)
-        pl.evaluate("() => { window.__SUNFORGE__.placeTestTower('marksman', 355, 195); }")
-        pl.click('[data-testid="btn-send-wave"]')
-        pl.wait_for_timeout(550)
-        pl.screenshot(path=f"{OUT}/05_android_landscape.png")
-        ctx_l.close()
-
-        # ---- 3. Android Portrait 390x844 ----
-        ctx_p = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
-        pp = ctx_p.new_page()
-        pp.on("console", lambda m: errors.append(f"port.{m.type}: {m.text}") if m.type == "error" else None)
-        pp.on("pageerror", lambda e: errors.append(f"port.pageerror: {e}"))
-        pp.goto(URL, wait_until="networkidle")
-        pp.click('[data-testid="btn-play"]')
-        pp.click('[data-testid="btn-launch-match"]')
-        pp.wait_for_selector('#gameCanvas')
-        pp.wait_for_timeout(350)
-        pp.evaluate("() => { window.__SUNFORGE__.placeTestTower('marksman', 355, 195); }")
-        pp.click('[data-testid="btn-send-wave"]')
-        pp.wait_for_timeout(550)
-        pp.screenshot(path=f"{OUT}/06_android_portrait.png")
-        ctx_p.close()
-
         browser.close()
 
-    if errors:
-        print("BROWSER ERRORS FOUND:")
-        for e in errors:
-            print(" -", e)
-        raise SystemExit(1)
 
-    print("PLAYWRIGHT v3.0 QA PASS (0 console errors, i18n, Mute, Synergy Preview, Ascendancy, Enemy Inspector, Amber Bridge, Boss/Hero Models + Mobile verified!)")
+def small_phones(URL, errors):
+    """The original quick checks at 844x390 and 390x844."""
+    with sync_playwright() as p:
+        browser = launch(p)
+        for tag, (w, h), shot in (("land", (844, 390), "05_android_landscape"), ("port", (390, 844), "06_android_portrait")):
+            ctx = browser.new_context(viewport={"width": w, "height": h}, has_touch=True, is_mobile=True)
+            page = ctx.new_page()
+            watch(page, errors, tag)
+            page.goto(URL, wait_until="networkidle")
+            page.click('[data-testid="btn-play"]')
+            page.click('[data-testid="btn-launch-match"]')
+            page.wait_for_selector('#gameCanvas')
+            page.wait_for_timeout(350)
+            page.evaluate("() => { window.__SUNFORGE__.placeTestTower('marksman', 355, 195); }")
+            page.click('[data-testid="btn-send-wave"]')
+            page.wait_for_timeout(550)
+            page.screenshot(path=f"{OUT}/{shot}.png")
+            assert not (bad := page.evaluate(LAYOUT)), f"{tag} {w}x{h} layout: {bad}"
+            ctx.close()
+        browser.close()
+
+
+def phone(URL, errors, side):
+    """OnePlus 15R size with a punch-hole and round corners, driven by real touch events through the app bridge."""
+    w, h = PHONE[side]
+    with sync_playwright() as p:
+        browser = launch(p)
+        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=2, has_touch=True, is_mobile=True)
+        page = ctx.new_page()
+        page.set_default_timeout(15000)
+        watch(page, errors, f"phone-{side}")
+        page.add_init_script(FAKE_BRIDGE)
+        page.goto(URL, wait_until="networkidle")
+        state = lambda js: page.evaluate("() => { const G = window.__SUNFORGE__, s = G.getState(); return (%s); }" % js)  # noqa: E731
+        calls = lambda name: page.evaluate("(n) => window.__calls.filter((c) => c[0] === n).map((c) => c.slice(1))", name)  # noqa: E731
+        cdp = ctx.new_cdp_session(page)
+        touch = lambda kind, pts: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in pts]})  # noqa: E731
+
+        # Main menu: the battle behind it runs on its own and never touches the profile
+        assert page.locator('[data-testid="btn-download-apk"]').count() == 0, "The app must not offer to download itself"
+        before = page.evaluate("() => JSON.stringify(window.__SUNFORGE__.getProfile())")
+        page.wait_for_function("() => window.__SUNFORGE__.getBackdrop().state?.towers.length > 0")
+        page.wait_for_timeout(900)
+        assert page.evaluate("() => JSON.stringify(window.__SUNFORGE__.getProfile())") == before, "The menu battle changed the player's profile"
+        assert not (bad := page.evaluate(THUMBS, "#menuRoot")), f"Menu buttons too small: {bad}"
+        page.screenshot(path=f"{OUT}/12_phone_{side}_menu.png")
+        page.tap('[data-testid="btn-settings"]')
+        page.select_option('[data-testid="sel-screen"]', "landscape")
+        page.select_option('[data-testid="sel-screen"]', "auto")
+        assert [c[0] for c in calls("setOrientation")][-2:] == ["landscape", "auto"], "Rotation setting does not reach the app"
+        assert calls("setRefreshLimit")[0] == [120], "The app must ask for a smooth screen"
+        page.tap('[data-testid="btn-modal-close"]')
+
+        page.tap('[data-testid="btn-play"]')
+        page.tap('[data-testid="btn-launch-match"]')
+        page.wait_for_selector('[data-testid="shop-tower-marksman"]')
+        page.wait_for_timeout(300)
+        assert page.evaluate("() => window.__SUNFORGE__.getBackdrop().state === null"), "The menu battle must stop during a match"
+        home = page.locator("#btnHome").bounding_box()
+        assert (home["x"] if side == "land" else home["y"]) >= 38, f"Home button sits under the punch-hole: {home}"
+        guard = [float(v) for v in calls("guardEdges")[-1][0].split(",")]
+        shop = page.locator("#sidebarBody").bounding_box()
+        assert abs(guard[0] - shop["x"]) < 2 and abs(guard[1] - shop["y"]) < 2, f"Edge guard {guard} does not match the shop {shop}"
+
+        # Drag a tower from the shop: it floats above the finger, and letting go builds it once
+        spot = page.evaluate("() => { const q = window.__SUNFORGE__.findSmartSpot('marksman'); return [q.x, q.y]; }")
+        fx, fy, under = page.evaluate(AIM, spot)
+        card = page.locator('[data-testid="shop-tower-marksman"]').bounding_box()
+        sx, sy = card["x"] + card["width"] / 2, card["y"] + card["height"] / 2
+        touch("touchStart", [(sx, sy)])
+        for i in range(1, 13):
+            touch("touchMove", [(sx + (fx - sx) * i / 12, sy + (fy - sy) * i / 12)])
+            page.wait_for_timeout(12)
+        page.wait_for_timeout(80)
+        ghost = state("G.getPlacement()")
+        assert ghost["dragging"] and abs(ghost["x"] - spot[0]) < 8 and under - ghost["y"] > 40, f"Ghost must hover above the finger: {ghost} finger at {under}"
+        page.screenshot(path=f"{OUT}/13_phone_{side}_drag.png")
+        gold = state("s.gold")
+        touch("touchEnd", [])
+        page.wait_for_function("() => window.__SUNFORGE__.getState().towers.length === 1")
+        assert state("s.gold") == gold - 180, "A drag must pay for exactly one tower"
+        page.wait_for_timeout(120)
+        assert calls("vibratePattern"), "Building a tower must be felt"
+
+        # Tap flow: card, then Drop; then tap the tower itself and upgrade it
+        page.tap('[data-testid="shop-tower-marksman"]')
+        page.wait_for_selector('[data-testid="btn-drop"]')
+        page.wait_for_timeout(120)
+        assert not (bad := page.evaluate(LAYOUT)), f"Layout while placing: {bad}"
+        page.tap('[data-testid="btn-drop"]')
+        page.wait_for_selector('[data-testid="tower-inspector"]')
+        page.evaluate("() => { window.__SUNFORGE__.getState().gold = 5000; }")
+        c = page.locator("#gameCanvas").bounding_box()
+        page.touchscreen.tap(c["x"] + spot[0] / 960 * c["width"], c["y"] + spot[1] / 600 * c["height"])
+        page.wait_for_selector('[data-testid="upg-path-0"]:not([disabled])')
+        page.tap('[data-testid="upg-path-0"]')
+        page.wait_for_function("() => window.__SUNFORGE__.getState().towers[0].tiers[0] === 1")
+        assert not (bad := page.evaluate(THUMBS, "#hudRoot")), f"Inspector buttons too small: {bad}"
+        page.tap('[data-testid="tab-build"]')
+        page.wait_for_timeout(120)
+        assert not (bad := page.evaluate(THUMBS, "#hudRoot")), f"Shop buttons too small: {bad}"
+
+        # The widest numbers a long run can show, with a boss on the field
+        page.tap('[data-testid="btn-send-wave"]')
+        page.evaluate("""async () => {
+            const { spawnEnemy } = await import('/src/engine/CombatSystem.js');
+            const s = window.__SUNFORGE__.getState();
+            Object.assign(s, { lives: 1250, maxLives: 1250, maxWard: 40, wardShield: 34, gold: 1984500, wave: 118, targetWave: 9999 });
+            spawnEnemy(s, 'solaris_eclipse', 0, true, 320);
+        }""")
+        page.wait_for_selector('[data-testid="boss-bar"]')
+        page.wait_for_timeout(500)
+        assert not (bad := page.evaluate(LAYOUT)), f"Layout with a boss and long numbers: {bad}"
+        page.screenshot(path=f"{OUT}/14_phone_{side}_boss.png")
+
+        # Back button, app switch and turning the phone
+        assert page.evaluate("() => window.__onAndroidBack()") is True and state("s.paused"), "Back must pause the battle"
+        page.wait_for_selector('[data-testid="pause-menu"]')
+        assert calls("guardEdges")[-1] == [""], "Back must work from every edge while paused"
+        assert page.evaluate("() => window.__onAndroidBack()") is True and not state("s.paused"), "Back must resume the battle"
+        page.evaluate("() => { localStorage.removeItem('sunforge_bastion_match_v1'); window.__onAndroidPause(); }")
+        assert state("s.paused") and page.evaluate("() => !!localStorage.getItem('sunforge_bastion_match_v1')"), "Leaving the app must save and pause"
+        page.evaluate("() => { window.__onAndroidResume(); window.__onAndroidBack(); }")
+        page.set_viewport_size({"width": h, "height": w})
+        page.wait_for_timeout(350)
+        assert not (bad := page.evaluate(LAYOUT)), f"Layout after turning the phone: {bad}"
+        page.set_viewport_size({"width": w, "height": h})
+        page.wait_for_timeout(250)
+        assert not (bad := page.evaluate(LAYOUT)), f"Layout after turning it back: {bad}"
+        browser.close()
+
+
+# A well-armed crew per map; across the 24 battles every tower, all 15 upgrade tracks and every hero take the field.
+BATTLE_SETUP = """async ([n, extra]) => {
+  const T = await import('/src/engine/TowerSystem.js'), H = await import('/src/engine/HeroSystem.js'), D = await import('/src/data/towers.js');
+  const G = window.__SUNFORGE__, s = G.getState();
+  const sm = window.__sm = { profile: JSON.parse(JSON.stringify(G.getProfile())), isTowerUnlocked: () => true, saveProfile() {}, addStarCores() {} };
+  s.gold = 1e8;
+  const h = T.findSmartPlacementSpot(s, s.heroId, true);
+  H.deployHero(s, h.x, h.y, sm); H.grantHeroXP(s, n % 2 ? 99999 : 3000, sm);
+  D.TOWER_LIST.filter((_, k) => (k + n + extra) % 2 === 0).forEach(({ id }, k) => {
+    const q = T.findSmartPlacementSpot(s, id, false), t = T.placeTower(s, id, q.x, q.y, sm);
+    if (!t.ok) return;
+    const a = (k + n) % 3, b = (a + 1 + (k % 2)) % 3, top = [5, 4, 5, 3][(k + n) % 4];
+    for (let i = 0; i < top; i++) T.upgradeTower(s, t.tower, a, sm);
+    for (let i = 0; i < 2; i++) T.upgradeTower(s, t.tower, b, sm);
+    if (top === 5 && k % 2) for (let i = 0; i <= n % 3; i++) T.ascendTower(s, t.tower, sm);
+  });
+  Object.assign(s, { gold: 48210, wave: 19, autoWave: true, speed: 3 }); // straight into the first boss wave
+  window.__T = T; window.__H = H; window.__heroDef = (await import('/src/data/heroes.js')).HERO_DEFS[s.heroId];
+  return s.towers.length;
+}"""
+
+# Fast-forwards the fight between frames while watching the picture itself for blanks and flicker.
+BATTLE = """async ([battleSeconds, bossWave]) => {
+  const G = window.__SUNFORGE__, s = G.getState(), sim = G.getSim(), canvas = document.getElementById('gameCanvas'), bad = new Set(), bosses = new Set();
+  const tiny = document.createElement('canvas'); tiny.width = 48; tiny.height = 30;
+  const g = tiny.getContext('2d', { willReadFrequently: true });
+  let last = null, frames = 0, steps = 0, late = false;
+  const goal = battleSeconds * 60, giveUp = performance.now() + 25000;
+  while (steps < goal) {
+    if (performance.now() > giveUp) { bad.add(`only ${Math.round(steps / 60)}s of battle in 25s: far too slow`); break; }
+    await new Promise((r) => requestAnimationFrame(r)); frames++;
+    g.drawImage(canvas, 0, 0, 48, 30);
+    const px = g.getImageData(0, 0, 48, 30).data, now = new Float32Array(1440);
+    let sum = 0, jumped = 0;
+    for (let i = 0; i < 1440; i++) { now[i] = px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11; sum += now[i]; if (last && Math.abs(now[i] - last[i]) > 60) jumped++; }
+    if (sum / 1440 < 6) bad.add('blank frame');
+    if (jumped > 1440 * 0.45) bad.add(`flicker: ${Math.round(jumped / 14.4)}% of the picture jumped`);
+    last = now;
+    for (const list of ['enemies', 'projectiles', 'towers', 'summons', 'particles', 'pools', 'mines']) for (const o of s[list])
+      if (!Number.isFinite(o.x) || !Number.isFinite(o.y) || (list === 'enemies' && !Number.isFinite(o.hp))) bad.add(`broken number in ${list} (${o.defId || o.kind || '?'})`);
+    s.lives = s.maxLives; s.pendingRelicChoices = null;
+    if (s.gameOver) { bad.add('the endless battle ended'); break; }
+    if (frames % 9 === 0) {
+      sim.activateMapMechanic();
+      for (const a of window.__heroDef.abilities) window.__H.triggerHeroAbility(s, a.id, window.__sm);
+      for (const t of s.towers) if (t.abilityId) window.__T.triggerTowerAbility(s, t, window.__sm);
+    }
+    for (let i = 0; i < 40; i++) { sim.step(1 / 60); steps++; }
+    for (const e of s.enemies) if (e.isBoss) bosses.add(e.defId);
+    if (!late && steps >= goal * 0.5) { late = true; s.enemies.length = s.spawnQueue.length = 0; s.waveActive = false; s.wave = bossWave - 1; }
+  }
+  return { frames, seconds: Math.round(steps / 60), wave: s.wave, bosses: [...bosses], bad: [...bad] };
+}"""
+
+# Once the field is empty every effect must fade out by itself and the canvas must be in its default state.
+AFTERMATH = """async () => {
+  const G = window.__SUNFORGE__, s = G.getState(), sim = G.getSim(), bad = [];
+  s.autoWave = false; s.waveActive = false; s.enemies.length = s.spawnQueue.length = 0;
+  for (let i = 0; i < 540; i++) { sim.step(1 / 60); s.enemies.length = 0; }
+  await new Promise((r) => setTimeout(r, 120));
+  for (const list of ['projectiles', 'particles', 'fx', 'beams', 'rings', 'floatingTexts']) if (s[list].length) bad.push(`${s[list].length} ${list} never faded`);
+  if (s.screenShake) bad.push('the screen never stopped shaking');
+  const c = document.getElementById('gameCanvas').getContext('2d');
+  if (c.globalAlpha !== 1 || c.globalCompositeOperation !== 'source-over' || c.filter !== 'none' || c.getLineDash().length) bad.push('a renderer left the canvas in a changed state');
+  return bad;
+}"""
+
+
+def battles(URL, errors, side, first):
+    """Six maps in a row in one session: bosses, abilities, map mechanics, turning the phone, back to the menu."""
+    w, h = PHONE[side]
+    with sync_playwright() as p:
+        browser = launch(p)
+        ctx = browser.new_context(viewport={"width": w, "height": h}, device_scale_factor=1, has_touch=True, is_mobile=True)
+        page = ctx.new_page()
+        page.set_default_timeout(15000)
+        watch(page, errors, f"battles-{side}")
+        page.goto(URL, wait_until="networkidle")
+        page.evaluate("() => { window.__SUNFORGE__.getProfile().settings.unlockAll = true; }")
+        heroes = page.evaluate("async () => (await import('/src/data/heroes.js')).HERO_LIST.map((h) => h.id)")
+        extra = 0 if side == "land" else 1
+        for n in range(first, first + 6):
+            where = f"{MAP_IDS[n]} ({side})"
+            page.click('[data-testid="btn-play"]')
+            page.click(f'[data-testid="map-card-{MAP_IDS[n]}"]')
+            page.click('[data-testid="mode-card-endless"]')
+            page.click(f'[data-hero="{heroes[(n + extra * 3) % 8]}"]')
+            page.click('[data-testid="btn-launch-match"]')
+            page.wait_for_selector("#gameCanvas")
+            assert page.evaluate(BATTLE_SETUP, [n, extra]) >= 7, f"{where}: crew could not be placed"
+            res = page.evaluate(BATTLE, [110, (40, 60, 80, 100)[n % 4]])
+            print(f"  {where}: {res['seconds']}s of battle, wave {res['wave']}, bosses {', '.join(res['bosses']) or '-'}", flush=True)
+            assert not res["bad"], f"{where}: {res['bad']}"
+            assert len(res["bosses"]) == 2, f"{where}: expected two bosses, saw {res['bosses']}"
+            page.screenshot(path=f"{OUT}/20_{side}_{n + 1:02d}_{MAP_IDS[n]}.png")
+            assert not (bad := page.evaluate(LAYOUT)), f"{where} layout: {bad}"
+            assert not (bad := page.evaluate(AFTERMATH)), f"{where}: {bad}"
+            page.click("#btnHome")
+            page.click("#pzQuit")
+            page.wait_for_selector('[data-testid="btn-play"]')
+        browser.close()
+
+
+SECTIONS = {
+    "desktop": (desktop,),
+    "phone-land": (phone, "land"),
+    "phone-port": (phone, "port"),
+    "small-phones": (small_phones,),
+    "battles-land-1": (battles, "land", 0),
+    "battles-land-2": (battles, "land", 6),
+    "battles-port-1": (battles, "port", 0),
+    "battles-port-2": (battles, "port", 6),
+}
+
+
+def run_section(name, url):
+    errors, failure, began = [], None, time.time()
+    fn, *args = SECTIONS[name]
+    try:
+        fn(url, errors, *args)
+    except Exception:  # noqa: BLE001 - reported by the parent
+        failure = traceback.format_exc(limit=-3)
+    return name, time.time() - began, errors, failure
+
+
+def main():
+    names = sys.argv[1:] or list(SECTIONS)
+    if unknown := [n for n in names if n not in SECTIONS]:
+        raise SystemExit(f"Unknown section {unknown}. Choose from: {', '.join(SECTIONS)}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    server, url = serve()
+    broken = 0
+    with ProcessPoolExecutor(max_workers=max(1, min(4, os.cpu_count() or 2))) as pool:
+        for job in [pool.submit(run_section, n, url) for n in names]:
+            name, took, errors, failure = job.result()
+            print(f"{'FAIL' if errors or failure else 'ok  '} {name} ({took:.0f}s)", flush=True)
+            for e in errors:
+                print("   browser error:", e)
+            if failure:
+                print(failure)
+            broken += bool(errors or failure)
+    server.shutdown()
+    if broken:
+        raise SystemExit(f"BROWSER QA FAILED in {broken} of {len(names)} sections")
+    print(f"PLAYWRIGHT v3.1 QA PASS ({len(names)} sections, 0 console errors: desktop flow, i18n, touch, app bridge, layouts and battles). Screenshots: {OUT}")
 
 
 if __name__ == "__main__":
-    run()
+    main()

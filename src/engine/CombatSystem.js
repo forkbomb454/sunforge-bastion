@@ -4,7 +4,7 @@ import { WORLD, STATUS_RULES, ECONOMY, computeDamageBreakdown, getMasteryRank } 
 import { ENEMY_DEFS } from '../data/enemies.js';
 import { BOSS_DEFS } from '../data/bosses.js';
 import { SYNERGY_DEFS } from '../data/towers.js';
-import { posAtDist, getMaxDist } from './PathSystem.js';
+import { posAtDist, getMaxDist, nearestTrackPoint } from './PathSystem.js';
 import { getTalentBonus, hasRelic } from './GameState.js';
 import { getHpScaleForWave } from './WaveDirector.js';
 
@@ -153,10 +153,17 @@ export function spawnEnemy(state, id, laneIdx = 0, isBoss = false, startDist = 0
     isDecoy: false,
     dead: false,
     hitFlash: 0,
+    crackStage: 0,   // 0 intact, 1 cracked, 2 breaking (drives shell art + shatter SFX)
+    bornTimer: 0,    // brief pop-out when released from an outer layer
     lastSourceId: 0
   };
   enemy.progress = enemy.dist / Math.max(1, enemy.maxDist);
   state.enemies.push(enemy);
+  if (isBoss) {
+    addFx(state, 'portal', Math.max(40, Math.min(WORLD.WIDTH - 40, pos.x)), Math.max(40, Math.min(WORLD.HEIGHT - 40, pos.y)), 110, def.accent, 1.5);
+    triggerShake(state, 6);
+    state.events.push({ type: 'boss_spawn', bossId: id, name: def.name, subtitle: def.subtitle || '', color: def.accent });
+  }
   return enemy;
 }
 
@@ -198,15 +205,36 @@ export function addFloatingText(state, x, y, text, color = '#ffe58a', size = 12)
   state.floatingTexts.push({ x, y, vy: -34, text, color, size, life: 0.72, maxLife: 0.72 });
 }
 
+/** Damage readout. Hits landing close together add up into one growing number instead of a smear of digits. */
+function addDamageNumber(state, x, y, dealt, crit) {
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const f = state.floatingTexts[i];
+    if (f.dmg === undefined || f.life < f.maxLife * 0.3 || Math.abs(f.x - x) > 46 || Math.abs(f.y - y) > 44) continue;
+    f.dmg += dealt;
+    f.crit = f.crit || crit;
+    f.text = `${Math.round(f.dmg)}${f.crit ? '!' : ''}`;
+    if (crit) f.color = '#ffe169';
+    f.size = Math.min(17, f.size + 0.5);
+    f.life = Math.min(f.maxLife, f.life + 0.08);
+    return;
+  }
+  addFloatingText(state, x, y, `${Math.round(dealt)}${crit ? '!' : ''}`, crit ? '#ffe169' : '#f4e8c9', crit ? 13 : 11);
+  const f = state.floatingTexts[state.floatingTexts.length - 1];
+  f.dmg = dealt; f.crit = crit;
+}
+
 export function addRing(state, x, y, r, color = '#f5cb3b', dur = 0.35) {
   if (state.rings.length > 48) state.rings.shift();
   state.rings.push({ x, y, r, color, life: dur, maxLife: dur });
 }
 
-export function addParticles(state, x, y, color = '#ffe58a', count = 6, speed = 75, size = 3) {
+const MAX_PARTICLES = 200;
+
+/** shape: 'dot' | 'shard' (spinning shell fragment) | 'spark' (streak) */
+export function addParticles(state, x, y, color = '#ffe58a', count = 6, speed = 75, size = 3, shape = 'dot') {
   if (!state || !state.particles || state.disableParticles) return;
   for (let i = 0; i < count; i++) {
-    if (state.particles.length >= 140) state.particles.shift();
+    if (state.particles.length >= MAX_PARTICLES) state.particles.shift();
     const ang = Math.random() * Math.PI * 2;
     const spd = speed * (0.45 + Math.random() * 0.75);
     const life = 0.25 + Math.random() * 0.30;
@@ -214,15 +242,63 @@ export function addParticles(state, x, y, color = '#ffe58a', count = 6, speed = 
       x, y,
       vx: Math.cos(ang) * spd,
       vy: Math.sin(ang) * spd,
-      color,
+      color, shape,
+      rot: ang, vr: (Math.random() - 0.5) * 16,
       size: size * (0.7 + Math.random() * 0.6),
       life, maxLife: life
     });
   }
 }
 
+/** One-frame-bright star burst: the visual "pop" that sells every shell break. */
+export function addBurst(state, x, y, r, color) {
+  if (!state || !state.particles || state.disableParticles) return;
+  if (state.particles.length >= MAX_PARTICLES) state.particles.shift();
+  state.particles.push({ x, y, vx: 0, vy: 0, color, shape: 'burst', rot: Math.random() * 6.28, vr: 0, size: r, life: 0.15, maxLife: 0.15 });
+}
+
+const MAX_FX = 56;
+/** Short composite effects (fireball, frost shatter, shockwave...). Purely visual. */
+export function addFx(state, kind, x, y, r = 40, color = '#ffb52e', dur = 0.7) {
+  if (!state || !state.fx || state.disableParticles) return;
+  if (state.fx.length >= MAX_FX) state.fx.shift();
+  state.fx.push({ kind, x, y, r, color, life: dur, maxLife: dur, seed: Math.random() * 100 });
+}
+
+/** Elemental blast shared by shells, mines and abilities. Falls back to a plain ring on Low quality. */
+export function addImpact(state, x, y, r, dmgType, color = '#f2a13b', acid = false) {
+  if (!state) return;
+  const kind = ['cryo', 'arcane', 'voltaic'].includes(dmgType) ? dmgType : dmgType === 'kinetic' ? null : 'boom';
+  if (kind && state.events.length < 160) state.events.push({ type: 'impact', kind, r, x });
+  if (state.disableParticles) { addRing(state, x, y, r, color, 0.25); return; }
+  if (dmgType === 'cryo') addFx(state, 'frost', x, y, r, '#8fe6ff', 0.6);
+  else if (dmgType === 'arcane') addFx(state, acid ? 'acid' : 'arcane', x, y, r, acid ? '#b9f52a' : '#3df0b8', 0.6);
+  else if (dmgType === 'voltaic') addFx(state, 'zap', x, y, r, '#ffe14f', 0.35);
+  else if (dmgType === 'kinetic') addRing(state, x, y, r, color, 0.25);
+  else {
+    addFx(state, 'boom', x, y, r, dmgType === 'thermal' ? '#ff5a26' : '#ff9d2e', 0.85);
+    if (r >= 70) triggerShake(state, 2);
+  }
+}
+
+/** What a shell is made of; shared by pop particles and the pop synthesizer. */
+export function getShellMaterial(e) {
+  if (e.isBoss) return 'boss';
+  if (e.chillTimer > 0 || e.freezeTimer > 0) return 'cryo';
+  if (e.armor >= 10) return 'ceramic';
+  if (e.armor >= 4) return 'armored';
+  if (e.maxShield > 0) return 'shield';
+  if (e.regen > 0) return 'spore';
+  return 'soft';
+}
+
 export function triggerShake(state, mag = 4) {
   if (!state) return;
+  if (mag < 3) {
+    // Small thumps are spaced out so rapid artillery never becomes a constant tremble
+    if (state.matchTime - (state.lastThump ?? -9) < 0.55) return;
+    state.lastThump = state.matchTime;
+  }
   state.screenShake = Math.max(state.screenShake || 0, mag);
 }
 
@@ -270,7 +346,11 @@ export function applyStatus(enemy, opts, saveMgr) {
     enemy.weakenAmt = Math.max(enemy.weakenAmt, opts.weakenStrong ? STATUS_RULES.weaken.strongMult : STATUS_RULES.weaken.baseMult);
   }
   if (opts.knockback > 0 && !enemy.isBoss && !enemy.flying && opts.state && opts.state.geom) {
-    enemy.dist = Math.max(0, enemy.dist - opts.knockback);
+    // Every shove spends footing, which returns at half the pace the enemy walks: strong pushes land in
+    // full, yet a wall of Wardens can never pin a wave at the gate for good
+    const room = enemy.footing ?? STATUS_RULES.knockback.reserve, shove = Math.min(opts.knockback, room);
+    enemy.footing = room - shove;
+    enemy.dist = Math.max(0, enemy.dist - shove);
     const pos = posAtDist(opts.state.geom, enemy.laneIdx, enemy.dist, false);
     if (pos) { enemy.x = pos.x; enemy.y = pos.y; }
   }
@@ -385,9 +465,9 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
   }
 
   if (isCrit && saveMgr?.profile?.settings?.damageNumbers !== false) {
-    addFloatingText(state, enemy.x, enemy.y - 14, `${Math.round(dealt)}!`, '#ffe169', 13);
+    addDamageNumber(state, enemy.x, enemy.y - 14, dealt, true);
   } else if (dealt >= 120 && saveMgr?.profile?.settings?.damageNumbers !== false && Math.random() < 0.28) {
-    addFloatingText(state, enemy.x, enemy.y - 10, `${Math.round(dealt)}`, '#f4e8c9', 11);
+    addDamageNumber(state, enemy.x, enemy.y - 10, dealt, false);
   }
 
   // Apply on-hit statuses safely
@@ -411,15 +491,33 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
 
   if (enemy.hp <= 0 && !enemy.dead) {
     killEnemy(state, enemy, source, saveMgr);
+  } else if (enemy.maxHp >= 60 && !enemy.isDecoy) {
+    // Tough shells visibly crack at 2/3 and 1/3 health
+    const pct = enemy.hp / enemy.maxHp;
+    const stage = pct <= 0.34 ? 2 : (pct <= 0.67 ? 1 : 0);
+    if (stage > enemy.crackStage) {
+      enemy.crackStage = stage;
+      if (!enemy.isBoss) {
+        const mat = getShellMaterial(enemy);
+        addParticles(state, enemy.x, enemy.y, enemy.color, 4, 105, 3.6, 'shard');
+        state.events.push({ type: 'crack', mat, stage, x: enemy.x });
+      }
+    }
   }
   return dealt;
 }
 
+/**
+ * Breaks a shell and releases the layers inside. Damage beyond what the shell needed
+ * punches through into those layers, so one huge hit can still clear a whole stack.
+ * Returns whatever damage is left after the stack absorbed it.
+ */
 export function killEnemy(state, enemy, source, saveMgr) {
+  let carry = Math.max(0, -enemy.hp);
   enemy.dead = true;
   if (enemy.isDecoy) {
     addRing(state, enemy.x, enemy.y, 26, '#42f5d4', 0.3);
-    return;
+    return 0;
   }
   state.kills++;
   if (source) source.kills = (source.kills || 0) + 1;
@@ -451,8 +549,8 @@ export function killEnemy(state, enemy, source, saveMgr) {
 
   // Alchemist T5 Viral Death Blast
   if (source && source.deathBlast) {
-    addRing(state, enemy.x, enemy.y, 58, '#a8f05b', 0.32);
-    for (const o of state.enemies) {
+    addImpact(state, enemy.x, enemy.y, 58, 'arcane', '#a8f05b', true);
+    for (const o of [...state.enemies]) {
       if (o.dead || o.id === enemy.id) continue;
       if (Math.hypot(o.x - enemy.x, o.y - enemy.y) <= 58) {
         damageEnemy(state, o, source.deathBlast, 'arcane', source, { poisonDps: 30 }, saveMgr);
@@ -460,15 +558,16 @@ export function killEnemy(state, enemy, source, saveMgr) {
     }
   }
 
-  // Pop particle burst!
-  const mat = enemy.isBoss ? 'boss' : (enemy.chillTimer > 0 || enemy.freezeTimer > 0 ? 'cryo' : (enemy.armor >= 10 ? 'armored' : (enemy.maxShield > 0 ? 'shield' : 'soft')));
-  addParticles(
-    state, enemy.x, enemy.y,
-    mat === 'cryo' ? '#9ae8ff' : (enemy.accent || enemy.color),
-    enemy.isBoss ? 24 : 7,
-    enemy.isBoss ? 150 : 85,
-    enemy.isBoss ? 5 : 3
-  );
+  // Pop burst: star flash + spinning shell fragments + bright core sparks
+  const mat = getShellMaterial(enemy);
+  const hard = mat === 'ceramic' || mat === 'armored' || mat === 'cryo';
+  const shellCol = mat === 'cryo' ? '#9ae8ff' : enemy.color;
+  addBurst(state, enemy.x, enemy.y, enemy.radius * (enemy.isBoss ? 2.6 : 1.9), enemy.accent || '#fff3c4');
+  addParticles(state, enemy.x, enemy.y, shellCol, enemy.isBoss ? 18 : (hard ? 6 : 4), enemy.isBoss ? 170 : 115, enemy.isBoss ? 7 : (hard ? 4.4 : 3.4), 'shard');
+  addParticles(state, enemy.x, enemy.y, enemy.accent || '#ffe58a', enemy.isBoss ? 14 : 3, enemy.isBoss ? 190 : 140, enemy.isBoss ? 4 : 2.4, 'spark');
+  if (mat === 'cryo') addFx(state, 'frost', enemy.x, enemy.y, enemy.radius * 1.9, '#9ae8ff', 0.45);
+  else if (mat === 'spore') addFx(state, 'acid', enemy.x, enemy.y, enemy.radius * 1.7, enemy.accent, 0.45);
+  else if (enemy.elite && !enemy.isBoss) addFx(state, 'boom', enemy.x, enemy.y, enemy.radius * 2.4, enemy.color, 0.8);
 
   // Boss Kill rewards
   if (enemy.isBoss) {
@@ -476,21 +575,39 @@ export function killEnemy(state, enemy, source, saveMgr) {
     const def = BOSS_DEFS[enemy.defId];
     const cores = Math.round(((def?.starCores || ECONOMY.BOSS_KILL_STAR_CORES)) * (1 + getTalentBonus(saveMgr?.profile, 'tac_cores') * 0.15));
     if (saveMgr) saveMgr.addStarCores(cores);
-    addRing(state, enemy.x, enemy.y, 120, '#f5cb3b', 0.8);
+    addRing(state, enemy.x, enemy.y, 150, '#f5cb3b', 0.8);
+    addFx(state, 'nova', enemy.x, enemy.y, 130, enemy.accent, 1.5);
     triggerShake(state, 9);
     addFloatingText(state, enemy.x, enemy.y - 20, `BOSS DEFEATED +${goldGain}g +${cores}★`, '#ffe169', 15);
     state.events.push({ type: 'boss_kill', bossId: enemy.defId, name: enemy.name, mat: 'boss' });
   } else {
-    state.events.push({ type: 'kill', tag: enemy.tag, mat });
+    state.events.push({ type: 'kill', tag: enemy.tag, mat, size: enemy.radius, x: enemy.x });
   }
 
-  // Splitters spawn children right at death distance!
+  // Inner layers burst out right where the shell broke
   if (enemy.splitInto && enemy.splitInto.length) {
     enemy.splitInto.forEach((cid, i) => {
-      const child = spawnEnemy(state, cid, enemy.laneIdx, false, Math.max(0, enemy.dist - i * 10));
-      if (child) child.revealedTimer = enemy.revealedTimer;
+      // Air and ground routes measure distance differently, so a flyer that drops
+      // ground troops lands them on the nearest stretch of road.
+      const sameRoute = !!ENEMY_DEFS[cid].flying === enemy.flying;
+      const from = sameRoute ? enemy.dist : nearestTrackPoint(state.geom, enemy.x, enemy.y, enemy.laneIdx).dist;
+      const child = spawnEnemy(state, cid, enemy.laneIdx, false, Math.max(0, from - i * 10));
+      if (!child) return;
+      child.revealedTimer = enemy.revealedTimer;
+      child.bornTimer = 0.18;
+      child.footing = enemy.footing; // a wave cannot be pinned layer by layer either
+      child.speed *= ECONOMY.RELEASED_LAYER_SPEED;
+      child.maxHp = child.hp = Math.round(child.maxHp * ECONOMY.RELEASED_LAYER_HP);
+      if (carry <= 0) return;
+      const soaked = Math.min(carry, child.shield);
+      child.shield -= soaked;
+      carry -= soaked;
+      if (carry <= 0) return;
+      child.hp -= carry;
+      carry = child.hp <= 0 ? killEnemy(state, child, source, saveMgr) : 0;
     });
   }
+  return carry;
 }
 
 export function updateEnemies(state, dt, grid, saveMgr) {
@@ -503,6 +620,7 @@ export function updateEnemies(state, dt, grid, saveMgr) {
     }
 
     if (e.hitFlash > 0) e.hitFlash -= dt;
+    if (e.bornTimer > 0) e.bornTimer -= dt;
     if (e.revealedTimer > 0) e.revealedTimer -= dt;
     if (e.stunImmTimer > 0) e.stunImmTimer -= dt;
     if (e.chillTimer > 0) e.chillTimer -= dt;
@@ -612,7 +730,9 @@ export function updateEnemies(state, dt, grid, saveMgr) {
       e.burrowTimer -= dt;
       speedMult *= 2.0;
     }
-    e.dist += e.speed * speedMult * dt;
+    const stride = e.speed * speedMult * dt;
+    e.dist += stride;
+    if (e.footing !== undefined) e.footing = Math.min(STATUS_RULES.knockback.reserve, e.footing + stride * STATUS_RULES.knockback.recovery);
     const pos = posAtDist(state.geom, e.laneIdx, e.dist, e.flying);
     e.x = pos.x;
     e.y = pos.y;
@@ -631,6 +751,7 @@ export function updateEnemies(state, dt, grid, saveMgr) {
         cost -= absorbed;
       }
       if (cost > 0) state.lives = Math.max(0, state.lives - cost);
+      addFx(state, 'leak', Math.max(26, Math.min(WORLD.WIDTH - 26, e.x)), Math.max(26, Math.min(WORLD.HEIGHT - 26, e.y)), 60, '#ff4a3c', 0.6);
       state.events.push({ type: 'leak', lives: cost });
       if (state.lives <= 0) {
         state.gameOver = true;

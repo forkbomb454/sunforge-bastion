@@ -4,7 +4,7 @@ import { HERO_XP_TABLE, ECONOMY } from '../config/balance.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { getTalentBonus } from './GameState.js';
 import { canPlaceUnit, getEffectiveUnitStats, selectTarget, fireUnitWeapon, spawnSummon } from './TowerSystem.js';
-import { damageEnemy, applyStatus, addFloatingText, addRing } from './CombatSystem.js';
+import { damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact } from './CombatSystem.js';
 
 export function getHeroDeployCost(state, saveMgr) {
   const def = HERO_DEFS[state.heroId];
@@ -87,7 +87,8 @@ export function deployHero(state, x, y, saveMgr) {
   rebuildHeroStats(state, hero, saveMgr);
   state.hero = hero;
   addRing(state, x, y, 48, hero.accent, 0.45);
-  state.events.push({ type: 'place', defId: state.heroId });
+  addFx(state, 'ascend', x, y, 44, hero.accent, 1.1);
+  state.events.push({ type: 'place', defId: state.heroId, x });
   return { ok: true, hero };
 }
 
@@ -101,6 +102,7 @@ export function grantHeroXP(state, amount, saveMgr) {
     h.level++;
     rebuildHeroStats(state, h, saveMgr);
     addRing(state, h.x, h.y, 58, '#ffe169', 0.55);
+    addFx(state, 'level', h.x, h.y, 42, '#ffe169', 0.9);
     addFloatingText(state, h.x, h.y - 26, `LEVEL ${h.level}!`, '#ffe169', 15);
     state.events.push({ type: 'hero_level', level: h.level });
     leveled = true;
@@ -119,6 +121,7 @@ export function buyHeroLevel(state, saveMgr) {
   h.xp = HERO_XP_TABLE[h.level - 1];
   rebuildHeroStats(state, h, saveMgr);
   addRing(state, h.x, h.y, 58, '#ffe169', 0.5);
+  addFx(state, 'level', h.x, h.y, 42, '#ffe169', 0.9);
   state.events.push({ type: 'hero_level', level: h.level });
   return { ok: true, level: h.level };
 }
@@ -149,7 +152,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
   } else if (id === 'vance_barrage') {
     const tgt = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
     const x = tgt ? tgt.x : 480, y = tgt ? tgt.y : 300;
-    addRing(state, x, y, 96, '#f28b3b', 0.5);
+    addImpact(state, x, y, 96, 'explosive', '#f28b3b');
     for (const e of living) {
       if (Math.hypot(e.x - x, e.y - y) <= 96) {
         damageEnemy(state, e, 180 * pow, 'explosive', h, { stunDur: 1.8, state }, saveMgr);
@@ -170,7 +173,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
     for (const e of living) {
       if (e.chillTimer > 0 || e.freezeTimer > 0 || Math.hypot(e.x - h.x, e.y - h.y) <= h.range + 60) {
         damageEnemy(state, e, 220 * pow, 'cryo', h, { ignoreImmunity: true }, saveMgr);
-        addRing(state, e.x, e.y, 32, '#8ce6ff', 0.25);
+        addImpact(state, e.x, e.y, 32, 'cryo', '#8ce6ff');
       }
     }
   } else if (id === 'lyra_ult') {
@@ -191,7 +194,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
     for (let i = 0; i < 3; i++) {
       const t = targets[i % Math.max(1, targets.length)];
       const x = t ? t.x : 480 + (i - 1) * 140, y = t ? t.y : 300;
-      addRing(state, x, y, 80, '#ff5b38', 0.55);
+      addImpact(state, x, y, 80, 'thermal', '#ff5b38');
       for (const e of living) {
         if (Math.hypot(e.x - x, e.y - y) <= 80) {
           damageEnemy(state, e, 240 * pow, 'thermal', h, { burnDps: 45 * pow }, saveMgr);

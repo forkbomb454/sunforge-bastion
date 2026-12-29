@@ -1,27 +1,20 @@
 // SUNFORGE: BASTION PROTOCOL — Main Menu, Campaign/Map/Mode Select, Hero Hall, Talent Tree, Shop, Profile, Codex & Settings
+// Dialogs are patched in place (see dom.js), so choosing a card never throws the list back to the top.
 
 import { ACCOUNT_XP_PER_LEVEL, DAMAGE_META } from '../config/balance.js';
-import { tr, UI_TEXT } from '../config/i18n.js';
+import { tr, loc, UI_TEXT } from '../config/i18n.js';
 import { MAPS } from '../data/maps.js';
 import { GAME_MODES, getDailyChallenge, getWeeklyChallenge } from '../data/modes.js';
 import { HERO_LIST, HERO_DEFS } from '../data/heroes.js';
 import { TOWER_LIST, SYNERGY_DEFS } from '../data/towers.js';
-import { ENEMY_LIST } from '../data/enemies.js';
+import { ENEMY_LIST, ENEMY_DEFS, getLayerTotals } from '../data/enemies.js';
 import { BOSS_LIST } from '../data/bosses.js';
 import { TALENT_BRANCHES, TALENT_DEFS, UNLOCK_SHOP, COSMETIC_SKINS, ACHIEVEMENT_DEFS } from '../data/progression.js';
-import { paintPortrait, paintEnemyPortrait } from '../render/UnitRenderer.js';
+import { paintSubject } from '../render/Portraits.js';
+import { morph, paintCanvases, ICON } from './dom.js';
 
-function makeMapSvg(map) {
-  const lanes = map.paths.map(pts => {
-    const d = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x},${p.y}`).join(' ');
-    return `<path d="${d}" fill="none" stroke="${map.pathOuter}" stroke-width="${map.trackWidth + 6}" stroke-linecap="round" stroke-linejoin="round"/>` +
-           `<path d="${d}" fill="none" stroke="${map.pathInner}" stroke-width="${map.trackWidth - 6}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  }).join('');
-  const water = map.water
-    ? `<ellipse cx="${map.water.x}" cy="${map.water.y}" rx="${map.water.rx}" ry="${map.water.ry}" fill="${map.water.lava ? '#e85824' : '#2a85a8'}" opacity="0.88"/>`
-    : '';
-  return `<svg class="map-svg" viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice" style="background:${map.bg}">${water}${lanes}</svg>`;
-}
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const shortHero = (h) => h.name.split(' ')[h.name.startsWith('Marshal') ? 1 : 0];
 
 export class MenuUI {
   constructor(root, saveMgr, sound, callbacks) {
@@ -36,528 +29,453 @@ export class MenuUI {
     this.activeModal = null; // null | play | heroes | talents | profile | codex | settings
     this.codexTab = 'towers';
     this.talentTab = 'tree'; // tree | shop | cosmetics
-  }
+    this.inMatch = false;    // settings opened from the pause menu
+    this.wipeArmed = 0;
+    this.epoch = 0;          // changes when form controls must be rebuilt from the profile
 
-  renderMainMenu() {
-    this.activeModal = null;
-    const p = this.saveMgr.profile;
-    const lang = p.settings.lang || 'en';
-    const xpNeed = ACCOUNT_XP_PER_LEVEL(p.level);
-    const xpPct = Math.min(100, Math.round((p.xp / Math.max(1, xpNeed)) * 100));
-    const hasSave = this.saveMgr.hasSavedMatch();
-    const daily = getDailyChallenge();
-    const weekly = getWeeklyChallenge();
-
-    this.root.innerHTML = `
-      <div class="main-menu-screen" data-testid="main-menu" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
-        <div class="menu-frame">
-          <div class="menu-hero-pane">
-            <div>
-              <div class="brand-eyebrow">${tr(lang, UI_TEXT.eyebrow.en, UI_TEXT.eyebrow.ar)}</div>
-              <h1 class="brand-title">SUNFORGE: Bastion Protocol</h1>
-              <p class="brand-sub">${tr(lang, UI_TEXT.subtitle.en, UI_TEXT.subtitle.ar)}</p>
-            </div>
-            <div class="plate" style="display:flex;flex-direction:column;gap:8px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-                <span class="stat-pill stat-wave">Lv ${p.level} Commander</span>
-                <span class="stat-pill stat-cores">★ ${p.starCores} Star-Cores</span>
-                <span class="stat-pill stat-gold">Wave Best: ${p.stats.highestWave}</span>
-              </div>
-              <div>
-                <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--ink-muted);margin-bottom:3px;">
-                  <span>${tr(lang, 'Account XP', 'خبرة الحساب')}</span><span class="tabular">${p.xp} / ${xpNeed}</span>
-                </div>
-                <div class="bar-track"><div class="bar-fill bar-xp" style="width:${xpPct}%"></div></div>
-              </div>
-            </div>
-            <div class="grid-2">
-              <button class="selectable-card" data-act="daily" data-testid="btn-daily">
-                <span class="section-label" style="color:var(--brass-hi)">${tr(lang, 'Daily • +40★', 'يومي • +40★')}</span>
-                <strong style="font-size:12px;">${daily.mapName}</strong>
-                <span style="font-size:10.5px;color:var(--ink-cream);">${this.saveMgr.profile.completedChallenges[daily.key] ? '✓ Completed Today' : daily.desc}</span>
-              </button>
-              <button class="selectable-card" data-act="weekly" data-testid="btn-weekly">
-                <span class="section-label" style="color:var(--verdigris-hi)">${tr(lang, 'Weekly • +95★', 'أسبوعي • +95★')}</span>
-                <strong style="font-size:12px;">${weekly.mapName}</strong>
-                <span style="font-size:10.5px;color:var(--ink-cream);">${this.saveMgr.profile.completedChallenges[weekly.key] ? '✓ Completed This Week' : weekly.desc}</span>
-              </button>
-            </div>
-          </div>
-          <div class="menu-nav-pane">
-            ${hasSave ? `<button class="btn btn-go btn-lg btn-block" data-act="continue" data-testid="btn-continue">${tr(lang, UI_TEXT.continueMatch.en, UI_TEXT.continueMatch.ar)}</button>` : ''}
-            <button class="btn btn-primary btn-lg btn-block" data-act="open-play" data-testid="btn-play">${tr(lang, UI_TEXT.playModes.en, UI_TEXT.playModes.ar)}</button>
-            <button class="btn btn-block" data-act="open-heroes" data-testid="btn-heroes">${tr(lang, UI_TEXT.heroHall.en, UI_TEXT.heroHall.ar)} (${HERO_LIST.length})</button>
-            <button class="btn btn-block" data-act="open-talents" data-testid="btn-talents">${tr(lang, UI_TEXT.talentsShop.en, UI_TEXT.talentsShop.ar)}</button>
-            <button class="btn btn-block" data-act="open-profile" data-testid="btn-profile">${tr(lang, UI_TEXT.profileAch.en, UI_TEXT.profileAch.ar)} (${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length})</button>
-            <button class="btn btn-block" data-act="open-codex" data-testid="btn-codex">${tr(lang, UI_TEXT.codex.en, UI_TEXT.codex.ar)}</button>
-            <button class="btn btn-block" data-act="open-settings" data-testid="btn-settings">${tr(lang, UI_TEXT.settings.en, UI_TEXT.settings.ar)}</button>
-            <button class="btn btn-block" data-act="toggle-lang" data-testid="btn-lang">${lang === 'ar' ? '🌐 English' : '🌐 عربي'}</button>
-            ${!(window.AndroidBridge && window.AndroidBridge.isAndroidApp && window.AndroidBridge.isAndroidApp())
-              ? `<a class="btn btn-teal btn-block" href="./dist/sunforge-bastion-android.apk" download="sunforge-bastion-android.apk" data-testid="btn-download-apk" style="text-decoration:none;">${tr(lang, UI_TEXT.downloadApk.en, UI_TEXT.downloadApk.ar)}</a>`
-              : ''}
-          </div>
-        </div>
-      </div>
-    `;
-
-    this.root.querySelectorAll('[data-act]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.sound.click();
-        const act = btn.dataset.act;
-        if (act === 'continue') this.cb.onContinueMatch();
-        else if (act === 'daily') this.cb.onStartMatch({ mapId: daily.mapId, modeId: daily.modeId, heroId: daily.heroId, challengeKey: daily.key });
-        else if (act === 'weekly') this.cb.onStartMatch({ mapId: weekly.mapId, modeId: weekly.modeId, heroId: weekly.heroId, challengeKey: weekly.key });
-        else if (act === 'open-play') this.openPlayModal();
-        else if (act === 'open-heroes') this.openHeroModal();
-        else if (act === 'open-talents') this.openTalentsModal();
-        else if (act === 'open-profile') this.openProfileModal();
-        else if (act === 'open-codex') this.openCodexModal();
-        else if (act === 'open-settings') this.openSettingsModal();
-        else if (act === 'toggle-lang') {
-          p.settings.lang = (p.settings.lang || 'en') === 'en' ? 'ar' : 'en';
-          this.saveMgr.saveProfile();
-          this.cb.onSettingsChanged?.();
-          this.renderMainMenu();
-        }
-      });
+    root.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-go]');
+      if (!el || el.disabled) return;
+      const cut = el.dataset.go.indexOf(':');
+      const verb = cut < 0 ? el.dataset.go : el.dataset.go.slice(0, cut);
+      this.go(verb, cut < 0 ? '' : el.dataset.go.slice(cut + 1));
+    });
+    root.addEventListener('input', (e) => { if (e.target.dataset.set) this.changeSetting(e.target.dataset.set, Number(e.target.value)); });
+    root.addEventListener('change', (e) => {
+      const d = e.target.dataset;
+      if (d.chk) this.changeSetting(d.chk, e.target.checked);
+      else if (d.sel) { this.changeSetting(d.sel, e.target.value); if (d.sel === 'lang') this.openSettingsModal(this.inMatch); }
     });
   }
 
+  get lang() { return this.saveMgr.profile.settings.lang || 'en'; }
+  /** Translates dialog text; unknown text stays as it is. */
+  t(en) { return loc(this.lang, en); }
+
+  go(verb, arg) {
+    const p = this.saveMgr.profile;
+    this.sound.click();
+    switch (verb) {
+      case 'continue': this.cb.onContinueMatch(); break;
+      case 'challenge': {
+        const c = arg === 'weekly' ? getWeeklyChallenge() : getDailyChallenge();
+        this.cb.onStartMatch({ mapId: c.mapId, modeId: c.modeId, heroId: c.heroId, challengeKey: c.key });
+        break;
+      }
+      case 'open': this[{ play: 'openPlayModal', heroes: 'openHeroModal', talents: 'openTalentsModal', profile: 'openProfileModal', codex: 'openCodexModal', settings: 'openSettingsModal' }[arg]](); break;
+      case 'lang': this.changeSetting('lang', this.lang === 'en' ? 'ar' : 'en'); this.renderMainMenu(); break;
+      case 'close': if (this.inMatch) this.hide(); else this.renderMainMenu(); break;
+      case 'launch': this.cb.onStartMatch({ mapId: this.selectedMap, modeId: this.selectedMode, heroId: this.selectedHero }); break;
+
+      case 'tier': this.mapTierFilter = arg; this.openPlayModal(); break;
+      case 'map':
+        if (!this.saveMgr.isMapUnlocked(arg)) { this.locked('maps', arg); break; }
+        this.selectedMap = arg; this.openPlayModal(); break;
+      case 'mode': this.selectedMode = arg; this.openPlayModal(); break;
+      case 'hero':
+        if (!this.saveMgr.isHeroUnlocked(arg)) { this.locked('heroes', arg); break; }
+        this.selectedHero = arg;
+        if (this.activeModal === 'heroes') this.openHeroModal(); else this.openPlayModal();
+        break;
+
+      case 'talent-tab': this.talentTab = arg; this.toTop(); this.openTalentsModal(); break;
+      case 'talent': this.buyTalent(arg); break;
+      case 'reset-talents': this.cb.onNotify?.(`${tr(this.lang, 'Talents reset — refunded', 'أُعيد ضبط المواهب — استرداد')} ${this.saveMgr.resetTalents(TALENT_DEFS)}★`); this.openTalentsModal(); break;
+      case 'unlock': this.buyUnlock(...arg.split(':')); break;
+      case 'skin': this.pickSkin(arg); break;
+      case 'codex-tab': this.codexTab = arg; this.toTop(); this.openCodexModal(); break;
+
+      case 'wipe':
+        // Erasing everything takes two taps within a few seconds
+        if (performance.now() - this.wipeArmed > 4000) {
+          this.wipeArmed = performance.now();
+          this.openSettingsModal(this.inMatch);
+          setTimeout(() => { if (this.wipeArmed && this.activeModal === 'settings') { this.wipeArmed = 0; this.openSettingsModal(this.inMatch); } }, 4100);
+          break;
+        }
+        this.wipeArmed = 0;
+        this.saveMgr.resetProfile();
+        this.epoch++;
+        this.sound.applySettings(this.saveMgr.profile.settings);
+        this.cb.onSettingsChanged?.();
+        this.cb.onNotify?.(tr(this.lang, 'All save data erased.', 'تم مسح كل البيانات.'));
+        this.openSettingsModal(this.inMatch);
+        break;
+      default: break;
+    }
+  }
+
+  locked(kind, id) {
+    const item = UNLOCK_SHOP[kind].find(x => x.id === id);
+    this.cb.onNotify?.(item ? tr(this.lang, `Locked: ${item.cost}★ in the Unlock Shop`, `مقفل: ${item.cost}★ في متجر الفتح`) : tr(this.lang, 'Locked', 'مقفل'));
+  }
+
+  changeSetting(key, value) {
+    const st = this.saveMgr.profile.settings;
+    st[key] = value;
+    this.saveMgr.saveProfile();
+    this.sound.applySettings(st);
+    this.cb.onSettingsChanged?.();
+  }
+
+  buyTalent(id) {
+    const p = this.saveMgr.profile, def = TALENT_DEFS.find(t => t.id === id);
+    if (!def) return;
+    const rank = p.talents[id] || 0;
+    if (rank >= def.maxRank || !this.saveMgr.spendStarCores(def.cost + rank * (def.costStep || 0))) return;
+    p.talents[id] = rank + 1;
+    this.saveMgr.saveProfile();
+    this.openTalentsModal();
+  }
+
+  buyUnlock(kind, id) {
+    const owned = this.saveMgr.profile[{ towers: 'unlockedTowers', heroes: 'unlockedHeroes', maps: 'unlockedMaps' }[kind]];
+    const item = UNLOCK_SHOP[kind]?.find(x => x.id === id);
+    if (!item || owned.includes(id) || !this.saveMgr.spendStarCores(item.cost)) return;
+    owned.push(id);
+    this.saveMgr.saveProfile();
+    this.cb.onNotify?.(tr(this.lang, `${item.name} unlocked!`, `تم فتح ${item.name}!`));
+    this.openTalentsModal();
+  }
+
+  pickSkin(id) {
+    const p = this.saveMgr.profile, sk = COSMETIC_SKINS.find(s => s.id === id);
+    if (!sk) return;
+    if (!p.cosmetics.owned.includes(id)) {
+      if (!this.saveMgr.spendStarCores(sk.cost)) { this.cb.onNotify?.(tr(this.lang, `Needs ${sk.cost}★`, `تحتاج ${sk.cost}★`)); return; }
+      p.cosmetics.owned.push(id);
+    }
+    p.cosmetics.equipped = id;
+    this.saveMgr.saveProfile();
+    this.openTalentsModal();
+  }
+
   hide() {
-    this.root.innerHTML = '';
+    morph(this.root, '');
     this.activeModal = null;
+    this.inMatch = false;
+  }
+
+  toTop() { const b = this.root.querySelector('.modal-body'); if (b) b.scrollTop = 0; }
+
+  renderMainMenu() {
+    this.activeModal = null;
+    this.inMatch = false;
+    const p = this.saveMgr.profile, lang = this.lang;
+    const xpNeed = ACCOUNT_XP_PER_LEVEL(p.level);
+    const daily = getDailyChallenge(), weekly = getWeeklyChallenge();
+    const isApp = !!window.AndroidBridge?.isAndroidApp?.();
+    const T = (key) => tr(lang, UI_TEXT[key].en, UI_TEXT[key].ar);
+    const plain = (key) => T(key).replace(/^\S+\s/, ''); // the label without its leading symbol
+    const challenge = (id, c, label, tone, done) => `
+      <button class="selectable-card challenge-card" data-go="challenge:${id}" data-testid="btn-${id}" aria-label="${label}: ${c.desc}">
+        <canvas class="challenge-art" data-paint="map:${c.mapId}"></canvas>
+        <span class="challenge-tx">
+          <span class="section-label" style="color:${tone}">${label}</span>
+          <strong class="card-title">${c.mapName}</strong>
+          <span class="card-text">${p.completedChallenges[c.key] ? `✓ ${done}` : `${GAME_MODES.find(m => m.id === c.modeId)?.name} • ${shortHero(HERO_DEFS[c.heroId])}`}</span>
+        </span>
+      </button>`;
+    const tile = (id, key, art, note = '') => `
+      <button class="btn menu-tile" data-k="${id}" data-go="${id === 'lang' ? 'lang' : `open:${id}`}" data-testid="btn-${id}">
+        <span class="tile-art">${art}</span><span>${key}</span>${note ? `<small>${note}</small>` : ''}
+      </button>`;
+    const face = (subject) => `<canvas class="portrait-canvas" data-paint="${subject}"></canvas>`;
+
+    morph(this.root, `
+      <div class="main-menu-screen" data-k="main:${lang}" data-testid="main-menu" dir="${lang === 'ar' ? 'rtl' : 'ltr'}">
+        <div class="menu-frame">
+          <div class="menu-hero-pane">
+            <div class="brand">
+              <div class="brand-eyebrow">${T('eyebrow')}</div>
+              <h1 class="brand-title" dir="ltr"><span class="brand-a">SUNFORGE</span><span class="brand-b">Bastion Protocol</span></h1>
+              <p class="brand-sub">${T('subtitle')}</p>
+            </div>
+            <div class="menu-status">
+              <div class="plate rank-plate">
+                <div class="pill-row">
+                  <span class="stat-pill stat-wave">${tr(lang, `Lv ${p.level} Commander`, `قائد • مستوى ${p.level}`)}</span>
+                  <span class="stat-pill stat-cores">★ ${fmt(p.starCores)}</span>
+                  <span class="stat-pill stat-gold">${tr(lang, `Best W${p.stats.highestWave}`, `أفضل موجة ${p.stats.highestWave}`)}</span>
+                </div>
+                <div>
+                  <div class="bar-label"><span>${tr(lang, 'Account XP', 'خبرة الحساب')}</span><span class="tabular" dir="ltr">${p.xp} / ${xpNeed}</span></div>
+                  <div class="bar-track"><div class="bar-fill bar-xp" style="width:${Math.min(100, Math.round((p.xp / Math.max(1, xpNeed)) * 100))}%"></div></div>
+                </div>
+              </div>
+              <div class="grid-2 challenge-row">
+                ${challenge('daily', daily, tr(lang, 'Daily • +40★', 'يومي • 40★'), 'var(--brass-hi)', tr(lang, 'Completed today', 'اكتمل اليوم'))}
+                ${challenge('weekly', weekly, tr(lang, 'Weekly • +95★', 'أسبوعي • 95★'), 'var(--verdigris-hi)', tr(lang, 'Completed this week', 'اكتمل هذا الأسبوع'))}
+              </div>
+            </div>
+          </div>
+          <div class="menu-nav-pane">
+            ${this.saveMgr.hasSavedMatch() ? `<button class="btn btn-primary btn-lg btn-block" data-k="continue" data-go="continue" data-testid="btn-continue">${ICON.auto}${plain('continueMatch')}</button>` : ''}
+            <button class="btn btn-go btn-play" data-k="play" data-go="open:play" data-testid="btn-play">${ICON.play}<span>${plain('playModes')}</span></button>
+            <div class="menu-tiles">
+              ${tile('heroes', plain('heroHall'), face(`hero:${this.selectedHero}`))}
+              ${tile('talents', plain('talentsShop'), `<i style="color:var(--brass-hi)">${ICON.tactical}</i>`)}
+              ${tile('codex', plain('codex'), face('enemy:gilded_juggernaut:0'))}
+              ${tile('profile', plain('profileAch'), `<i style="color:var(--brass-hi)">${ICON.trophy}</i>`, `${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length}`)}
+              ${tile('settings', plain('settings'), `<i style="color:hsl(204, 60%, 76%)">${ICON.construct}</i>`)}
+              ${tile('lang', lang === 'ar' ? 'English' : 'عربي', `<i style="color:var(--verdigris-hi)">${ICON.globe}</i>`)}
+            </div>
+            ${isApp ? '' : `<a class="btn btn-teal btn-block" data-k="apk" href="./dist/sunforge-bastion-android.apk" download="sunforge-bastion-android.apk" data-testid="btn-download-apk">${T('downloadApk')}</a>`}
+          </div>
+        </div>
+      </div>`);
+    paintCanvases(this.root, paintSubject, 9);
   }
 
   wrapModal(title, bodyHtml, footerHtml, narrow = false) {
-    this.root.innerHTML = `
-      <div class="screen-overlay" data-testid="modal-${this.activeModal}">
+    morph(this.root, `
+      <div class="screen-overlay" data-k="${this.activeModal}:${this.epoch}" data-testid="modal-${this.activeModal}" dir="${this.lang === 'ar' ? 'rtl' : 'ltr'}">
         <div class="modal-panel ${narrow ? 'narrow' : ''}">
           <div class="modal-header">
-            <h2 style="margin:0;font-size:18px;font-weight:900;">${title}</h2>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <span class="stat-pill stat-cores">★ ${this.saveMgr.profile.starCores}</span>
-              <button class="btn btn-sm" data-close="1" data-testid="btn-modal-close">✕ Close</button>
+            <h2>${this.t(title)}</h2>
+            <div class="hud-group">
+              <span class="stat-pill stat-cores">★ ${fmt(this.saveMgr.profile.starCores)}</span>
+              <button class="btn" data-go="close" data-testid="btn-modal-close">${ICON.close}${this.t('Close')}</button>
             </div>
           </div>
           <div class="modal-body">${bodyHtml}</div>
           <div class="modal-footer">${footerHtml}</div>
         </div>
-      </div>
-    `;
-    this.root.querySelector('[data-close]')?.addEventListener('click', () => {
-      this.sound.click();
-      this.renderMainMenu();
-    });
+      </div>`);
+    paintCanvases(this.root, paintSubject, 9);
+  }
+
+  chips(verb, current, list, attr = '') {
+    return `<div class="filter-row">${list.map(([id, label]) => `<button class="filter-chip ${current === id ? 'active' : ''}" data-go="${verb}:${id}" ${attr ? `${attr}="${id}"` : ''}>${label}</button>`).join('')}</div>`;
   }
 
   openPlayModal() {
     this.activeModal = 'play';
-    const tiers = ['All', 'Beginner', 'Intermediate', 'Advanced', 'Expert'];
-    const filteredMaps = this.mapTierFilter === 'All' ? MAPS : MAPS.filter(m => m.tier === this.mapTierFilter);
+    const maps = this.mapTierFilter === 'All' ? MAPS : MAPS.filter(m => m.tier === this.mapTierFilter);
     const medals = this.saveMgr.profile.medals || {};
-
     const body = `
-      <div class="filter-row">
-        ${tiers.map(t => `<button class="filter-chip ${this.mapTierFilter === t ? 'active' : ''}" data-tier="${t}">${t}</button>`).join('')}
-      </div>
+      ${this.chips('tier', this.mapTierFilter, ['All', 'Beginner', 'Intermediate', 'Advanced', 'Expert'].map(t => [t, this.t(t)]))}
       <div class="grid-3">
-        ${filteredMaps.map(m => {
-          const unlocked = this.saveMgr.isMapUnlocked(m.id);
-          const count = medals[m.id] ? Object.keys(medals[m.id]).length : 0;
+        ${maps.map(m => {
+          const open = this.saveMgr.isMapUnlocked(m.id);
+          const won = medals[m.id] ? Object.keys(medals[m.id]).length : 0;
           return `
-            <button class="selectable-card ${this.selectedMap === m.id ? 'selected' : ''} ${!unlocked ? 'locked' : ''}" data-map="${m.id}" data-testid="map-card-${m.id}">
-              ${makeMapSvg(m)}
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <strong style="font-size:12px;">${m.name}</strong>
-                <span class="tag amber">${m.tier}</span>
-              </div>
-              <div style="font-size:10.5px;color:var(--ink-cream);">${m.mechanic.icon} ${m.mechanic.name} • ${m.paths.length} lane${m.paths.length > 1 ? 's' : ''}${count ? ` • 🏅${count}` : ''}</div>
-              ${!unlocked ? '<span style="font-size:10px;color:hsl(352,82%,72%);">Locked — unlock in Shop or Settings Sandbox</span>' : ''}
-            </button>
-          `;
+            <button class="selectable-card map-card ${this.selectedMap === m.id ? 'selected' : ''} ${open ? '' : 'locked'}" data-k="${m.id}" data-go="map:${m.id}" data-testid="map-card-${m.id}">
+              <canvas class="map-art" data-paint="map:${m.id}"></canvas>
+              <strong class="map-tier">${this.t(m.tier)}</strong>
+              <span><strong class="card-title">${m.name}</strong></span>
+              <span class="card-text">${m.mechanic.icon} ${m.mechanic.name} • ${tr(this.lang, `${m.paths.length} lane${m.paths.length > 1 ? 's' : ''}`, ['', 'مسار واحد', 'مساران'][m.paths.length] || `${m.paths.length} مسارات`)}${won ? ` • 🏅${won}/${GAME_MODES.length}` : ''}</span>
+              ${open ? '' : `<span class="map-lock">${ICON.lock}</span>`}
+            </button>`;
         }).join('')}
       </div>
-      <div class="section-label">Select Game Mode (8 Modes)</div>
+      <div class="section-label">${this.t('Lead Hero')}</div>
+      <div class="hero-strip">
+        ${HERO_LIST.map(h => {
+          const open = this.saveMgr.isHeroUnlocked(h.id);
+          return `<button class="hero-chip ${this.selectedHero === h.id ? 'active' : ''} ${open ? '' : 'locked'}" data-go="hero:${h.id}" data-hero="${h.id}"><canvas class="portrait-canvas" data-paint="hero:${h.id}"></canvas><span>${open ? '' : ICON.lock}${shortHero(h)}</span></button>`;
+        }).join('')}
+      </div>
+      <div class="section-label">${this.t('Game Mode')}</div>
       <div class="grid-4">
         ${GAME_MODES.map(md => `
-          <button class="selectable-card ${this.selectedMode === md.id ? 'selected' : ''}" data-mode="${md.id}" data-testid="mode-card-${md.id}">
-            <div style="display:flex;justify-content:space-between;align-items:center;">
-              <strong style="font-size:12px;">${md.name}</strong>
-              <span class="tag">${md.badge}</span>
-            </div>
-            <span style="font-size:10px;color:var(--ink-cream);line-height:1.3;">${md.desc}</span>
-          </button>
-        `).join('')}
-      </div>
-      <div class="section-label">Lead Hero</div>
-      <div class="filter-row">
-        ${HERO_LIST.map(h => {
-          const ok = this.saveMgr.isHeroUnlocked(h.id);
-          return `<button class="filter-chip ${this.selectedHero === h.id ? 'active' : ''}" data-hero="${h.id}" ${!ok ? 'disabled' : ''}>${h.name.split(' ')[0]}${!ok ? ' 🔒' : ''}</button>`;
-        }).join('')}
-      </div>
-    `;
-
-    const selMap = MAPS.find(m => m.id === this.selectedMap) || MAPS[0];
-    const selMode = GAME_MODES.find(m => m.id === this.selectedMode) || GAME_MODES[0];
-    const footer = `
-      <span style="font-size:12px;color:var(--ink-cream);"><strong>${selMap.name}</strong> • ${selMode.name} • Hero: <strong>${HERO_DEFS[this.selectedHero].name}</strong></span>
-      <button class="btn btn-primary btn-lg" data-launch="1" data-testid="btn-launch-match">▶ Deploy Bastion</button>
-    `;
-    this.wrapModal('Select Battlefield & Mode', body, footer);
-
-    this.root.querySelectorAll('[data-tier]').forEach(el => el.addEventListener('click', () => {
-      this.sound.click(); this.mapTierFilter = el.dataset.tier; this.openPlayModal();
-    }));
-    this.root.querySelectorAll('[data-map]').forEach(el => el.addEventListener('click', () => {
-      const id = el.dataset.map;
-      if (!this.saveMgr.isMapUnlocked(id)) return;
-      this.sound.click(); this.selectedMap = id; this.openPlayModal();
-    }));
-    this.root.querySelectorAll('[data-mode]').forEach(el => el.addEventListener('click', () => {
-      this.sound.click(); this.selectedMode = el.dataset.mode; this.openPlayModal();
-    }));
-    this.root.querySelectorAll('[data-hero]').forEach(el => el.addEventListener('click', () => {
-      this.sound.click(); this.selectedHero = el.dataset.hero; this.openPlayModal();
-    }));
-    this.root.querySelector('[data-launch]')?.addEventListener('click', () => {
-      this.sound.click();
-      this.cb.onStartMatch({ mapId: this.selectedMap, modeId: this.selectedMode, heroId: this.selectedHero });
-    });
+          <button class="selectable-card ${this.selectedMode === md.id ? 'selected' : ''}" data-go="mode:${md.id}" data-testid="mode-card-${md.id}">
+            <span class="card-head"><strong class="card-title">${md.name}</strong><span class="tag">${medals[this.selectedMap]?.[md.id] ? '🏅' : md.badge}</span></span>
+            <span class="card-text">${md.desc}</span>
+          </button>`).join('')}
+      </div>`;
+    const map = MAPS.find(m => m.id === this.selectedMap) || MAPS[0];
+    const md = GAME_MODES.find(m => m.id === this.selectedMode) || GAME_MODES[0];
+    this.wrapModal('Select Battlefield', body, `
+      <span class="card-text footer-pick"><strong>${map.name}</strong> • ${md.name} • ${HERO_DEFS[this.selectedHero].name}</span>
+      <button class="btn btn-go btn-lg" data-go="launch" data-testid="btn-launch-match">${ICON.play}${this.t('Deploy Bastion')}</button>`);
   }
 
   openHeroModal() {
     this.activeModal = 'heroes';
     const body = `
-      <div class="grid-2">
+      <div class="grid-2 one-up">
         ${HERO_LIST.map(h => {
-          const unlocked = this.saveMgr.isHeroUnlocked(h.id);
+          const open = this.saveMgr.isHeroUnlocked(h.id);
           return `
-            <div class="selectable-card ${this.selectedHero === h.id ? 'selected' : ''} ${!unlocked ? 'locked' : ''}" data-pick-hero="${h.id}">
-              <div style="display:flex;gap:10px;align-items:center;">
-                <canvas class="portrait-canvas" width="44" height="44" data-hero-port="${h.id}"></canvas>
-                <div style="min-width:0;flex:1;">
-                  <div style="display:flex;justify-content:space-between;gap:6px;">
-                    <strong style="font-size:13px;">${h.name}</strong>
-                    <span class="tag amber">${h.cost}g</span>
-                  </div>
-                  <div style="font-size:11px;color:var(--verdigris-hi);font-weight:700;">${h.title} • ${h.role}</div>
-                </div>
-              </div>
-              <div style="font-size:11px;color:var(--ink-cream);">${h.passive}</div>
-              <div style="display:flex;flex-direction:column;gap:3px;font-size:10.5px;">
-                ${h.abilities.map(a => `<div>${a.icon} <strong>${a.name}</strong> (Lv${a.unlockLv}${a.isUlt ? ' ULT' : ''}): ${a.desc}</div>`).join('')}
-              </div>
-              <div style="font-size:10px;color:var(--ink-muted);">Lv20: ${h.levelMilestones[20]}</div>
-            </div>
-          `;
+            <button class="selectable-card ${this.selectedHero === h.id ? 'selected' : ''} ${open ? '' : 'locked'}" data-go="hero:${h.id}">
+              <span class="insp-head">
+                <canvas class="portrait-canvas lg" data-paint="hero:${h.id}"></canvas>
+                <span class="insp-id">
+                  <span class="card-head"><strong class="card-title">${h.name}</strong><span class="tag amber">${open ? `${h.cost}g` : ICON.lock}</span></span>
+                  <span class="card-text" style="color:var(--verdigris-hi);font-weight:700;">${h.title} • ${h.role}</span>
+                </span>
+              </span>
+              <span class="card-text">${h.passive}</span>
+              ${h.abilities.map(a => `<span class="card-text">${a.icon} <strong>${a.name}</strong> (Lv${a.unlockLv}${a.isUlt ? ' ULT' : ''}): ${a.desc}</span>`).join('')}
+              <span class="card-text" style="color:var(--brass-hi);">Lv20: ${h.levelMilestones[20]}</span>
+            </button>`;
         }).join('')}
-      </div>
-    `;
+      </div>`;
     this.wrapModal('Hero Hall — 8 Original Heroes', body, `
-      <span style="font-size:12px;color:var(--ink-cream);">Selected: <strong>${HERO_DEFS[this.selectedHero].name}</strong></span>
-      <button class="btn btn-primary" data-to-play="1">Choose Map & Deploy</button>
-    `);
-    this.root.querySelectorAll('[data-hero-port]').forEach(c => paintPortrait(c, c.dataset.heroPort, true));
-    this.root.querySelectorAll('[data-pick-hero]').forEach(el => el.addEventListener('click', () => {
-      if (!this.saveMgr.isHeroUnlocked(el.dataset.pickHero)) return;
-      this.sound.click(); this.selectedHero = el.dataset.pickHero; this.openHeroModal();
-    }));
-    this.root.querySelector('[data-to-play]')?.addEventListener('click', () => { this.sound.click(); this.openPlayModal(); });
+      <span class="card-text footer-pick">${this.t('Selected:')} <strong>${HERO_DEFS[this.selectedHero].name}</strong></span>
+      <button class="btn btn-primary" data-go="open:play">${this.t('Choose Map & Deploy')}</button>`);
   }
 
   openTalentsModal() {
     this.activeModal = 'talents';
     const p = this.saveMgr.profile;
-    const tabs = `
-      <div class="filter-row">
-        <button class="filter-chip ${this.talentTab === 'tree' ? 'active' : ''}" data-tt="tree">6-Branch Talent Tree (30)</button>
-        <button class="filter-chip ${this.talentTab === 'shop' ? 'active' : ''}" data-tt="shop">Unlock Shop</button>
-        <button class="filter-chip ${this.talentTab === 'cosmetics' ? 'active' : ''}" data-tt="cosmetics">Cosmetics</button>
-      </div>
-    `;
     let content = '';
     if (this.talentTab === 'tree') {
-      content = `<div class="grid-3">
+      content = `<div class="grid-3 one-up">
         ${TALENT_BRANCHES.map(br => `
           <div class="branch-card">
-            <div style="border-left:3px solid ${br.color};padding-left:7px;">
-              <strong style="font-size:13px;">${br.name}</strong>
-              <div style="font-size:10px;color:var(--ink-muted);">${br.desc}</div>
-            </div>
+            <div style="border-inline-start:4px solid ${br.color};padding-inline-start:8px;"><strong class="card-title">${br.name}</strong><div class="card-text">${br.desc}</div></div>
             ${TALENT_DEFS.filter(t => t.branch === br.id).map(t => {
-              const rank = p.talents[t.id] || 0;
-              const cost = t.cost + rank * (t.costStep || 0);
-              const maxed = rank >= t.maxRank;
+              const rank = p.talents[t.id] || 0, cost = t.cost + rank * (t.costStep || 0), maxed = rank >= t.maxRank;
               return `
-                <button class="talent-node ${rank > 0 ? 'owned' : ''}" data-buy-tal="${t.id}" data-testid="talent-${t.id}" ${maxed || p.starCores < cost ? 'disabled' : ''}>
-                  <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;">
-                    <span>${t.name}</span>
-                    <span class="tabular" style="color:${maxed ? 'var(--moss-hi)' : 'var(--brass-hi)'}">${maxed ? 'MAX' : `${rank}/${t.maxRank} • ${cost}★`}</span>
-                  </div>
-                  <div style="font-size:10px;color:var(--ink-cream);">${t.desc}</div>
-                </button>
-              `;
+                <button class="talent-node ${rank > 0 ? 'owned' : ''}" data-go="talent:${t.id}" data-testid="talent-${t.id}" ${maxed || p.starCores < cost ? 'disabled' : ''}>
+                  <span class="card-head"><strong>${t.name}</strong><span class="tabular" style="color:${maxed ? 'var(--moss-hi)' : 'var(--brass-hi)'};font-weight:900;white-space:nowrap;">${maxed ? this.t('MAX') : `${rank}/${t.maxRank} • ${cost}★`}</span></span>
+                  <span class="card-text">${t.desc}</span>
+                </button>`;
             }).join('')}
-          </div>
-        `).join('')}
+          </div>`).join('')}
       </div>`;
     } else if (this.talentTab === 'shop') {
-      const renderGroup = (label, list, ownedArr, kind) => `
-        <div class="section-label">${label}</div>
+      const group = (label, kind, ownedIds, art) => `
+        <div class="section-label">${this.t(label)} (${UNLOCK_SHOP[kind].length})</div>
         <div class="grid-3">
-          ${list.map(item => {
-            const owned = ownedArr.includes(item.id);
+          ${UNLOCK_SHOP[kind].map(item => {
+            const owned = ownedIds.includes(item.id);
             return `
-              <button class="selectable-card ${owned ? 'selected' : ''}" data-unlock="${kind}:${item.id}:${item.cost}" ${owned || p.starCores < item.cost ? 'disabled' : ''}>
-                <strong style="font-size:12px;">${item.name}</strong>
-                <span class="tag ${owned ? '' : 'amber'}">${owned ? 'UNLOCKED' : `Unlock for ${item.cost}★`}</span>
-              </button>
-            `;
+              <button class="selectable-card row-card ${owned ? 'selected' : ''}" data-go="unlock:${kind}:${item.id}" ${owned || p.starCores < item.cost ? 'disabled' : ''}>
+                <canvas class="portrait-canvas ${art === 'map' ? 'wide' : 'lg'}" data-paint="${art}:${item.id}"></canvas>
+                <span class="insp-id"><strong class="card-title">${item.name}</strong><span class="tag ${owned ? '' : 'amber'}">${owned ? this.t('UNLOCKED') : `${item.cost}★`}</span></span>
+              </button>`;
           }).join('')}
-        </div>
-      `;
-      content = renderGroup('Specialist Towers (6)', UNLOCK_SHOP.towers, p.unlockedTowers, 'towers') +
-                renderGroup('Unlockable Heroes (4)', UNLOCK_SHOP.heroes, p.unlockedHeroes, 'heroes') +
-                renderGroup('Advanced & Expert Maps (6)', UNLOCK_SHOP.maps, p.unlockedMaps, 'maps');
+        </div>`;
+      content = group('Specialist Towers', 'towers', p.unlockedTowers, 'tower') +
+                group('Unlockable Heroes', 'heroes', p.unlockedHeroes, 'hero') +
+                group('Advanced & Expert Maps', 'maps', p.unlockedMaps, 'map');
     } else {
       content = `<div class="grid-3">
         ${COSMETIC_SKINS.map(sk => {
-          const owned = p.cosmetics.owned.includes(sk.id);
           const eq = p.cosmetics.equipped === sk.id;
           return `
-            <button class="selectable-card ${eq ? 'selected' : ''}" data-skin="${sk.id}">
-              <div style="display:flex;align-items:center;gap:8px;">
-                <span style="width:18px;height:18px;border-radius:50%;background:${sk.trail};border:2px solid ${sk.ring};display:inline-block;"></span>
-                <strong style="font-size:12.5px;">${sk.name}</strong>
-              </div>
-              <span style="font-size:10.5px;color:var(--ink-cream);">${sk.desc}</span>
-              <span class="tag amber">${eq ? 'EQUIPPED' : (owned ? 'EQUIP' : `Buy ${sk.cost}★`)}</span>
-            </button>
-          `;
+            <button class="selectable-card ${eq ? 'selected' : ''}" data-go="skin:${sk.id}">
+              <span class="insp-head"><span class="swatch" style="background:${sk.trail};border-color:${sk.ring};"></span><strong class="card-title">${sk.name}</strong></span>
+              <span class="card-text">${sk.desc}</span>
+              <span class="tag amber">${eq ? this.t('EQUIPPED') : (p.cosmetics.owned.includes(sk.id) ? this.t('EQUIP') : `${this.t('Buy')} ${sk.cost}★`)}</span>
+            </button>`;
         }).join('')}
       </div>`;
     }
-
-    this.wrapModal('Meta Progression — Talents, Unlocks & Cosmetics', tabs + content, `
-      <button class="btn btn-danger btn-sm" data-reset-tal="1" data-testid="btn-reset-talents">↺ Reset All Talents (100% Refund)</button>
-      <span style="font-size:11px;color:var(--ink-cream);">Earn Star-Cores from victories, Boss kills, Daily/Weekly challenges & Achievements.</span>
-    `);
-
-    this.root.querySelectorAll('[data-tt]').forEach(el => el.addEventListener('click', () => {
-      this.sound.click(); this.talentTab = el.dataset.tt; this.openTalentsModal();
-    }));
-    this.root.querySelectorAll('[data-buy-tal]').forEach(el => el.addEventListener('click', () => {
-      const def = TALENT_DEFS.find(t => t.id === el.dataset.buyTal);
-      if (!def) return;
-      const rank = p.talents[def.id] || 0;
-      const cost = def.cost + rank * (def.costStep || 0);
-      if (rank >= def.maxRank || !this.saveMgr.spendStarCores(cost)) return;
-      p.talents[def.id] = rank + 1;
-      this.saveMgr.saveProfile();
-      this.sound.click();
-      this.openTalentsModal();
-    }));
-    this.root.querySelector('[data-reset-tal]')?.addEventListener('click', () => {
-      const refund = this.saveMgr.resetTalents(TALENT_DEFS);
-      this.sound.click();
-      this.cb.onNotify?.(`Talents reset — refunded ${refund}★`);
-      this.openTalentsModal();
-    });
-    this.root.querySelectorAll('[data-unlock]').forEach(el => el.addEventListener('click', () => {
-      const [kind, id, costStr] = el.dataset.unlock.split(':');
-      const cost = Number(costStr);
-      if (!this.saveMgr.spendStarCores(cost)) return;
-      if (kind === 'towers' && !p.unlockedTowers.includes(id)) p.unlockedTowers.push(id);
-      if (kind === 'heroes' && !p.unlockedHeroes.includes(id)) p.unlockedHeroes.push(id);
-      if (kind === 'maps' && !p.unlockedMaps.includes(id)) p.unlockedMaps.push(id);
-      this.saveMgr.saveProfile();
-      this.sound.click();
-      this.openTalentsModal();
-    }));
-    this.root.querySelectorAll('[data-skin]').forEach(el => el.addEventListener('click', () => {
-      const sk = COSMETIC_SKINS.find(s => s.id === el.dataset.skin);
-      if (!sk) return;
-      if (!p.cosmetics.owned.includes(sk.id)) {
-        if (!this.saveMgr.spendStarCores(sk.cost)) return;
-        p.cosmetics.owned.push(sk.id);
-      }
-      p.cosmetics.equipped = sk.id;
-      this.saveMgr.saveProfile();
-      this.sound.click();
-      this.openTalentsModal();
-    }));
+    this.wrapModal('Talents, Unlocks & Skins',
+      this.chips('talent-tab', this.talentTab, [['tree', 'Talent Tree (30)'], ['shop', 'Unlock Shop'], ['cosmetics', 'Cosmetics']].map(([k, v]) => [k, this.t(v)])) + content, `
+      <button class="btn btn-danger" data-go="reset-talents" data-testid="btn-reset-talents">${this.t('Reset All Talents (100% Refund)')}</button>
+      <span class="card-text footer-pick">${this.t('Earn ★ from victories, bosses & challenges.')}</span>`);
   }
 
   openProfileModal() {
     this.activeModal = 'profile';
-    const p = this.saveMgr.profile;
-    const s = p.stats;
+    const p = this.saveMgr.profile, s = p.stats;
+    const box = (k, v) => `<div class="stat-box"><div class="stat-box-k">${this.t(k)}</div><div class="stat-box-v">${fmt(v)}</div></div>`;
     const body = `
-      <div class="grid-4">
-        <div class="stat-box"><div class="stat-box-k">Matches</div><div class="stat-box-v">${s.matchesPlayed}</div></div>
-        <div class="stat-box"><div class="stat-box-k">Victories</div><div class="stat-box-v">${s.victories}</div></div>
-        <div class="stat-box"><div class="stat-box-k">Kills</div><div class="stat-box-v">${s.totalKills.toLocaleString()}</div></div>
-        <div class="stat-box"><div class="stat-box-k">Bosses</div><div class="stat-box-v">${s.bossesDefeated}</div></div>
-      </div>
-      <div class="section-label">Achievements (${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length})</div>
+      <div class="grid-4">${box('Matches', s.matchesPlayed)}${box('Victories', s.victories)}${box('Kills', s.totalKills)}${box('Bosses', s.bossesDefeated)}</div>
+      <div class="section-label">${this.t('Achievements')} (${Object.keys(p.achievements).length}/${ACHIEVEMENT_DEFS.length})</div>
       <div class="grid-3">
         ${ACHIEVEMENT_DEFS.map(a => {
-          const got = !!p.achievements[a.id];
+          const got = !!p.achievements[a.id], secret = a.secret && !got;
           return `
-            <div class="plate" style="opacity:${got ? 1 : 0.65};border-color:${got ? 'var(--moss-hi)' : 'var(--border-iron)'}">
-              <div style="display:flex;justify-content:space-between;font-size:11.5px;font-weight:800;">
-                <span>${got ? '✓ ' : ''}${a.secret && !got ? '??? Secret' : a.name}</span>
-                <span class="tag amber">+${a.cores}★</span>
-              </div>
-              <div style="font-size:10px;color:var(--ink-cream);margin-top:3px;">${a.secret && !got ? 'Hidden challenge — experiment to discover!' : a.desc}</div>
-            </div>
-          `;
+            <div class="plate achievement ${got ? 'got' : ''}">
+              <div class="card-head"><strong class="card-title">${got ? ICON.check : ''}${secret ? this.t('??? Secret') : a.name}</strong><span class="tag amber">+${a.cores}★</span></div>
+              <div class="card-text">${secret ? this.t('Hidden challenge — experiment to discover!') : a.desc}</div>
+            </div>`;
         }).join('')}
       </div>
-      <div class="section-label">Recent Match History</div>
-      <div class="plate" style="font-size:11.5px;">
+      <div class="section-label">${this.t('Recent Match History')}</div>
+      <div class="plate card-text">
         ${p.matchHistory.length ? p.matchHistory.slice(0, 10).map(h => `
-          <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid hsla(214,24%,46%,0.14);">
-            <span>${h.victory ? '🏆' : '✕'} <strong>${h.mapName}</strong> (${h.modeName}) • ${h.heroName}</span>
-            <span class="tabular" style="color:var(--ink-muted)">W${h.wave} • ${h.kills} kills</span>
-          </div>
-        `).join('') : '<span style="color:var(--ink-muted)">No matches played yet.</span>'}
-      </div>
-    `;
-    this.wrapModal('Commander Profile & Match History', body, `<span style="font-size:11px;color:var(--ink-muted)">Total Gold Earned: ${s.totalGoldEarned.toLocaleString()}g</span>`);
+          <div class="history-row">
+            <span>${h.victory ? '🏆' : '💥'} <strong>${h.mapName}</strong> (${h.modeName}) • ${h.heroName}</span>
+            <span class="tabular">${tr(this.lang, `W${h.wave} • ${fmt(h.kills)} kills`, `موجة ${h.wave} • ${fmt(h.kills)} قتلة`)}</span>
+          </div>`).join('') : this.t('No matches played yet.')}
+      </div>`;
+    this.wrapModal('Commander Profile', body, `<span class="card-text">${this.t('Total Gold Earned:')} ${fmt(s.totalGoldEarned)}g</span>`);
   }
 
   openCodexModal() {
     this.activeModal = 'codex';
-    const tabs = `
-      <div class="filter-row">
-        <button class="filter-chip ${this.codexTab === 'towers' ? 'active' : ''}" data-ct="towers">${TOWER_LIST.length} Towers & ${SYNERGY_DEFS.length} Synergies</button>
-        <button class="filter-chip ${this.codexTab === 'enemies' ? 'active' : ''}" data-ct="enemies">${ENEMY_LIST.length} Enemies</button>
-        <button class="filter-chip ${this.codexTab === 'bosses' ? 'active' : ''}" data-ct="bosses">${BOSS_LIST.length} Bosses</button>
-      </div>
-    `;
     let html = '';
     if (this.codexTab === 'towers') {
-      html = `<div class="grid-3">
+      html = `<div class="grid-3 one-up">
         ${TOWER_LIST.map(t => `
-          <div class="plate" style="display:flex;gap:8px;align-items:flex-start;">
-            <canvas class="portrait-canvas" width="40" height="40" data-codex-port="${t.id}"></canvas>
-            <div style="min-width:0;">
-              <strong style="font-size:12px;">${t.name}</strong>
-              <div style="font-size:10px;color:var(--brass-hi);">${t.cost}g • ${t.dmgType.toUpperCase()} • ${t.cat}</div>
-              <div style="font-size:10px;color:var(--ink-cream);margin-top:2px;">${t.desc}</div>
+          <div class="plate insp-head top">
+            <canvas class="portrait-canvas lg" data-codex-port="${t.id}" data-paint="tower:${t.id}"></canvas>
+            <div class="insp-id">
+              <strong class="card-title">${t.name}</strong>
+              <div class="card-text" style="color:var(--brass-hi);">${t.cost}g • ${t.dmgType.toUpperCase()} • ${t.cat}</div>
+              <div class="card-text">${t.desc}</div>
             </div>
-          </div>
-        `).join('')}
+          </div>`).join('')}
       </div>
-      <div class="section-label">${SYNERGY_DEFS.length} Named Synergies</div>
-      <div class="grid-2">
-        ${SYNERGY_DEFS.map(s => `<div class="plate"><strong style="font-size:11.5px;color:${s.color};">${s.name}</strong><div style="font-size:10px;color:var(--ink-cream);">${s.desc}</div></div>`).join('')}
+      <div class="section-label">${SYNERGY_DEFS.length} ${this.t('Named Synergies')}</div>
+      <div class="grid-2 one-up">
+        ${SYNERGY_DEFS.map(s => `<div class="plate"><strong class="card-title" style="color:${s.color};">${s.name}</strong><div class="card-text">${s.desc}</div></div>`).join('')}
       </div>`;
     } else if (this.codexTab === 'enemies') {
-      html = `<div class="grid-3">
-        ${ENEMY_LIST.map(e => `
-          <div class="plate" style="display:flex;gap:8px;align-items:flex-start;">
-            <canvas class="portrait-canvas" width="38" height="38" data-enemy-port="${e.id}"></canvas>
-            <div style="min-width:0;flex:1;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-                <strong style="font-size:12px;">${e.name}</strong>
-                <span class="tag amber">T${e.tier}</span>
+      html = `<div class="grid-3 one-up">
+        ${ENEMY_LIST.map(e => {
+          const all = getLayerTotals(e.id), inside = {};
+          for (const id of (e.splitInto || [])) inside[id] = (inside[id] || 0) + 1;
+          return `
+            <div class="plate insp-head top">
+              <canvas class="portrait-canvas lg" data-enemy-port="${e.id}" data-paint="enemy:${e.id}:0"></canvas>
+              <div class="insp-id">
+                <div class="card-head"><strong class="card-title">${e.name}</strong><span class="tag amber">T${e.tier}</span></div>
+                <div class="card-text" style="color:var(--brass-hi);">HP ${fmt(all.hp + all.shield)}${all.depth > 1 ? ` • ${tr(this.lang, `${all.depth} layers`, `${all.depth} طبقات`)}` : ''}${e.armor ? ` • ARM ${e.armor}` : ''} • SPD ${e.speed}</div>
+                ${all.depth > 1 ? `<div class="card-text" style="color:var(--verdigris-hi);">${this.t('Inside:')} ${Object.entries(inside).map(([id, n]) => `${n > 1 ? `${n}× ` : ''}${ENEMY_DEFS[id].name}`).join(', ')}</div>` : ''}
+                <div class="card-text">${e.desc}</div>
               </div>
-              <div style="font-size:10px;color:var(--ink-muted);margin:2px 0;">HP ${e.hp}${e.shield ? ` • SHD ${e.shield}` : ''}${e.armor ? ` • ARM ${e.armor}` : ''} • SPD ${e.speed}</div>
-              <div style="font-size:10px;color:var(--ink-cream);">${e.desc}</div>
-            </div>
-          </div>
-        `).join('')}
+            </div>`;
+        }).join('')}
       </div>`;
     } else {
-      html = `<div class="grid-2">
+      html = `<div class="grid-2 one-up">
         ${BOSS_LIST.map(b => `
-          <div class="plate" style="border-color:var(--ember);">
-            <div style="display:flex;justify-content:space-between;">
-              <strong style="font-size:13.5px;">${b.name} — ${b.subtitle}</strong>
-              <span class="tag ember">Wave ${b.wave}</span>
+          <div class="plate insp-head top" style="border-color:var(--ember);">
+            <canvas class="portrait-canvas xl" data-paint="enemy:${b.id}:0"></canvas>
+            <div class="insp-id">
+              <div class="card-head"><strong class="card-title">${b.name} — ${b.subtitle}</strong><span class="tag ember">${tr(this.lang, 'Wave', 'موجة')} ${b.wave}</span></div>
+              <div class="card-text" style="color:var(--brass-hi);">HP ${fmt(b.hp)} • SHD ${fmt(b.shield)} • ${this.t('Weakness:')} ${b.weakness}</div>
+              <div class="card-text">${b.desc}</div>
+              ${b.phases.map((ph, i) => `<div class="card-text">P${i + 1} (${Math.round(ph.hpPct * 100)}%): <strong>${ph.label}</strong> — ${ph.desc}</div>`).join('')}
             </div>
-            <div style="font-size:10.5px;color:var(--brass-hi);margin:2px 0;">HP ${b.hp.toLocaleString()} • SHD ${b.shield.toLocaleString()} • Weakness: ${b.weakness}</div>
-            <div style="font-size:10.5px;color:var(--ink-cream);margin-bottom:5px;">${b.desc}</div>
-            ${b.phases.map((ph, i) => `<div style="font-size:10px;color:var(--ink-muted);">P${i + 1} (${Math.round(ph.hpPct * 100)}%): <strong style="color:var(--ink-ivory);">${ph.label}</strong> — ${ph.desc}</div>`).join('')}
-          </div>
-        `).join('')}
+          </div>`).join('')}
       </div>`;
     }
-
-    this.wrapModal('Bastion Tactical Codex', tabs + html, `<span style="font-size:11px;color:var(--ink-muted)">Damage Types: ${Object.values(DAMAGE_META).map(d => `<span style="color:${d.color};font-weight:800;">${d.label}</span>`).join(' • ')}</span>`);
-    this.root.querySelectorAll('[data-codex-port]').forEach(c => paintPortrait(c, c.dataset.codexPort, false));
-    this.root.querySelectorAll('[data-enemy-port]').forEach(c => paintEnemyPortrait(c, c.dataset.enemyPort));
-    this.root.querySelectorAll('[data-ct]').forEach(el => el.addEventListener('click', () => {
-      this.sound.click(); this.codexTab = el.dataset.ct; this.openCodexModal();
-    }));
+    this.wrapModal('Bastion Tactical Codex',
+      this.chips('codex-tab', this.codexTab, [['towers', tr(this.lang, `${TOWER_LIST.length} Towers`, `${TOWER_LIST.length} برجاً`)], ['enemies', tr(this.lang, `${ENEMY_LIST.length} Enemies`, `${ENEMY_LIST.length} عدواً`)], ['bosses', tr(this.lang, `${BOSS_LIST.length} Bosses`, `${BOSS_LIST.length} زعماء`)]], 'data-ct') + html,
+      `<span class="card-text">${this.t('Damage Types:')} ${Object.values(DAMAGE_META).map(d => `<strong style="color:${d.color};">${d.label}</strong>`).join(' • ')}</span>`);
   }
 
-  openSettingsModal(returnToGame = false) {
+  openSettingsModal(inMatch = false) {
     this.activeModal = 'settings';
+    this.inMatch = inMatch;
     const st = this.saveMgr.profile.settings;
+    const slider = (label, key) => `<label class="setting-row"><span>${this.t(label)}</span><input type="range" min="0" max="1" step="0.05" value="${st[key]}" data-set="${key}"></label>`;
+    const toggle = (label, key, note = '', id = '') => `<label class="setting-row"><span>${this.t(label)}${note ? `<br><small class="card-text">${this.t(note)}</small>` : ''}</span><input type="checkbox" ${st[key] ? 'checked' : ''} data-chk="${key}" ${id ? `data-testid="${id}"` : ''}></label>`;
+    const select = (label, key, opts, id = '') => `<label class="setting-row"><span>${this.t(label)}</span><select data-sel="${key}" ${id ? `data-testid="${id}"` : ''}>${opts.map(([v, t]) => `<option value="${v}" ${(st[key] || opts[0][0]) === v ? 'selected' : ''}>${this.t(t)}</option>`).join('')}</select></label>`;
     const body = `
-      <div class="setting-row"><span>Master Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.masterVol}" data-set="masterVol"></div>
-      <div class="setting-row"><span>Music Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.musicVol}" data-set="musicVol"></div>
-      <div class="setting-row"><span>SFX Volume</span><input type="range" min="0" max="1" step="0.05" value="${st.sfxVol}" data-set="sfxVol"></div>
-      <div class="setting-row"><span>Mute All Audio (M)</span><input type="checkbox" ${st.muted ? 'checked' : ''} data-chk="muted" data-testid="chk-mute"></div>
-      <div class="setting-row">
-        <span>Language / اللغة</span>
-        <select data-sel="lang" data-testid="sel-lang" style="background:var(--bg-inset);padding:4px 8px;border-radius:6px;border:1px solid var(--border-iron);color:var(--ink-ivory);">
-          <option value="en" ${(st.lang || 'en') === 'en' ? 'selected' : ''}>English</option>
-          <option value="ar" ${st.lang === 'ar' ? 'selected' : ''}>العربية</option>
-        </select>
-      </div>
-      <div class="setting-row"><span>Android Haptic Vibration</span><input type="checkbox" ${st.haptics ? 'checked' : ''} data-chk="haptics"></div>
-      <div class="setting-row"><span>Damage Floating Numbers</span><input type="checkbox" ${st.damageNumbers ? 'checked' : ''} data-chk="damageNumbers"></div>
-      <div class="setting-row"><span>Auto-Start Next Wave</span><input type="checkbox" ${st.autoStartWave ? 'checked' : ''} data-chk="autoStartWave"></div>
-      <div class="setting-row">
-        <span>Weather & Particle Quality</span>
-        <select data-sel="particles" style="background:var(--bg-inset);padding:4px 8px;border-radius:6px;border:1px solid var(--border-iron);color:var(--ink-ivory);">
-          <option value="low" ${st.particles === 'low' ? 'selected' : ''}>Low (Best Battery)</option>
-          <option value="med" ${st.particles === 'med' ? 'selected' : ''}>Medium</option>
-          <option value="high" ${st.particles === 'high' ? 'selected' : ''}>High</option>
-        </select>
-      </div>
-      <div class="setting-row">
-        <span>Unlock-All Sandbox Mode<br><small style="color:var(--ink-muted)">Test all 18 towers, 8 heroes & 12 maps anytime</small></span>
-        <input type="checkbox" ${st.unlockAll ? 'checked' : ''} data-chk="unlockAll" data-testid="chk-unlock-all">
-      </div>
-    `;
-    this.wrapModal('Settings & Accessibility', body, `
-      <button class="btn btn-danger btn-sm" data-wipe="1">Reset All Save Data</button>
-      <button class="btn btn-primary" data-done="1">${returnToGame ? 'Back to Game' : 'Done'}</button>
-    `, true);
-
-    this.root.querySelectorAll('[data-set]').forEach(el => el.addEventListener('input', () => {
-      st[el.dataset.set] = Number(el.value);
-      this.saveMgr.saveProfile();
-      this.sound.applySettings(st);
-      this.cb.onSettingsChanged?.();
-    }));
-    this.root.querySelectorAll('[data-chk]').forEach(el => el.addEventListener('change', () => {
-      st[el.dataset.chk] = el.checked;
-      this.saveMgr.saveProfile();
-      this.sound.applySettings(st);
-      this.cb.onSettingsChanged?.();
-    }));
-    this.root.querySelectorAll('[data-sel]').forEach(el => el.addEventListener('change', (e) => {
-      st[el.dataset.sel] = e.target.value;
-      this.saveMgr.saveProfile();
-      this.cb.onSettingsChanged?.();
-      if (el.dataset.sel === 'lang') this.openSettingsModal(returnToGame);
-    }));
-    this.root.querySelector('[data-wipe]')?.addEventListener('click', () => {
-      this.saveMgr.resetProfile();
-      this.cb.onNotify?.('Profile wiped cleanly.');
-      this.openSettingsModal(returnToGame);
-    });
-    this.root.querySelector('[data-done]')?.addEventListener('click', () => {
-      this.sound.click();
-      if (returnToGame) this.hide();
-      else this.renderMainMenu();
-    });
+      ${slider('Master Volume', 'masterVol')}
+      ${slider('Music Volume', 'musicVol')}
+      ${slider('SFX Volume', 'sfxVol')}
+      ${toggle('Mute All Audio', 'muted', '', 'chk-mute')}
+      ${toggle('Vibration', 'haptics')}
+      ${toggle('Damage Numbers', 'damageNumbers')}
+      ${toggle('Auto-Start Next Wave', 'autoStartWave')}
+      ${select('Graphics & Effects', 'particles', [['low', 'Low (Best Battery)'], ['med', 'Medium'], ['high', 'High']])}
+      ${window.AndroidBridge?.setOrientation ? select('Screen Rotation', 'screen', [['auto', 'Follow Phone'], ['landscape', 'Landscape'], ['portrait', 'Portrait']], 'sel-screen')
+        + toggle('Smooth 120 Hz Display', 'smooth', 'Off saves battery', 'chk-smooth') : ''}
+      ${select('Language / اللغة', 'lang', [['en', 'English'], ['ar', 'العربية']], 'sel-lang')}
+      ${toggle('Unlock-All Sandbox Mode', 'unlockAll', 'Test all 18 towers, 8 heroes & 12 maps anytime', 'chk-unlock-all')}`;
+    this.wrapModal('Settings', body, `
+      ${inMatch ? '<span></span>' : `<button class="btn btn-danger" data-go="wipe" data-testid="btn-wipe">${this.t(this.wipeArmed ? 'Tap again to erase everything' : 'Reset All Save Data')}</button>`}
+      <button class="btn btn-primary" data-go="close">${this.t(inMatch ? 'Back to Game' : 'Done')}</button>`, true);
   }
 }

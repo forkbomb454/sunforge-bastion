@@ -2,9 +2,10 @@
 
 import { ECONOMY } from '../config/balance.js';
 import { TOWER_DEFS } from '../data/towers.js';
-import { getElevatedPadAt, isPointInBounds, isPointInWater, nearestTrackPoint, getActiveLane } from './PathSystem.js';
+import { HERO_DEFS } from '../data/heroes.js';
+import { getElevatedPadAt, isPointInBounds, isPointInWater, nearestTrackPoint, posAtDist, getActiveLane } from './PathSystem.js';
 import { getTalentBonus, getTowerBaseCost, getUpgradeCost, hasRelic } from './GameState.js';
-import { damageEnemy, applyStatus, addFloatingText, addRing, addParticles, triggerShake, evaluateSynergies } from './CombatSystem.js';
+import { damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact, addParticles, triggerShake, evaluateSynergies } from './CombatSystem.js';
 
 export const TARGET_MODES = ['First', 'Last', 'Strongest', 'Weakest', 'Closest', 'Priority'];
 
@@ -125,8 +126,9 @@ export function placeTower(state, defId, x, y, saveMgr) {
   rebuildTowerStats(state, tower, saveMgr);
   state.towers.push(tower);
   evaluateSynergies(state, saveMgr);
+  addFx(state, 'dust', x, y + 8, 34, '#fff3d6', 0.5);
   addRing(state, x, y, 36, '#f5cb3b', 0.35);
-  state.events.push({ type: 'place', defId });
+  state.events.push({ type: 'place', defId, x });
   return { ok: true, tower };
 }
 
@@ -242,8 +244,9 @@ export function ascendTower(state, tower, saveMgr) {
   rebuildTowerStats(state, tower, saveMgr);
   evaluateSynergies(state, saveMgr);
   const roman = 'I'.repeat(tower.ascended);
-  addRing(state, tower.x, tower.y, 74, '#ffe169', 0.65);
-  addParticles(state, tower.x, tower.y, '#ffe169', 14);
+  addRing(state, tower.x, tower.y, 90, '#ffe169', 0.7);
+  addFx(state, 'ascend', tower.x, tower.y, 60, '#ffe169', 1.7);
+  addParticles(state, tower.x, tower.y, '#ffe169', 14, 130, 3, 'spark');
   addFloatingText(state, tower.x, tower.y - 26, `☀ ASCENDED ${roman}!`, '#ffe169', 15);
   triggerShake(state, 5);
   state.events.push({ type: 'ascend', rank: tower.ascended });
@@ -293,8 +296,12 @@ export function upgradeTower(state, tower, pathIdx, saveMgr) {
   }
 
   evaluateSynergies(state, saveMgr);
-  addRing(state, tower.x, tower.y, 44, tower.tiers[pathIdx] === 5 ? '#ffe169' : '#3fd4c2', 0.4);
-  state.events.push({ type: 'upgrade', tier: tower.tiers[pathIdx] });
+  const tier = tower.tiers[pathIdx];
+  addRing(state, tower.x, tower.y, 40 + tier * 6, tier === 5 ? '#ffe169' : '#3fd4c2', 0.4);
+  // Tier 5 earns the full pillar of light; earlier tiers sparkle in their path's color
+  if (tier === 5) { addFx(state, 'ascend', tower.x, tower.y, 46, '#ffd75a', 1.3); triggerShake(state, 4); }
+  else addFx(state, 'level', tower.x, tower.y, 26 + tier * 4, ['#ff9a5c', '#6fe0ff', '#b4f26c'][pathIdx], 0.8);
+  state.events.push({ type: 'upgrade', tier, defId: tower.defId });
   return { ok: true, cost: check.cost };
 }
 
@@ -312,29 +319,30 @@ export function sellTower(state, tower, saveMgr) {
   state.towers = state.towers.filter(t => t.id !== tower.id);
   evaluateSynergies(state, saveMgr);
   addFloatingText(state, tower.x, tower.y - 12, `+${refund}g`, '#ffe169', 14);
+  addFx(state, 'dust', tower.x, tower.y, 38, '#ffe9b0', 0.55);
   state.events.push({ type: 'sell' });
   return { ok: true, refund };
 }
 
+/** Suggests a spot that watches plenty of road, leaves neighbours room and favours free high ground. */
 export function findSmartPlacementSpot(state, defId, isHero = false) {
   if (!state || !state.map) return { x: 480, y: 300 };
-  for (const p of (state.map.elevatedPads || [])) {
-    if (canPlaceUnit(state, defId, p.x, p.y, isHero).ok) {
-      return { x: p.x, y: p.y };
-    }
-  }
-  for (let rad = 0; rad <= 384; rad += 32) {
-    const steps = rad === 0 ? 1 : 12;
-    for (let i = 0; i < steps; i++) {
-      const ang = (Math.PI * 2 * i) / steps;
-      const x = Math.max(48, Math.min(912, Math.round(480 + Math.cos(ang) * rad)));
-      const y = Math.max(48, Math.min(552, Math.round(300 + Math.sin(ang) * rad)));
-      if (canPlaceUnit(state, defId, x, y, isHero).ok) {
-        return { x, y };
-      }
-    }
-  }
-  return { x: 480, y: 300 };
+  const def = isHero ? HERO_DEFS[defId] : TOWER_DEFS[defId];
+  const reach = Math.min(190, def?.range || 130); // beyond this every spot sees the whole map
+  const road = [];
+  for (const lane of state.geom.lanes) for (let d = 0; d <= lane.total; d += 26) road.push(posAtDist(state.geom, lane.laneIdx, d));
+  const crew = state.hero ? [...state.towers, state.hero] : state.towers;
+  let best = null, bestScore = -Infinity;
+  const consider = (x, y, bonus) => {
+    let score = bonus - Math.hypot(x - 480, y - 300) * 0.004;
+    for (const p of road) if (Math.hypot(p.x - x, p.y - y) <= reach) score++;
+    if (defId === 'refinery') score = -score; // an income tower should not take a firing position
+    for (const u of crew) { const d = Math.hypot(u.x - x, u.y - y); if (d < 54) score -= (54 - d) * 0.4; }
+    if (score > bestScore && canPlaceUnit(state, defId, x, y, isHero).ok) { bestScore = score; best = { x, y }; }
+  };
+  for (const p of (state.map.elevatedPads || [])) consider(p.x, p.y, 6);
+  for (let y = 48; y <= 552; y += 24) for (let x = 48; x <= 912; x += 24) consider(x, y, 0);
+  return best || { x: 480, y: 300 };
 }
 
 export function collectBank(state, tower) {
@@ -363,8 +371,8 @@ export function clearObstacle(state, obsId, saveMgr) {
     state.goldEarned += salvage;
     addFloatingText(state, ob.x, ob.y - 10, `CLEARED +${salvage}g salvage`, '#ffe169', 12);
   }
-  addRing(state, ob.x, ob.y, ob.r * 2.1, '#f28b3b', 0.45);
-  state.events.push({ type: 'explosion' });
+  addImpact(state, ob.x, ob.y, ob.r * 2.3, 'explosive', '#f28b3b');
+  state.events.push({ type: 'explosion', x: ob.x });
   return { ok: true, cost, salvage };
 }
 
@@ -523,7 +531,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
       damageEnemy(state, e, eff.dmg, unit.dmgType, unit, opts, saveMgr);
       if (++hits >= eff.pierce) break;
     }
-    state.events.push({ type: 'shoot', cat: unit.dmgType });
+    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
     return;
   }
 
@@ -550,7 +558,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
         cur = nexts.find(n => !n.dead && !used.has(n.id));
       }
     }
-    state.events.push({ type: 'shoot', cat: 'voltaic' });
+    state.events.push({ type: 'shoot', cat: 'voltaic', x: unit.x });
     return;
   }
 
@@ -586,7 +594,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
       }
       addParticles(state, tgt.x, tgt.y, beamColor, 2, 48, 2.5);
     }
-    state.events.push({ type: 'shoot', cat: unit.dmgType });
+    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
     return;
   }
 
@@ -598,7 +606,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
       width: 2.2, chain: false, life: 0.13
     });
     if (unit.splashRadius > 0) {
-      addRing(state, target.x, target.y, unit.splashRadius, '#f28b3b', 0.22);
+      addImpact(state, target.x, target.y, unit.splashRadius, unit.dmgType, '#f28b3b');
       for (const e of grid.queryRadius(target.x, target.y, unit.splashRadius)) {
         damageEnemy(state, e, eff.dmg, unit.dmgType, unit, opts, saveMgr);
       }
@@ -618,7 +626,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
         cur = next;
       }
     }
-    state.events.push({ type: 'shoot', cat: unit.dmgType });
+    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
     return;
   }
 
@@ -655,7 +663,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
         opts
       });
     }
-    state.events.push({ type: 'shoot', cat: 'thermal' });
+    state.events.push({ type: 'shoot', cat: 'thermal', x: unit.x });
     return;
   }
 
@@ -696,7 +704,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
       opts
     });
   }
-  state.events.push({ type: 'shoot', cat: unit.dmgType });
+  state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
 }
 
 export function spawnMineOnLane(state, owner, dmg, radius = 46, maxMines = 10, trapGold = 0, reveal = false) {
@@ -767,6 +775,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
   state.events.push({ type: 'ability', id: tower.abilityId });
 
   const id = tower.abilityId;
+  const present = [...state.enemies]; // a blast strikes each enemy once: layers it sets free are not hit a second time
   if (id === 'volley_surge' || id === 'overclock') {
     tower.overclockTimer = 6.5;
     if (id === 'overclock') {
@@ -785,8 +794,8 @@ export function triggerTowerAbility(state, tower, saveMgr) {
       const t = targets[i % Math.max(1, targets.length)];
       const x = t ? t.x : tower.x + (Math.random() - 0.5) * 180;
       const y = t ? t.y : tower.y + (Math.random() - 0.5) * 120;
-      addRing(state, x, y, 72, '#ff7043', 0.45);
-      for (const e of state.enemies) {
+      addImpact(state, x, y, 72, id === 'carpet_barrage' ? 'explosive' : 'thermal', '#ff7043');
+      for (const e of [...state.enemies]) {
         if (!e.dead && Math.hypot(e.x - x, e.y - y) <= 72) {
           damageEnemy(state, e, id === 'carpet_barrage' ? 220 : 185, id === 'carpet_barrage' ? 'explosive' : 'thermal', tower, { burnDps: 30, stunDur: 0.7 }, saveMgr);
         }
@@ -797,7 +806,8 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     }
   } else if (id === 'frost_nova') {
     addRing(state, tower.x, tower.y, eff.range * 1.4, '#8ce6ff', 0.6);
-    for (const e of state.enemies) {
+    addImpact(state, tower.x, tower.y, eff.range, 'cryo', '#8ce6ff');
+    for (const e of present) {
       if (e.dead) continue;
       if (Math.hypot(e.x - tower.x, e.y - tower.y) <= eff.range * 1.4 || e.chillTimer > 0) {
         applyStatus(e, { freezeDur: 3.0, brittleBonus: 0.6, state }, saveMgr);
@@ -805,7 +815,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
       }
     }
   } else if (id === 'acid_surge') {
-    for (const e of state.enemies) {
+    for (const e of present) {
       if (e.dead) continue;
       applyStatus(e, { poisonDps: 55, poisonDur: 6.0, weakenStrong: true, weakenDur: 5.0, state }, saveMgr);
       damageEnemy(state, e, 95, 'arcane', tower, { armorPierce: 1.0 }, saveMgr);
@@ -853,7 +863,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     if (state.towers.some(t => t.defId === 'medic')) state.chronoMedicTriggered = true;
     addRing(state, tower.x, tower.y, 320, '#75f2e6', 0.7);
   } else if (id === 'solar_flare') {
-    for (const e of state.enemies) {
+    for (const e of present) {
       if (e.dead) continue;
       if (e.shield > 0) e.shield *= 0.5;
       e.revealedTimer = Math.max(e.revealedTimer, 10.0);
@@ -862,7 +872,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     addRing(state, 480, 300, 420, '#ffe066', 0.7);
     triggerShake(state, 5);
   } else if (id === 'seismic_shock') {
-    for (const e of state.enemies) {
+    for (const e of present) {
       if (e.dead || e.flying) continue;
       damageEnemy(state, e, 260, 'explosive', tower, { stunDur: 1.8, weakenDur: 5.0, armorPierce: 1.0, state }, saveMgr);
     }
@@ -978,12 +988,13 @@ export function updateProjectiles(state, dt, grid, saveMgr) {
 
       p.hitIds.add(e.id);
       if (p.splashRadius > 0) {
-        addRing(state, p.x, p.y, p.splashRadius, p.color, 0.2);
+        addImpact(state, p.x, p.y, p.splashRadius, p.dmgType, p.color, p.opts?.poisonDps > 0);
         for (const o of grid.queryRadius(p.x, p.y, p.splashRadius)) {
           if (!o.dead) damageEnemy(state, o, p.dmg, p.dmgType, p.ownerRef, p.opts, saveMgr);
         }
       } else {
         damageEnemy(state, e, p.dmg, p.dmgType, p.ownerRef, p.opts, saveMgr);
+        if (state.particles.length < 100) addParticles(state, p.x, p.y, p.color, 2, 105, 2, 'spark');
       }
 
       // Ground hazard pools (fire, acid, bramble)
@@ -1070,7 +1081,7 @@ export function updateMines(state, dt, grid, saveMgr) {
     const trigger = near.find(e => !e.dead && !e.flying && (!e.stealth || e.revealedTimer > 0 || m.revealStealth));
     if (!trigger) continue;
 
-    addRing(state, m.x, m.y, m.blastRadius, m.color, 0.32);
+    addImpact(state, m.x, m.y, m.blastRadius, m.dmgType, m.color, m.poisonDps > 0);
     for (const e of grid.queryRadius(m.x, m.y, m.blastRadius)) {
       if (e.dead || e.flying) continue;
       damageEnemy(state, e, m.dmg, m.dmgType, m.ownerRef, {

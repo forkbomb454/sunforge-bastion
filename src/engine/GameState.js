@@ -111,6 +111,7 @@ export function createMatchState(opts, saveMgr) {
     floatingTexts: [],
     rings: [],
     particles: [],
+    fx: [],
     screenShake: 0,
     relics: [],
     pendingRelicChoices: null,
@@ -188,7 +189,8 @@ export function serializeState(state) {
     mapId: state.mapId,
     modeId: state.modeId,
     heroId: state.heroId,
-    wave: state.wave,
+    // An unfinished wave is fought again on Continue, so leaving the app never skips a boss
+    wave: state.waveActive ? state.wave - 1 : state.wave,
     targetWave: state.targetWave,
     endlessMode: state.endlessMode,
     wonOnce: state.wonOnce,
@@ -216,7 +218,8 @@ export function serializeState(state) {
     hero: state.hero ? serializeUnit(state.hero) : null,
     discountSeedMap: { ...state.discountSeedMap },
     relics: [...(state.relics || [])],
-    relicDraftsEarned: state.relicDraftsEarned || 0
+    relicDraftsEarned: state.relicDraftsEarned || 0,
+    pendingRelicChoices: state.pendingRelicChoices ? [...state.pendingRelicChoices] : null
   };
 }
 
@@ -256,6 +259,7 @@ export function deserializeState(snapshot, saveMgr, rebuildTowerStats, rebuildHe
   state.discountSeedMap = { ...(snapshot.discountSeedMap || {}) };
   state.relics = Array.isArray(snapshot.relics) ? [...snapshot.relics] : [];
   state.relicDraftsEarned = snapshot.relicDraftsEarned || 0;
+  state.pendingRelicChoices = Array.isArray(snapshot.pendingRelicChoices) && snapshot.pendingRelicChoices.length ? [...snapshot.pendingRelicChoices] : null;
 
   const clearedSet = new Set(snapshot.clearedObstacles || []);
   for (const ob of state.obstacles) {

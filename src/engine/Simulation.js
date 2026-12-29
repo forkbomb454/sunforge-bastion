@@ -4,7 +4,7 @@ import { WORLD, ECONOMY } from '../config/balance.js';
 import { ACHIEVEMENT_DEFS } from '../data/progression.js';
 import { getTalentBonus, hasRelic, offerRelicDraft } from './GameState.js';
 import { buildWaveQueue } from './WaveDirector.js';
-import { SpatialGrid, spawnEnemy, updateEnemies, damageEnemy, applyStatus, addFloatingText, addRing, triggerShake, evaluateSynergies } from './CombatSystem.js';
+import { SpatialGrid, spawnEnemy, updateEnemies, damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact, triggerShake, evaluateSynergies } from './CombatSystem.js';
 import { updateTowers, updateProjectiles, updatePools, updateMines, updateSummons, updateIngots, processWaveEconomy } from './TowerSystem.js';
 import { updateHero, grantHeroXP } from './HeroSystem.js';
 import { updateBosses } from './BossSystem.js';
@@ -72,6 +72,7 @@ export class Simulation {
           applyStatus(e, { freezeDur: 3.2, bossChill: true, brittleBonus: 0.5, state: s }, this.saveMgr);
           damageEnemy(s, e, 45 + s.wave * 3, 'cryo', null, { ignoreImmunity: true }, this.saveMgr);
         }
+        living.slice(0, 14).forEach(e => addFx(s, 'frost', e.x, e.y, 40, '#aef0ff', 0.8));
         addRing(s, 480, 300, 380, '#aef0ff', 0.7);
         break;
       case 'steam_vent':
@@ -79,6 +80,7 @@ export class Simulation {
           if (e.shield > 0) e.shield *= 0.4;
           damageEnemy(s, e, 75 + s.wave * 5, 'thermal', null, {}, this.saveMgr);
         }
+        living.slice(0, 14).forEach(e => addFx(s, 'dust', e.x, e.y, 42, '#ffffff', 0.8));
         addRing(s, 480, 300, 300, '#f28b3b', 0.55);
         break;
       case 'spore_cloud':
@@ -92,6 +94,7 @@ export class Simulation {
         const strong = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
         if (strong) {
           s.beams.push({ x1: 480, y1: 0, x2: strong.x, y2: strong.y, color: '#ffe169', width: 9, glow: true, chain: false, life: 0.45 });
+          addImpact(s, strong.x, strong.y, 60, 'thermal');
           damageEnemy(s, strong, 320 + s.wave * 24, 'arcane', null, { armorPierce: 1.0, ignoreImmunity: true }, this.saveMgr);
         }
         break;
@@ -101,12 +104,14 @@ export class Simulation {
           if (!e.flying) applyStatus(e, { burnDps: 34 + s.wave * 2.2, burnDur: 5.0, state: s }, this.saveMgr);
           if (!e.flying) damageEnemy(s, e, 60 + s.wave * 4, 'thermal', null, {}, this.saveMgr);
         }
+        living.filter(e => !e.flying).slice(0, 12).forEach(e => addImpact(s, e.x, e.y, 46, 'thermal'));
         addRing(s, 480, 300, 340, '#ff5b38', 0.65);
         break;
       case 'bastion_mortar':
         for (const e of living) {
           damageEnemy(s, e, 110 + s.wave * 6, 'explosive', null, { stunDur: 1.1, state: s }, this.saveMgr);
         }
+        living.slice(0, 12).forEach(e => addImpact(s, e.x, e.y, 52, 'explosive'));
         addRing(s, 480, 300, 360, '#f28b3b', 0.6);
         break;
       case 'grid_emp':
@@ -115,6 +120,7 @@ export class Simulation {
           if (e.disruptCd > 0) applyStatus(e, { stunDur: 3.0, state: s }, this.saveMgr);
           damageEnemy(s, e, 65 + s.wave * 4, 'voltaic', null, {}, this.saveMgr);
         }
+        living.slice(0, 14).forEach(e => addImpact(s, e.x, e.y, 38, 'voltaic'));
         addRing(s, 480, 300, 380, '#ffe169', 0.65);
         break;
       case 'eclipse_rewind':
@@ -130,7 +136,8 @@ export class Simulation {
 
   step(dt) {
     const s = this.state;
-    if (s.paused || s.gameOver) return;
+    if (s.paused) return;
+    if (s.gameOver) { this.fadeEffects(dt); return; } // the last blast finishes behind the result
 
     s.matchTime += dt;
     if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - dt * 14);
@@ -182,31 +189,7 @@ export class Simulation {
     updateEnemies(s, dt, this.grid, this.saveMgr);
     updateIngots(s, dt);
 
-    // Decay VFX lists
-    for (let i = s.beams.length - 1; i >= 0; i--) {
-      s.beams[i].life -= dt;
-      if (s.beams[i].life <= 0) s.beams.splice(i, 1);
-    }
-    for (let i = s.rings.length - 1; i >= 0; i--) {
-      s.rings[i].life -= dt;
-      if (s.rings[i].life <= 0) s.rings.splice(i, 1);
-    }
-    for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
-      const f = s.floatingTexts[i];
-      f.life -= dt; f.y += f.vy * dt;
-      if (f.life <= 0) s.floatingTexts.splice(i, 1);
-    }
-    if (s.particles) {
-      for (let i = s.particles.length - 1; i >= 0; i--) {
-        const pt = s.particles[i];
-        pt.life -= dt;
-        pt.x += pt.vx * dt;
-        pt.y += pt.vy * dt;
-        pt.vx *= 0.96;
-        pt.vy *= 0.96;
-        if (pt.life <= 0) s.particles.splice(i, 1);
-      }
-    }
+    this.fadeEffects(dt);
 
     // Wave clear check
     if (s.waveActive && s.spawnQueue.length === 0 && s.enemies.length === 0 && !s.gameOver) {
@@ -243,6 +226,44 @@ export class Simulation {
     if (s.gameOver && !this.finalized) {
       this.finalized = true;
       this.finalizeMatch();
+    }
+  }
+
+  /** Ages every purely visual list. */
+  fadeEffects(dt) {
+    const s = this.state;
+    if (s.gameOver) {
+      if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - dt * 14);
+      s.projectiles.length = 0; // nothing hangs in mid-air behind the result
+    }
+    for (let i = s.beams.length - 1; i >= 0; i--) {
+      s.beams[i].life -= dt;
+      if (s.beams[i].life <= 0) s.beams.splice(i, 1);
+    }
+    for (let i = s.rings.length - 1; i >= 0; i--) {
+      s.rings[i].life -= dt;
+      if (s.rings[i].life <= 0) s.rings.splice(i, 1);
+    }
+    for (let i = s.floatingTexts.length - 1; i >= 0; i--) {
+      const f = s.floatingTexts[i];
+      f.life -= dt; f.y += f.vy * dt;
+      if (f.life <= 0) s.floatingTexts.splice(i, 1);
+    }
+    for (let i = s.fx.length - 1; i >= 0; i--) {
+      s.fx[i].life -= dt;
+      if (s.fx[i].life <= 0) s.fx.splice(i, 1);
+    }
+    if (s.particles) {
+      for (let i = s.particles.length - 1; i >= 0; i--) {
+        const pt = s.particles[i];
+        pt.life -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= 0.96;
+        pt.vy *= 0.96;
+        if (pt.vr) pt.rot += pt.vr * dt;
+        if (pt.life <= 0) s.particles.splice(i, 1);
+      }
     }
   }
 

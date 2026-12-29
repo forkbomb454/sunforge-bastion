@@ -3,7 +3,7 @@
 import { DAMAGE_TYPES } from '../config/balance.js';
 import { BOSS_DEFS } from '../data/bosses.js';
 import { getTalentBonus } from './GameState.js';
-import { spawnEnemy, addFloatingText, addRing, triggerShake } from './CombatSystem.js';
+import { spawnEnemy, addFloatingText, addRing, addFx, triggerShake } from './CombatSystem.js';
 
 export function updateBosses(state, dt, saveMgr) {
   for (const e of state.enemies) {
@@ -32,13 +32,15 @@ export function updateBosses(state, dt, saveMgr) {
         e.slamTimer = e.bossPhase === 2 ? def.slamCooldown * 0.72 : def.slamCooldown;
         if (!globalAntiJam && e.bossPhase >= 1) {
           addRing(state, e.x, e.y, def.slamRange, '#f07b32', 0.65);
+          addFx(state, 'shock', e.x, e.y, def.slamRange, '#ff8a3c', 0.8);
+          triggerShake(state, 4);
           for (const t of state.towers) {
             if (t.antiJam) continue;
             if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) {
               t.jamTimer = Math.max(t.jamTimer, def.slamDur * jamResistTalent);
             }
           }
-          state.events.push({ type: 'boss_slam' });
+          state.events.push({ type: 'boss_slam', x: e.x });
         }
       }
     }
@@ -79,8 +81,8 @@ export function updateBosses(state, dt, saveMgr) {
 
 function onPhaseEnter(state, e, def, phase, jamResistTalent, globalAntiJam) {
   const phaseInfo = def.phases[phase];
-  addFloatingText(state, e.x, e.y - 48, `${def.name}: ${phaseInfo.label}!`, '#ff8533', 15);
-  addRing(state, e.x, e.y, 120, '#ff7043', 0.75);
+  addRing(state, e.x, e.y, 170, '#ff7043', 0.75);
+  addFx(state, 'shock', e.x, e.y, 190, def.accent, 1.0);
   triggerShake(state, 7);
   state.events.push({ type: 'boss_phase', name: def.name, phase: phaseInfo.label });
 

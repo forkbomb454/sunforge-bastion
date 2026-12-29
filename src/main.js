@@ -3,45 +3,90 @@
 import { WORLD } from './config/balance.js';
 import { COSMETIC_SKINS } from './data/progression.js';
 import { TOWER_LIST } from './data/towers.js';
+import { HERO_DEFS } from './data/heroes.js';
 import { SaveManager } from './storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from './engine/GameState.js';
 import { Simulation } from './engine/Simulation.js';
-import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats, ascendTower, findSmartPlacementSpot, TARGET_MODES } from './engine/TowerSystem.js';
+import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats, ascendTower, findSmartPlacementSpot, TARGET_MODES, ABILITY_META } from './engine/TowerSystem.js';
 import { deployHero, buyHeroLevel, triggerHeroAbility, rebuildHeroStats } from './engine/HeroSystem.js';
 import { evaluateSynergies } from './engine/CombatSystem.js';
-import { TerrainRenderer } from './render/TerrainRenderer.js';
-import { renderUnits } from './render/UnitRenderer.js';
-import { renderEffects } from './render/EffectsRenderer.js';
+import { Stage } from './render/Stage.js';
+import { Backdrop } from './render/Backdrop.js';
+import { paintPortrait } from './render/UnitRenderer.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { MenuUI } from './ui/MenuUI.js';
 import { HudUI } from './ui/HudUI.js';
-
-function haptic(ms = 14) {
-  try {
-    if (!saveMgr.profile.settings.haptics) return;
-    if (window.AndroidBridge && window.AndroidBridge.vibrate) window.AndroidBridge.vibrate(ms);
-    else if (navigator.vibrate) navigator.vibrate(ms);
-  } catch (_) {}
-}
+import { Haptics } from './ui/Haptics.js';
+import { bindShopDrag, toWorld } from './ui/DragPlace.js';
 
 const saveMgr = new SaveManager();
 const sound = new SoundEngine();
 sound.applySettings(saveMgr.profile.settings);
+const haptics = new Haptics(() => !!saveMgr.profile.settings.haptics);
 
 const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
 const menuRoot = document.getElementById('menuRoot');
+const stage = new Stage(canvas);
+const backdrop = new Backdrop(document.getElementById('backdrop'));
+const calmQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
-const terrainRenderer = new TerrainRenderer();
+const NO_PLACEMENT = { active: false, defId: null, isHero: false, x: -1, y: -1, dragging: false };
 let state = null;
 let sim = null;
 let mode = 'menu'; // menu | game
 let selectedTowerId = null;
 let selectedObsId = null;
 let selectedEnemyId = null;
-let placement = { active: false, defId: null, isHero: false, x: -1, y: -1 };
+let placement = { ...NO_PLACEMENT };
 let lastTime = 0;
 let acc = 0;
+let hudClock = 0;
+let endClock = 0;        // lets the last explosion play out before the end screen
+let hold = 0;            // hit-stop, in real seconds
+let slow = 0;            // remaining slow motion, in real seconds
+let slowSpan = 1;
+
+const quality = () => saveMgr.profile.settings.particles || 'high';
+
+// Android web engines from before September 2022 don't know container units, so the stage is measured for them
+if (!window.CSS?.supports?.('width', '1cqw')) {
+  const host = canvas.closest('.canvas-stage');
+  new ResizeObserver(([box]) => {
+    host.style.setProperty('--w100', `${box.contentRect.width}px`);
+    host.style.setProperty('--h100', `${box.contentRect.height}px`);
+  }).observe(host);
+}
+
+// ---------- Android app: the phone's shape, screen and gestures ----------
+const phone = window.AndroidBridge || null;
+
+/** Keeps controls clear of the punch-hole and the rounded screen corners. */
+function applyInsets() {
+  const csv = phone?.insets?.();
+  if (!csv) return;
+  const [top, right, bottom, left, corner] = csv.split(',').map((n) => Math.max(0, Number(n) || 0));
+  const css = document.documentElement.style;
+  for (const [side, px] of [['t', top], ['r', right], ['b', bottom], ['l', left]]) css.setProperty(`--cut-${side}`, `${px}px`);
+  // A button with 10px corners sits fully inside a corner of radius r from 0.3 * (r - 10) away
+  css.setProperty('--edge', `${Math.min(14, Math.max(0, (corner - 10) * 0.3)).toFixed(1)}px`);
+}
+window.__onAndroidInsets = applyInsets;
+applyInsets();
+
+function applyPhoneSettings() {
+  const st = saveMgr.profile.settings;
+  phone?.setRefreshLimit?.(st.smooth === false ? 60 : 120);
+  phone?.setOrientation?.(st.screen || 'auto');
+}
+applyPhoneSettings();
+
+/** Swipes that start on the shop drag a tower; every other screen edge keeps the system's Back gesture. */
+function guardEdges() {
+  if (!phone?.guardEdges) return;
+  const box = mode === 'game' && state && !state.paused && !state.gameOver ? document.getElementById('sidebarBody').getBoundingClientRect() : null;
+  phone.guardEdges(box ? [box.left, box.top, box.right, box.bottom].map(Math.round).join(',') : '');
+}
+window.addEventListener('resize', () => { applyInsets(); requestAnimationFrame(guardEdges); });
 
 function getSelectedEntities() {
   if (!state) return { t: null, h: null, obs: null, enemy: null };
@@ -52,9 +97,31 @@ function getSelectedEntities() {
   return { t, h, obs, enemy };
 }
 
+function select(kind, id) {
+  selectedTowerId = kind === 'unit' ? id : null;
+  selectedObsId = kind === 'obstacle' ? id : null;
+  selectedEnemyId = kind === 'enemy' ? id : null;
+  if (kind) { haptics.play('snap'); hudUI.setTab('inspect'); }
+  else hudUI.refresh();
+}
+
 function getTrailColor() {
   const sk = COSMETIC_SKINS.find(s => s.id === saveMgr.profile.cosmetics.equipped);
   return sk ? sk.trail : '#f5cb3b';
+}
+
+function cancelPlacement() {
+  shopDrag?.abort();
+  placement = { ...NO_PLACEMENT };
+  hudUI.refresh();
+}
+
+function setPaused(flag) {
+  if (!state || state.gameOver) return;
+  state.paused = flag;
+  if (flag) { shopDrag?.abort(); hudUI.showPause(state); } else hudUI.hidePause();
+  sound.setDucked(flag);
+  guardEdges();
 }
 
 function launchMatch(opts, restoredState = null) {
@@ -62,17 +129,28 @@ function launchMatch(opts, restoredState = null) {
   state = restoredState || createMatchState(opts, saveMgr);
   if (restoredState) evaluateSynergies(state, saveMgr);
   sim = new Simulation(state, saveMgr);
-  selectedTowerId = null;
-  selectedObsId = null;
-  selectedEnemyId = null;
-  placement = { active: false, defId: null, isHero: false, x: -1, y: -1 };
+  selectedTowerId = selectedObsId = selectedEnemyId = null;
+  placement = { ...NO_PLACEMENT };
+  acc = 0; hold = 0; slow = 0; endClock = 0;
   mode = 'game';
+  backdrop.stop();
   menuUI.hide();
+  hudUI.clearOverlays();
   hudUI.show();
   hudUI.setTab('build');
+  sound.setDucked(false);
   sound.setMusicMode('combat');
-  terrainRenderer.buildCache(state.map);
+  stage.prepare(state, quality());
+  canvas.closest('.canvas-stage').style.setProperty('--land', state.map.bg);
+  keepAwake();
+  guardEdges();
   hudUI.toast(`${state.map.name} • ${state.mode.name}`);
+}
+
+/** Browser version only; the Android app keeps the screen on natively. */
+let wakeLock = null;
+async function keepAwake() {
+  try { if (!wakeLock && navigator.wakeLock && !window.AndroidBridge) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (_) { wakeLock = null; }
 }
 
 const menuUI = new MenuUI(menuRoot, saveMgr, sound, {
@@ -85,7 +163,7 @@ const menuUI = new MenuUI(menuRoot, saveMgr, sound, {
     launchMatch({}, restored);
     hudUI.toast(`Resumed Wave ${restored.wave}!`);
   },
-  onSettingsChanged: () => sound.applySettings(saveMgr.profile.settings),
+  onSettingsChanged: () => { sound.applySettings(saveMgr.profile.settings); applyPhoneSettings(); hudUI.invalidateAll(); },
   onNotify: (msg) => hudUI.toast(msg)
 });
 
@@ -105,14 +183,12 @@ const hudUI = new HudUI(saveMgr, {
   onSendWave: () => {
     if (!sim) return;
     sound.unlock();
-    if (sim.startNextWave()) { haptic(16); hudUI.toast(`Wave ${state.wave} incoming!`); }
+    if (sim.startNextWave()) { haptics.play('pickup'); hudUI.refresh(); }
   },
   onTogglePause: () => {
     if (!state || state.gameOver) return;
     sound.click();
-    state.paused = !state.paused;
-    if (state.paused) hudUI.showPause(state);
-    else hudUI.hidePause();
+    setPaused(!state.paused);
   },
   onSaveMatch: () => {
     if (!state) return;
@@ -124,7 +200,13 @@ const hudUI = new HudUI(saveMgr, {
     sound.click();
     menuUI.openSettingsModal(true);
   },
-  onConfirmHome: () => {
+  // Home sits near the thumb: mid-battle it opens the pause menu, which offers Save & Quit
+  onHome: () => {
+    if (!state) return;
+    sound.click();
+    if (state.gameOver) quitToMenu(); else setPaused(true);
+  },
+  onSaveAndQuit: () => {
     if (!state) return;
     if (!state.gameOver) saveMgr.saveMatch(serializeState(state));
     quitToMenu();
@@ -137,37 +219,39 @@ const hudUI = new HudUI(saveMgr, {
   onContinueEndless: () => {
     if (!sim) return;
     sim.continueEndless();
-    hudUI.els.endOverlay.innerHTML = '';
+    endClock = 0;
+    hudUI.hideEnd();
     hudUI.toast('Endless Mode engaged!');
   },
   onSelectHeroShop: () => {
     if (!state) return;
     sound.click();
     if (state.hero) {
-      selectedTowerId = state.hero.id; selectedObsId = null; selectedEnemyId = null;
-      placement.active = false;
-      hudUI.setTab('inspect');
+      placement = { ...NO_PLACEMENT };
+      select('unit', state.hero.id);
     } else {
       const spot = findSmartPlacementSpot(state, state.heroId, true);
-      placement = { active: true, defId: state.heroId, isHero: true, x: spot.x, y: spot.y };
+      placement = { active: true, defId: state.heroId, isHero: true, x: spot.x, y: spot.y, dragging: false };
+      hudUI.refresh();
     }
   },
   onSelectTowerShop: (defId) => {
     sound.click();
     const spot = findSmartPlacementSpot(state, defId, false);
-    placement = { active: true, defId, isHero: false, x: spot.x, y: spot.y };
+    placement = { active: true, defId, isHero: false, x: spot.x, y: spot.y, dragging: false };
+    hudUI.refresh();
   },
   onConfirmPlacement: () => attemptPlace(placement.x, placement.y),
-  onCancelPlacement: () => { placement.active = false; sound.click(); },
+  onCancelPlacement: () => { cancelPlacement(); sound.click(); },
   onUpgradeTower: (t, pi) => {
     const res = upgradeTower(state, t, pi, saveMgr);
-    if (res.ok) { haptic(18); hudUI.inspKey = ''; hudUI.toast(`Upgraded to ${t.tiers.join('-')}`); }
-    else hudUI.toast(res.reason);
+    if (res.ok) hudUI.refresh();
+    else refuse(res.reason);
   },
   onAscendTower: (t) => {
     const res = ascendTower(state, t, saveMgr);
-    if (res.ok) { haptic(28); hudUI.inspKey = ''; hudUI.toast(`☀ Ascended Rank ${res.rank}!`); }
-    else hudUI.toast(res.reason);
+    if (res.ok) { hudUI.refresh(); hudUI.toast(`☀ Ascended Rank ${res.rank}!`); }
+    else refuse(res.reason);
   },
   onToggleMute: () => {
     saveMgr.profile.settings.muted = !saveMgr.profile.settings.muted;
@@ -177,32 +261,38 @@ const hudUI = new HudUI(saveMgr, {
   },
   onSellTower: (t) => {
     const res = sellTower(state, t, saveMgr);
-    if (res.ok) { selectedTowerId = null; hudUI.inspKey = ''; hudUI.setTab('build'); }
-    else hudUI.toast(res.reason);
+    if (res.ok) { selectedTowerId = null; hudUI.setTab('build'); }
+    else refuse(res.reason);
   },
   onCollectBank: (t) => {
     const amt = collectBank(state, t);
-    if (amt > 0) { haptic(20); hudUI.inspKey = ''; }
+    if (amt > 0) hudUI.refresh();
   },
   onClearObstacle: (obsId) => {
     const res = clearObstacle(state, obsId, saveMgr);
-    if (res.ok) { selectedObsId = null; haptic(22); hudUI.inspKey = ''; hudUI.toast(`Cleared! +${res.salvage}g salvage`); }
-    else hudUI.toast(res.reason);
+    if (res.ok) { selectedObsId = null; haptics.play('ability'); hudUI.refresh(); hudUI.toast(`Cleared! +${res.salvage}g salvage`); }
+    else refuse(res.reason);
   },
   onHeroAbility: (id) => {
-    if (triggerHeroAbility(state, id, saveMgr)) { haptic(24); hudUI.toast('Hero Ability Activated!'); }
+    if (!state || !triggerHeroAbility(state, id, saveMgr)) return;
+    const ab = HERO_DEFS[state.heroId].abilities.find(a => a.id === id);
+    hudUI.toast(`${ab.icon} ${ab.name}!`);
+    hudUI.refresh();
   },
   onTowerAbility: (tid) => {
-    const t = state.towers.find(x => x.id === tid);
-    if (t && triggerTowerAbility(state, t, saveMgr)) { haptic(22); hudUI.toast('Tower Ability Activated!'); }
+    const t = state?.towers.find(x => x.id === tid);
+    if (!t || !triggerTowerAbility(state, t, saveMgr)) return;
+    const ab = ABILITY_META[t.abilityId];
+    hudUI.toast(`${ab.icon} ${ab.name}!`);
+    hudUI.refresh();
   },
   onMapMechanic: () => {
-    if (sim && sim.activateMapMechanic()) { haptic(24); hudUI.toast(`${state.map.mechanic.name} triggered!`); }
+    if (sim && sim.activateMapMechanic()) { hudUI.toast(`${state.map.mechanic.icon} ${state.map.mechanic.name}!`); hudUI.refresh(); }
   },
   onBuyHeroLevel: () => {
     const res = buyHeroLevel(state, saveMgr);
-    if (res.ok) { haptic(20); hudUI.inspKey = ''; hudUI.toast(`Hero reached Level ${res.level}!`); }
-    else hudUI.toast(res.reason);
+    if (res.ok) hudUI.refresh();
+    else refuse(res.reason);
   },
   onOpenWaveIntel: () => {
     if (!state) return;
@@ -218,7 +308,7 @@ const hudUI = new HudUI(saveMgr, {
     if (!state) return;
     if (pickRelic(state, id)) {
       sound.click();
-      haptic(24);
+      haptics.play('ability');
       state.towers.forEach(t => rebuildTowerStats(state, t, saveMgr));
       hudUI.hideRelicDraft();
       hudUI.invalidateAll();
@@ -230,114 +320,120 @@ const hudUI = new HudUI(saveMgr, {
 hudUI.bind(document);
 menuUI.renderMainMenu();
 sound.setMusicMode('menu');
+backdrop.start(quality());
+
+const shopDrag = bindShopDrag(document.getElementById('sidebarBody'), canvas, document.getElementById('dragChip'), {
+  canDrag: (card) => mode === 'game' && !!state && !state.paused && !state.gameOver && !card.disabled && !(card.dataset.drag === 'hero' && state.hero),
+  onPickup: (card) => {
+    sound.unlock();
+    const isHero = card.dataset.drag === 'hero';
+    placement = { active: true, defId: isHero ? state.heroId : card.dataset.drag, isHero, x: -1, y: -1, dragging: true };
+    paintPortrait(document.querySelector('#dragChip canvas'), placement.defId, isHero);
+    haptics.play('pickup');
+    hudUI.refresh();
+  },
+  onCarry: (pt) => {
+    if (!placement.dragging) return;
+    placement.x = pt ? pt.x : -1;
+    placement.y = pt ? Math.max(24, pt.y) : -1;
+  },
+  onDrop: () => {
+    if (!placement.dragging) return;
+    placement.dragging = false;
+    // A spot that does not work stays on the field, ready to be nudged, instead of vanishing
+    attemptPlace(placement.x, placement.y, true);
+  },
+  onCancel: () => { if (placement.dragging) { placement = { ...NO_PLACEMENT }; hudUI.refresh(); } }
+});
+
+function refuse(reason) {
+  haptics.play('deny');
+  sound.deny();
+  hudUI.toast(reason);
+}
 
 function quitToMenu() {
+  shopDrag.abort();
   mode = 'menu';
   state = null;
   sim = null;
+  sound.setDucked(false);
   hudUI.hide();
   menuUI.renderMainMenu();
   sound.setMusicMode('menu');
+  backdrop.start(quality());
+  guardEdges();
 }
 
-function attemptPlace(wx, wy) {
+function attemptPlace(wx, wy, dropped = false) {
   if (!state || !placement.active) return;
   const res = placement.isHero
     ? deployHero(state, wx, wy, saveMgr)
     : placeTower(state, placement.defId, wx, wy, saveMgr);
-  if (res.ok) {
-    haptic(20);
-    selectedTowerId = placement.isHero ? res.hero.id : res.tower.id;
-    selectedObsId = null;
-    placement.active = false;
-    hudUI.setTab('inspect');
-  } else {
-    hudUI.toast(res.reason);
-  }
-}
-
-function canvasWorldPoint(clientX, clientY, isTouch = false) {
-  const rect = canvas.getBoundingClientRect();
-  const x = ((clientX - rect.left) / Math.max(1, rect.width)) * WORLD.WIDTH;
-  let y = ((clientY - rect.top) / Math.max(1, rect.height)) * WORLD.HEIGHT;
-  if (isTouch && placement.active) y = Math.max(24, y - 34); // Android finger-offset!
-  return { x, y };
+  if (!res.ok) { refuse(res.reason); hudUI.refresh(); return; }
+  const id = placement.isHero ? res.hero.id : res.tower.id;
+  placement = { ...NO_PLACEMENT };
+  // Dragging keeps the shop open for the next build; the tap flow opens the new unit's upgrades
+  if (dropped) { selectedTowerId = selectedObsId = selectedEnemyId = null; hudUI.refresh(); }
+  else { selectedTowerId = id; selectedObsId = selectedEnemyId = null; hudUI.setTab('inspect'); }
 }
 
 canvas.addEventListener('pointermove', (e) => {
-  if (mode !== 'game' || !placement.active) return;
-  const pt = canvasWorldPoint(e.clientX, e.clientY, e.pointerType === 'touch');
+  if (mode !== 'game' || !placement.active || placement.dragging) return;
+  // A finger only steers the unit it pressed down on the field with
+  if (e.pointerType === 'touch' && fieldPointer !== e.pointerId) return;
+  const pt = toWorld(canvas, e.clientX, e.clientY, e.pointerType === 'touch');
   placement.x = pt.x;
-  placement.y = pt.y;
+  placement.y = Math.max(0, pt.y);
 });
+let fieldPointer = null;
+const releaseField = (e) => { if (fieldPointer === e.pointerId) fieldPointer = null; };
+canvas.addEventListener('pointerup', releaseField);
+canvas.addEventListener('pointercancel', releaseField);
 
 canvas.addEventListener('pointerdown', (e) => {
-  if (mode !== 'game' || !state) return;
+  if (mode !== 'game' || !state || state.paused || state.gameOver || placement.dragging) return;
   sound.unlock();
   const isTouch = e.pointerType === 'touch';
-  const pt = canvasWorldPoint(e.clientX, e.clientY, isTouch);
 
   if (placement.active) {
-    placement.x = pt.x;
-    placement.y = pt.y;
+    const pt = toWorld(canvas, e.clientX, e.clientY, isTouch);
     if (isTouch) {
+      if (fieldPointer !== null) return; // ignore a second finger
+      fieldPointer = e.pointerId;
       try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
-    } else {
-      attemptPlace(pt.x, pt.y);
     }
+    placement.x = pt.x;
+    placement.y = Math.max(0, pt.y);
+    if (!isTouch) attemptPlace(pt.x, pt.y);
     return;
   }
 
-  // Click/tap gold ingot
-  for (let i = state.ingots.length - 1; i >= 0; i--) {
-    const g = state.ingots[i];
-    if (Math.hypot(pt.x - g.x, pt.y - g.y) <= 22) {
-      state.gold += g.value; state.goldEarned += g.value;
-      state.ingots.splice(i, 1);
-      haptic(10);
-      hudUI.toast(`+${g.value}g`);
-      return;
-    }
-  }
+  // The nearest thing under the finger wins; fingers get a wider halo than a mouse
+  const pt = toWorld(canvas, e.clientX, e.clientY);
+  const slop = isTouch ? 22 / Math.max(0.2, pt.pxPerUnit) : 8;
+  let best = null, bestD = Infinity;
+  const consider = (kind, o, radius, bias = 0) => {
+    const d = Math.hypot(pt.x - o.x, pt.y - o.y) - radius;
+    if (d <= slop && d + bias < bestD) { bestD = d + bias; best = { kind, o }; }
+  };
+  for (const g of state.ingots) consider('ingot', g, 14, -20);
+  if (state.hero) consider('unit', state.hero, state.hero.radius);
+  for (const t of state.towers) consider('unit', t, t.radius);
+  for (const ob of state.obstacles) if (!ob.cleared && !ob.hidden) consider('obstacle', ob, ob.r, 4);
+  // Passing enemies must not steal taps meant for a tower
+  for (const en of state.enemies) if (!en.dead) consider('enemy', en, en.radius, 12);
 
-  // Select Hero
-  if (state.hero && Math.hypot(pt.x - state.hero.x, pt.y - state.hero.y) <= 24) {
-    selectedTowerId = state.hero.id; selectedObsId = null; selectedEnemyId = null;
-    hudUI.setTab('inspect');
+  if (!best) { select(null); return; }
+  if (best.kind === 'ingot') {
+    const g = best.o;
+    state.gold += g.value; state.goldEarned += g.value;
+    state.ingots.splice(state.ingots.indexOf(g), 1);
+    state.events.push({ type: 'gold' });
+    hudUI.toast(`+${g.value}g`);
     return;
   }
-
-  // Select Tower
-  for (const t of state.towers) {
-    if (Math.hypot(pt.x - t.x, pt.y - t.y) <= t.radius + 8) {
-      selectedTowerId = t.id; selectedObsId = null; selectedEnemyId = null;
-      hudUI.setTab('inspect');
-      return;
-    }
-  }
-
-  // Select Obstacle
-  for (const ob of state.obstacles) {
-    if (!ob.cleared && Math.hypot(pt.x - ob.x, pt.y - ob.y) <= ob.r + 6) {
-      selectedTowerId = null; selectedObsId = ob.id; selectedEnemyId = null;
-      hudUI.setTab('inspect');
-      return;
-    }
-  }
-
-  // Select Live Enemy / Boss
-  for (const en of state.enemies) {
-    if (!en.dead && Math.hypot(pt.x - en.x, pt.y - en.y) <= Math.max(20, en.radius + 8)) {
-      selectedEnemyId = en.id; selectedTowerId = null; selectedObsId = null;
-      hudUI.setTab('inspect');
-      return;
-    }
-  }
-
-  selectedTowerId = null;
-  selectedObsId = null;
-  selectedEnemyId = null;
-  hudUI.inspKey = '';
+  select(best.kind, best.o.id);
 });
 
 // Keyboard Shortcuts
@@ -347,16 +443,12 @@ window.addEventListener('keydown', (e) => {
   if (k === 'ESCAPE') {
     if (hudUI.els.waveOverlay?.innerHTML) { hudUI.hideWaveIntel(); return; }
     if (hudUI.els.relicOverlay?.innerHTML) { hudUI.hideRelicDraft(); return; }
-    if (placement.active) { placement.active = false; return; }
-    state.paused = !state.paused;
-    if (state.paused) hudUI.showPause(state); else hudUI.hidePause();
+    if (menuUI.activeModal) { menuUI.hide(); return; }
+    if (placement.active) { cancelPlacement(); return; }
+    setPaused(!state.paused);
     return;
   }
-  if (k === 'P') {
-    state.paused = !state.paused;
-    if (state.paused) hudUI.showPause(state); else hudUI.hidePause();
-    return;
-  }
+  if (k === 'P') { setPaused(!state.paused); return; }
   if (k === 'M') {
     hudUI.cb.onToggleMute?.();
     return;
@@ -367,7 +459,7 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       const idx = TARGET_MODES.indexOf(sel.targetMode);
       sel.targetMode = TARGET_MODES[(idx + 1) % TARGET_MODES.length];
-      hudUI.inspKey = '';
+      hudUI.refresh();
       hudUI.toast(`Target: ${sel.targetMode}`);
     }
     return;
@@ -378,18 +470,26 @@ window.addEventListener('keydown', (e) => {
   const match = TOWER_LIST.find(t => t.hotkey === k);
   if (match && saveMgr.isTowerUnlocked(match.id)) {
     const spot = findSmartPlacementSpot(state, match.id, false);
-    placement = { active: true, defId: match.id, isHero: false, x: spot.x, y: spot.y };
+    placement = { active: true, defId: match.id, isHero: false, x: spot.x, y: spot.y, dragging: false };
+    hudUI.refresh();
   }
 });
 
 // Auto-pause on Android home/background switch
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden && mode === 'game' && state && !state.paused && !state.gameOver) {
-    state.paused = true;
+function enterBackground() {
+  if (mode === 'game' && state && !state.gameOver) {
     saveMgr.saveMatch(serializeState(state));
-    hudUI.showPause(state);
+    if (!state.paused) setPaused(true);
   }
+  sound.suspend();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) enterBackground();
+  else { lastTime = 0; sound.resume(); if (mode === 'game') keepAwake(); }
 });
+// The app calls these from onPause/onResume, which fire earlier and more reliably than page visibility
+window.__onAndroidPause = enterBackground;
+window.__onAndroidResume = () => { lastTime = 0; sound.resume(); };
 
 // Android Hardware Back Button Bridge
 window.__onAndroidBack = function() {
@@ -401,10 +501,9 @@ window.__onAndroidBack = function() {
     return true;
   }
   if (mode === 'game' && state) {
-    if (placement.active) { placement.active = false; return true; }
+    if (placement.active) { cancelPlacement(); return true; }
     if (state.gameOver) { quitToMenu(); return true; }
-    state.paused = !state.paused;
-    if (state.paused) hudUI.showPause(state); else hudUI.hidePause();
+    setPaused(!state.paused);
     return true;
   }
   return false;
@@ -424,52 +523,87 @@ window.__SUNFORGE__ = {
     if (ok) state.towers.forEach(t => rebuildTowerStats(state, t, saveMgr));
     return ok;
   },
-  selectEnemy: (id) => { selectedEnemyId = id; selectedTowerId = null; selectedObsId = null; hudUI.setTab('inspect'); }
+  selectEnemy: (id) => { selectedEnemyId = id; selectedTowerId = null; selectedObsId = null; hudUI.setTab('inspect'); },
+  getPlacement: () => ({ ...placement }),
+  getStage: () => stage,
+  getBackdrop: () => backdrop,
+  getSim: () => sim,
+  startNextWave: () => sim?.startNextWave()
 };
 
-function frame(now) {
-  if (!lastTime) lastTime = now;
-  const rawDt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
+/** Moments worth a banner, a rumble or a beat of slow motion. Reads events before the sound engine drains them. */
+function stageMoments(events) {
+  haptics.feel(events);
+  for (const ev of events) {
+    if (ev.type === 'boss_spawn') hudUI.announce({ kind: 'boss', title: ev.name, sub: ev.subtitle, color: ev.color });
+    else if (ev.type === 'boss_phase') { hudUI.announce({ kind: 'phase', title: ev.phase, sub: ev.name, color: '#ff8a3c' }); hold = Math.max(hold, 0.05); slowDown(0.35); }
+    else if (ev.type === 'boss_kill') { hudUI.announce({ kind: 'win', title: 'Boss Defeated!', sub: ev.name, color: '#ffd75a' }); hold = Math.max(hold, 0.09); slowDown(1.15); }
+    else if (ev.type === 'wave_start') hudUI.announce({ kind: 'wave', title: `Wave ${ev.wave}`, sub: '', color: '#7dffcf' });
+    else if (ev.type === 'achievement') hudUI.toast(`🏅 ${ev.name} +${ev.cores}★`);
+    else if (ev.type === 'relic_offer') hudUI.toast('★ Bastion Relic ready!');
+    else if (ev.type === 'leak') hudUI.flashLeak();
+  }
+}
+function slowDown(seconds) { slow = Math.max(slow, seconds); slowSpan = slow; }
 
-  if (mode === 'game' && state && sim) {
-    state.disableParticles = saveMgr.profile.settings.particles === 'low';
-    acc += rawDt * (state.paused ? 0 : state.speed);
+/** 1 in normal play, near 0 during hit-stop, easing back up through slow motion. */
+function timeScale(dt) {
+  if (calmQuery?.matches) { hold = slow = 0; return 1; }
+  if (hold > 0) { hold -= dt; return 0.02; }
+  if (slow > 0) { slow = Math.max(0, slow - dt); const p = 1 - slow / slowSpan; return 0.2 + 0.8 * p * p; }
+  return 1;
+}
+
+function frame(now) {
+  // Scheduled first: one bad frame must never stop the game
+  requestAnimationFrame(frame);
+  const raw = lastTime ? (now - lastTime) / 1000 : 0;
+  lastTime = now;
+  if (mode !== 'game' || !state || !sim) {
+    backdrop.frame(raw, { quality: quality(), calm: !!calmQuery?.matches, covered: !!menuUI.activeModal });
+    return;
+  }
+
+  const dt = Math.min(0.05, Math.max(0, raw));
+  state.disableParticles = quality() === 'low';
+  if (!state.paused) {
+    acc += dt * state.speed * timeScale(dt);
+    const maxSteps = WORLD.MAX_STEPS_PER_FRAME * state.speed;
     let steps = 0;
-    while (acc >= WORLD.FIXED_DT && steps < WORLD.MAX_STEPS_PER_FRAME * state.speed) {
+    while (acc >= WORLD.FIXED_DT && steps < maxSteps) {
+      if (acc < WORLD.FIXED_DT * 2 || steps === maxSteps - 1) stage.remember(state);
       sim.step(WORLD.FIXED_DT);
       acc -= WORLD.FIXED_DT;
       steps++;
     }
-    if (steps >= WORLD.MAX_STEPS_PER_FRAME * state.speed) acc = 0;
-
-    // Adaptive Music Mode
-    const hasBoss = state.enemies.some(e => e.isBoss && !e.dead);
-    sound.setMusicMode(hasBoss ? 'boss' : 'combat');
-    sound.handleEvents(state.events);
-
-    // End Screen trigger
-    if (state.gameOver && !hudUI.els.endOverlay.innerHTML) {
-      if (state.victory) sound.victory(); else sound.defeat();
-      hudUI.showEnd(state);
-    }
-
-    // Render 2.5D Battlefield with optional micro screen shake
-    const { t, h, obs, enemy } = getSelectedEntities();
-    ctx.save();
-    if (state.screenShake > 0.1 && saveMgr.profile.settings.particles !== 'low') {
-      ctx.translate((Math.random() - 0.5) * state.screenShake * 1.4, (Math.random() - 0.5) * state.screenShake * 1.4);
-    }
-    terrainRenderer.render(ctx, state, state.paused ? 0 : rawDt, saveMgr.profile.settings.particles);
-    renderUnits(ctx, state, selectedEnemyId || selectedTowerId, rawDt);
-    renderEffects(ctx, state, placement, getTrailColor());
-    ctx.restore();
-
-    // Update Key-Diffed HUD
-    hudUI.update(state, t, h, obs, enemy, placement);
+    if (steps >= maxSteps) acc = Math.min(acc, WORLD.FIXED_DT * 0.99);
+    stage.govern(raw);
   }
 
-  requestAnimationFrame(frame);
+  // Adaptive Music Mode
+  sound.setMusicMode(state.enemies.some(e => e.isBoss && !e.dead) ? 'boss' : 'combat');
+  sound.setIntensity(state.waveActive ? Math.min(1, 0.35 + state.enemies.length / 40) : 0);
+  if (state.events.length) { stageMoments(state.events); sound.handleEvents(state.events); }
+
+  const { t, h, obs, enemy } = getSelectedEntities();
+  stage.draw(state, {
+    placement, selectedId: selectedEnemyId || selectedTowerId, trail: getTrailColor(), dt,
+    alpha: Math.min(1, acc / WORLD.FIXED_DT), quality: quality(), calm: !!calmQuery?.matches
+  });
+
+  // End screen, once the final blast has been seen
+  if (state.gameOver && placement.active) cancelPlacement();
+  if (state.gameOver && !hudUI.endShown) {
+    endClock += dt;
+    if (endClock > (state.victory ? 1.5 : 1.0)) {
+      if (state.victory) { sound.victory(); haptics.play('victory'); } else { sound.defeat(); haptics.play('defeat'); }
+      hudUI.showEnd(state);
+    }
+  }
+
+  // Readouts refresh about 20 times a second, or at once after an action
+  hudClock += dt;
+  if (hudClock >= 0.05 || hudUI.dirty) { hudClock = 0; hudUI.update(state, t, h, obs, enemy, placement); }
 }
 
 requestAnimationFrame(frame);

@@ -41,6 +41,10 @@ export const STATUS_RULES = {
   stun: {
     postImmunitySec: 2.5    // Prevents infinite stun-lock exploits
   },
+  knockback: {
+    reserve: 170,           // Distance an enemy can be pushed back in a row
+    recovery: 0.5           // Share of its own walking that restores the reserve: pushes slow a wave, never stop it
+  },
   weaken: {
     baseMult: 0.25,
     strongMult: 0.45
@@ -62,7 +66,12 @@ export const ECONOMY = {
   MAX_TIER_5_PER_PATH: 1,
   BANK_BASE_INTEREST: 0.15,
   BANK_MAX_VAULT_BASE: 5000,
-  SYNERGY_RANGE: 165
+  SYNERGY_RANGE: 165,
+  // Inner layers bolt out of a broken shell faster than they march on their own.
+  // Tuned so layered foes stay as hard as the single-lump foes they replaced.
+  RELEASED_LAYER_SPEED: 1.12,
+  // Makes up for inner layers wearing lighter armor than the lump they came from.
+  RELEASED_LAYER_HP: 1.22
 };
 
 export const HERO_XP_TABLE = [

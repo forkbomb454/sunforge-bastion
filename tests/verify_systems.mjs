@@ -5,7 +5,7 @@ import { performance } from 'node:perf_hooks';
 import { WORLD, DAMAGE_TYPES, computeDamageBreakdown } from '../src/config/balance.js';
 import { TOWER_DEFS, TOWER_ORDER, SYNERGY_DEFS } from '../src/data/towers.js';
 import { HERO_DEFS, HERO_ORDER } from '../src/data/heroes.js';
-import { ENEMY_DEFS, ENEMY_LIST } from '../src/data/enemies.js';
+import { ENEMY_DEFS, ENEMY_LIST, getLayerTotals } from '../src/data/enemies.js';
 import { BOSS_DEFS, BOSS_ORDER } from '../src/data/bosses.js';
 import { MAPS } from '../src/data/maps.js';
 import { GAME_MODES, getDailyChallenge, getWeeklyChallenge } from '../src/data/modes.js';
@@ -18,6 +18,10 @@ import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, s
 import { deployHero, grantHeroXP, triggerHeroAbility, rebuildHeroStats } from '../src/engine/HeroSystem.js';
 import { getActiveBossHUD } from '../src/engine/BossSystem.js';
 import { buildWaveQueue, getWavePreview } from '../src/engine/WaveDirector.js';
+import { SCENES } from '../src/render/Backdrop.js';
+import { RECIPES, renderRecipe } from '../src/audio/synth.js';
+import { Haptics, HAPTIC_CUES } from '../src/ui/Haptics.js';
+import { fingerLift } from '../src/ui/DragPlace.js';
 
 let passed = 0;
 function check(name, fn) {
@@ -345,6 +349,161 @@ check('v3.0 Smart Placement (12 maps), Ascendancy I-III, sell refund & persisten
 
   const back = deserializeState(JSON.parse(JSON.stringify(serializeState(st))), save, rebuildTowerStats, rebuildHeroStats);
   assert.equal(back.towers[0].ascended, 3, 'Ascended rank 3 must persist through Save/Load JSON');
+});
+
+// 11. Layered enemies: a shell breaks into the layers inside it, but the whole stack keeps the health and gold it was balanced for
+check('v3.1 Enemy layers: totals, depth, burst position & overkill carry-over', () => {
+  const STACKS = { // id: [hull + shield, gold] of the shell with everything inside it
+    skitter: [14, 6], dartling: [16, 7], bulwark: [34, 9], glimmer: [46, 10], mossling: [32, 10], wisp_air: [36, 12],
+    veil_stalker: [44, 13], cluster_pod: [100, 32], ember_brute: [95, 16], frost_husk: [115, 16], arc_leech: [131, 18],
+    phase_blink: [102, 19], iron_guard: [210, 22], emp_saboteur: [220, 28], frost_howler: [205, 26], siphon_priest: [235, 30],
+    sky_hornet: [155, 24], hive_carrier: [392, 78], thorn_regenerator: [290, 28], gilded_juggernaut: [1360, 109],
+    aether_valkyrie: [840, 70], plague_behemoth: [1294, 123], dread_mortar: [970, 80], storm_drake: [1200, 85],
+    mirror_wraith: [900, 78], war_zeppelin: [3195, 236], citadel_ram: [6430, 409], void_reaver: [4744, 348]
+  };
+  for (const { id } of ENEMY_LIST) {
+    const t = getLayerTotals(id);
+    assert.ok(t.depth >= 1 && t.depth <= 5, `${id} is ${t.depth} layers deep`);
+    for (const cid of ENEMY_DEFS[id].splitInto || []) assert.ok(ENEMY_DEFS[cid], `${id} releases unknown enemy ${cid}`);
+    if (STACKS[id]) assert.deepEqual([t.hp + t.shield, t.reward], STACKS[id], `${id} stack drifted from its balanced totals`);
+  }
+  assert.ok(ENEMY_LIST.filter(e => (e.splitInto || []).length).length >= 18, 'Most of the swarm should be layered');
+
+  const save = new SaveManager();
+  save.resetProfile();
+  const fresh = () => createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const def = ENEMY_DEFS.iron_guard;
+  // A huge hit pops through the layers it pays for instead of being wasted on the shell
+  let st = fresh();
+  let e = spawnEnemy(st, 'iron_guard', 0, false, 300);
+  const total = getLayerTotals('iron_guard');
+  damageEnemy(st, e, 1e6, 'arcane', null, {}, save);
+  assert.equal(st.enemies.filter(x => !x.dead).length, 0, 'Overkill must carry through every layer');
+  assert.equal(st.kills, total.count, `All ${total.count} layers count as kills`);
+  assert.equal(st.events.filter(ev => ev.type === 'kill').length, total.count, 'Every broken layer must be heard');
+  // A gentle hit releases them alive
+  st = fresh();
+  e = spawnEnemy(st, 'iron_guard', 0, false, 300);
+  e.shield = 0; e.hp = 1; e.armor = 0;
+  damageEnemy(st, e, 1, 'arcane', null, {}, save);
+  const alive = st.enemies.filter(x => !x.dead);
+  assert.equal(alive.length, def.splitInto.length, 'Each inner layer must come out');
+  for (const c of alive) {
+    assert.ok(c.hp === c.maxHp && Math.abs(c.dist - 300) <= 12 * def.splitInto.length, `${c.defId} must burst out whole and in place`);
+  }
+});
+
+// 12. Push-back buys time but never pins a wave at the gate for good
+check('v3.1 Push-back spends footing: a wave always gets through in the end', () => {
+  const save = new SaveManager();
+  save.resetProfile();
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const sim = new Simulation(st, save);
+  const e = spawnEnemy(st, 'iron_guard', 0, false, 260);
+  e.maxHp = e.hp = 1e9;
+  const first = e.dist;
+  damageEnemy(st, e, 1, 'kinetic', null, { knockback: 60, state: st }, save);
+  assert.ok(first - e.dist > 50, `The first shove must land in full (moved ${(first - e.dist).toFixed(1)})`);
+  let steps = 0;
+  while (!e.dead && e.dist < 700 && steps < 60 * 240) {
+    if (steps % 20 === 0) damageEnemy(st, e, 1, 'kinetic', null, { knockback: 90, state: st }, save); // far more than any crew can deliver
+    sim.step(1 / 60);
+    steps++;
+  }
+  assert.ok(e.dist >= 700, `Pinned at ${e.dist.toFixed(0)} after ${(steps / 60).toFixed(0)}s of constant shoving`);
+});
+
+// 13. Leaving in the middle of a wave
+check('v3.1 Mid-wave save fights the wave again and keeps an open Relic offer', () => {
+  const save = new SaveManager();
+  save.resetProfile();
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const sim = new Simulation(st, save);
+  st.wave = 9;
+  sim.startNextWave();
+  assert.ok(st.waveActive && st.wave === 10);
+  offerRelicDraft(st);
+  const reload = () => deserializeState(JSON.parse(JSON.stringify(serializeState(st))), save, rebuildTowerStats, rebuildHeroStats);
+  const back = reload();
+  assert.equal(back.wave, 9, 'An unfinished wave must not count as cleared');
+  assert.ok(!back.waveActive && back.enemies.length === 0);
+  assert.deepEqual(back.pendingRelicChoices, st.pendingRelicChoices, 'The same three Relics must still be on offer');
+  new Simulation(back, save).startNextWave();
+  assert.equal(back.wave, 10);
+  assert.deepEqual(back.spawnQueue, buildWaveQueue(10, st), 'Continue must bring the very same wave');
+  st.waveActive = false;
+  assert.equal(reload().wave, 10, 'A cleared wave stays cleared');
+});
+
+// 14. Every sound is rendered from maths: it must be audible, clean and quick to build
+check('v3.1 Sound recipes: finite, normalised, click-free & fast', () => {
+  const names = Object.keys(RECIPES), t0 = performance.now();
+  for (const name of names) {
+    const wave = renderRecipe(name, 24000);
+    let peak = 0, mean = 0, energy = 0;
+    for (const v of wave) { assert.ok(Number.isFinite(v), `${name} contains a broken sample`); peak = Math.max(peak, Math.abs(v)); mean += v; energy += v * v; }
+    assert.ok(peak > 0.3 && peak <= 1, `${name} peak ${peak.toFixed(2)}`);
+    assert.ok(Math.abs(mean / wave.length) < 0.02, `${name} is off centre`);
+    assert.ok(Math.sqrt(energy / wave.length) > 0.01, `${name} is practically silent`);
+    assert.ok(Math.abs(wave[0]) < 0.02 && Math.abs(wave[wave.length - 1]) < 0.02, `${name} would click at its edges`);
+  }
+  assert.ok(performance.now() - t0 < 4000, 'Rendering the sound set takes too long');
+  // Layers sound different: no two pop materials may share a waveform
+  const prints = ['pop0', 'pop1', 'pop2', 'ceramic', 'metal', 'ice', 'shield', 'splat'].map(n => renderRecipe(n, 8000).slice(40, 240).join());
+  assert.equal(new Set(prints).size, prints.length, 'Every pop material needs its own sound');
+});
+
+// 15. Vibration
+check('v3.1 Haptic cues: valid patterns, spacing, app bridge & fallbacks', () => {
+  const sent = [], realWindow = globalThis.window;
+  try {
+    globalThis.window = { AndroidBridge: { vibratePattern: (t, a) => sent.push([t, a]) } };
+    for (const cue of HAPTIC_CUES) assert.ok(new Haptics(() => true).play(cue), `${cue} did not play`);
+    assert.equal(sent.length, HAPTIC_CUES.length);
+    for (const [t, a] of sent) {
+      const times = t.split(',').map(Number), power = a.split(',').map(Number);
+      assert.equal(times.length, power.length);
+      assert.ok(times.length % 2 === 0 && times[0] === 0, `${t} must alternate wait and buzz`);
+      assert.ok(times.every((v, i) => i % 2 === 0 || v >= 5) && times.reduce((x, y) => x + y, 0) <= 1000, `${t} is too weak or too long`);
+      assert.ok(power.every((v, i) => (i % 2 ? v > 0 && v <= 255 : v === 0)), `${a} has a strength out of range`);
+    }
+    const h = new Haptics(() => true);
+    assert.ok(h.play('tap') && !h.play('tap'), 'The same cue must not stutter');
+    assert.ok(!new Haptics(() => false).play('boss'), 'The setting must switch vibration off');
+    const old = [];
+    globalThis.window = { AndroidBridge: { vibrate: (ms) => old.push(ms) } }; // an app from before v3.1
+    assert.ok(new Haptics(() => true).play('place') && old[0] === 24);
+  } finally {
+    if (realWindow === undefined) delete globalThis.window; else globalThis.window = realWindow;
+  }
+});
+
+// 16. Phone details that need no phone to check
+check('v3.1 Finger offset reaches every spot & all six menu battles are complete', () => {
+  for (const height of [220, 260, 311, 390]) {
+    const rect = { bottom: 56 + height, height };
+    let last = -Infinity;
+    for (let y = 56; y <= rect.bottom; y++) {
+      const spot = y - fingerLift(y, rect);
+      assert.ok(spot > last, 'Moving the finger down must always move the tower down');
+      last = spot;
+    }
+    assert.ok(Math.abs(last - rect.bottom) < 0.5, 'The lower edge of the field must stay reachable');
+    assert.ok(fingerLift(56 + height * 0.3, rect) >= 46, `A thumb would hide the tower on a ${height}px field`);
+  }
+  assert.equal(SCENES.length, 6);
+  for (const scene of SCENES) {
+    const st = createMatchState({ mapId: scene.map, modeId: 'endless', heroId: scene.hero }, null);
+    st.gold = 1e7;
+    const h = findSmartPlacementSpot(st, scene.hero, true);
+    deployHero(st, h.x, h.y, null);
+    assert.ok(st.hero, `${scene.map}: hero ${scene.hero} not deployed`);
+    for (const [id, tiers] of scene.crew.split(' ').map(c => c.split(':'))) {
+      const q = findSmartPlacementSpot(st, id, false), r = placeTower(st, id, q.x, q.y, null);
+      assert.ok(r.ok, `${scene.map}: ${id} could not be placed`);
+      [...tiers].forEach((n, path) => { for (let i = 0; i < Number(n); i++) assert.ok(upgradeTower(st, r.tower, path, null).ok, `${scene.map}: ${id} cannot reach ${tiers}`); });
+    }
+  }
 });
 
 console.log(`SUNFORGE SYSTEMS VERIFICATION PASS (${passed} suites, 0 failures)`);

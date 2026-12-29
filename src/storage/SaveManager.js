@@ -75,6 +75,8 @@ export function createDefaultProfile() {
       autoStartWave: false,
       unlockAll: false,       // Allows testing every tower/hero/map anytime
       muted: false,
+      smooth: true,           // Android app: up to 120 Hz instead of 60
+      screen: 'auto',         // Android app: auto | landscape | portrait
       lang: 'en'              // 'en' | 'ar'
     }
   };

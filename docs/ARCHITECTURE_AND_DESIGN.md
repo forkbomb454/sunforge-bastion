@@ -11,14 +11,29 @@
 ## 2. Module Topology
 | Layer | Files | Responsibility |
 |---|---|---|
-| Config | `src/config/{balance,i18n}.js` | Damage type matrix, flat armor/shield math, 7 status stacking rules, economy/XP tables, offline bilingual (`EN / عربي`) labels |
-| Data | `src/data/{towers,heroes,enemies,bosses,maps,modes,progression}.js` | 18 towers (270 upgrades, 10 synergies), 12 Bastion Relics, 8 heroes (Lv 1–20), 28 enemies, 5 multi-phase bosses, 12 maps, 8 modes + Daily/Weekly, 30 talents, 26 achievements |
-| Storage | `src/storage/SaveManager.js` | Versioned `localStorage` persistence, profile XP/level, Star-Cores, unlocks, talents, match history, settings (`muted`, `lang`), mid-match JSON save/load (incl. Relics & Ascendancy) |
-| Engine | `src/engine/{GameState,PathSystem,WaveDirector,CombatSystem,TowerSystem,HeroSystem,BossSystem,Simulation}.js` | Pure deterministic simulation with **Sunforge Ascendancy I–III**, smart placement spot finder, shared `getSellRefund()`, particles & micro screen-shake, Bastion Relic draft/effects |
-| Render | `src/render/{TerrainRenderer,UnitRenderer,EffectsRenderer}.js` | Offscreen baked 2.5D biomes w/ shadowed timber-and-brass bridges, stone sills, brass bollards & lane chevrons, 18 towers w/ T3+ collars, T5 halos & Ascended solar sigils, 8 bespoke animated Heroes, 5 multi-part Bosses, elemental projectiles & live synergy preview ghost |
-| Audio | `src/audio/SoundEngine.js` | Web Audio procedural synth: menu/combat/boss loops w/ bass downbeats & fifth harmonies, quick mute toggle, cached noise buffer, voice throttling, material-layered pops, Ascend chord, Master/Music/SFX sliders |
-| UI | `src/ui/{MenuUI,HudUI}.js` | Key-diffed DOM updates, bilingual `EN / عربي` toggle, crisp SVG Quick Mute (`M`), Sell refund readout, Sunforge Ascendancy UI, Live Enemy Inspector w/ shared portraits, 10-Wave Tactical Intel, Relic Draft modal, Android touch Drop-and-Lock w/ pointer capture |
-| Android | `android/` + `tools/build_apk.sh` | Offline WebView APK (`v3.0.0`, `versionCode=3`) with `shouldInterceptRequest` HTTPS asset origin, immersive fullscreen, haptic bridge, Back handler |
+| Config | `src/config/{balance,i18n}.js` | Damage type matrix, flat armor/shield math, status stacking and push-back rules, economy/XP tables, offline bilingual (`EN / عربي`) labels and dialog dictionary |
+| Data | `src/data/{towers,heroes,enemies,bosses,maps,modes,progression}.js` | 18 towers (270 upgrades, 10 synergies), 12 Bastion Relics, 8 heroes (Lv 1–20), 28 enemies with their inner layers, 5 multi-phase bosses, 12 maps, 8 modes + Daily/Weekly, 30 talents, 26 achievements |
+| Storage | `src/storage/SaveManager.js` | Versioned `localStorage` persistence, profile XP/level, Star-Cores, unlocks, talents, match history, settings, mid-match JSON save/load (incl. Relics, open Relic offers & Ascendancy) |
+| Engine | `src/engine/{GameState,PathSystem,WaveDirector,CombatSystem,TowerSystem,HeroSystem,BossSystem,Simulation}.js` | Pure deterministic simulation at 60 steps/s: layered enemies with overkill carry-over, Ascendancy, smart placement, Relics. It only *describes* effects (`fx`, `particles`, `events`); drawing, sound and vibration read them |
+| Render | `src/render/Stage.js` | One battlefield view: sharp backing store with a pixel budget, interpolation between simulation steps, camera shake without edge smearing, automatic detail governor |
+| | `src/render/{SpriteKit,TowerArt,EnemyArt,BossArt}.js` | Code-drawn sprites baked once per look at 2.5 px/unit and reused: 18 crews × tiers × paths, heroes, 28 enemies, 5 bosses with 3 phases |
+| | `src/render/{TerrainRenderer,UnitRenderer,EffectsRenderer}.js` | 12 baked biomes with living light, weather, water, lava and machinery; units with recoil, charge-up and layer bursts; elemental impacts, trails, beams, damage numbers, placement preview |
+| | `src/render/{Portraits,Backdrop}.js` | Every small picture in the menus, and the real battle that plays behind the main menu (never given the save manager) |
+| Audio | `src/audio/{synth,SoundEngine}.js` | `synth.js` renders 43 original sound recipes from maths into buffers; `SoundEngine.js` mixes them with voice limits, stereo position and ducking, and conducts an adaptive score booked ahead on the audio clock |
+| UI | `src/ui/{MenuUI,HudUI,dom}.js` | Menus and HUD patched in place (`morph`) so nothing flickers or loses a tap, own SVG icons, bilingual, Enemy Inspector with layers, 10-Wave Intel, Relic Draft |
+| | `src/ui/{DragPlace,Haptics}.js` | Shop-to-field dragging with finger offset for touch, mouse and pen; 15 vibration cues with spacing rules |
+| Android | `android/` + `tools/build_apk.sh` | Offline WebView APK (`v3.1.0`, `versionCode=4`): local HTTPS asset origin, immersive full screen, and the bridge below |
+
+### Android bridge (`window.AndroidBridge`, all calls optional for the game)
+| Call | Purpose |
+|---|---|
+| `insets()` → `"top,right,bottom,left,corner"` (CSS px) | Punch-hole and rounded corners, applied as `--cut-*` and `--edge`; `window.__onAndroidInsets` is called when they change |
+| `vibratePattern(timingsCsv, strengthsCsv)`, `vibrate(ms)` | Shaped vibration, with an on/off version for simple motors |
+| `guardEdges("left,top,right,bottom")` | Swipes that start on the shop drag a tower; every other edge keeps the system Back gesture |
+| `setRefreshLimit(60 / 120)` | Android 15+ holds apps declared as games at 60 Hz, so the manifest declares no game category and the app asks for up to 120 Hz itself |
+| `setOrientation("auto" / "landscape" / "portrait")` | Rotation lock from Settings |
+
+The app calls `__onAndroidPause` (saves and pauses), `__onAndroidResume` and `__onAndroidBack` (returns `true` when the game handled it). If Android reclaims the page's process, the activity restarts and *Continue* brings the match back.
 
 ## 3. Core Combat & Economy Systems
 - **6 Damage Types**: `kinetic`, `explosive`, `thermal`, `cryo`, `voltaic`, `arcane` (each with a distinct projectile shape).
@@ -28,16 +43,20 @@
 - **Crosspathing & Sunforge Ascendancy**: 3 paths × 5 tiers per tower (`5-2-0` lock; 2 with *Dual Apex License*). Any Tier-5 tower can ascend through **Ranks I–III** (`5,500 / 9,500 / 15,000g` scaled by mode & *Architect* relic): each rank grants `+40% DMG`, `+18% SPD`, `+10% RNG`, `min 25%–75%` Armor Pierce, Stealth Sight, and Anti-Jam immunity.
 - **Bastion Relics (12 Relics)**: Offered after clearing Wave 3 and every 10th wave (`W10`, `W20`, ...). Pick 1 of 3 run-defining passives persisted in mid-match saves.
 
-## 4. Development Phase Log (Verified — v3.0.0 Masterwork Edition)
-- **Phases 1–6 (Core Engine, 18 Towers, 270 Upgrades, 10 Synergies, 12 Relics, 8 Heroes, 28 Enemies, 5 Bosses, 12 Maps, 8 Modes)** — **DONE & VERIFIED**.
-- **Phase 7 (v3.0.0 Masterwork Upgrade)**:
-  - **Sunforge Ascendancy I–III**, shared `getSellRefund()`, `findSmartPlacementSpot()` across all 12 maps, and full JSON save/load persistence (`GameState.js`, `TowerSystem.js`).
-  - **Visual Overhaul**: 8 bespoke animated Hero models, 5 multi-part Boss models (*Kragmor*, *Zephyrax*, *Morvex*, *Null-Prime*, *Solaris Eclipse*), expressive enemy archetype geometry shared with portraits, T3+ armor collars & Ascended 8-point solar sigils (`UnitRenderer.js`), elemental projectiles & live synergy/aura placement preview (`EffectsRenderer.js`), shadowed timber bridges w/ stone sills, brass bollards & animated lane flow chevrons (`TerrainRenderer.js`).
-  - **Audio, Ergonomics & i18n**: Offline `EN / عربي` toggle (`src/config/i18n.js`), crisp SVG Quick Mute (`M`), `Tab` target cycling, touch `setPointerCapture()`, Ascend chord SFX & fifth-harmony music layers, non-overlapping `.toast-banner` positioning.
-- **Phase 8 (Native Android APK v3.0.0 & QA Benchmarks)**:
-  - `node --check` on all **25 JS modules**: **`ALL 25 JS SYNTAX OK`**.
-  - `node tests/verify_systems.mjs`: **`SUNFORGE SYSTEMS VERIFICATION PASS (10 suites, 0 failures)`** — incl. Suite 10 verifying smart placement across all 12 maps, Ascendancy I–III scaling/cap, sell refund, and Save/Load round-trip.
-  - **Stress Test**: 500 enemies + 30 towers simultaneously = **`1.22 ms/tick`** (`kills=9, dmg=22420, particles=3`).
-  - `python3 tests/verify_browser_qa.py` (Headless Chrome): **`PLAYWRIGHT v3.0 QA PASS (0 console errors)`** — verified `EN ↔ عربي` toggle, SVG Quick Mute (`data-state`/`aria-pressed`), Sell refund readout, live synergy preview (`07b_synergy_preview.png`), Tier 5 → Ascended I (`{"tiers": [5, 0, 0], "ascended": 1}`), save/reload (`swAscended: 1`), `Amber Riverbank` bridges/bollards/chevrons, `Clockwork Plaza` Boss Rush (*Malakor* + *Kragmor*), Android Landscape `844×390`, and Android Portrait `390×844`.
-  - Signed APK (`versionCode=3`, `versionName=3.0.0`): **`Verified using v2 scheme: true`, `Verified using v3 scheme: true`, `Number of signers: 1`, `156K`**.
+## 4. Layers, Push-back & Presentation Rules (v3.1)
+- **Layers**: `splitInto` lists what a shell releases. Released layers move 12% faster and carry 22% more health than the same enemy arriving alone; overkill damage carries through the stack. `getLayerTotals(id)` sums a whole stack, and the systems test pins those totals so new layers never change the balance by accident.
+- **One blast, one hit**: abilities and death blasts strike the enemies present at that moment, not the layers they set free (overkill still carries over).
+- **Push-back** spends an enemy's *footing* (170 units), which returns at half its walking pace. Strong shoves land in full, but no crew can pin a wave at the gate for ever.
+- **Hit-stop and slow motion** scale accumulated time in the main loop; the simulation always advances in fixed steps, so results stay deterministic.
+- **Accessibility**: reduced-motion preference switches off shake, slow motion and the moving menu; *Graphics & Effects* offers three levels and a governor lowers detail by itself when frames run long.
 
+## 5. Development Phase Log
+- **Phases 1–6 (Core Engine, 18 Towers, 270 Upgrades, 10 Synergies, 12 Relics, 8 Heroes, 28 Enemies, 5 Bosses, 12 Maps, 8 Modes)** — done.
+- **Phases 7–8 (v3.0.0)**: Sunforge Ascendancy I–III, smart placement, bilingual UI, native Android APK — done.
+- **Phase 9 (v3.1.0)**: layered enemies, new art and living maps, effects, sound, vibration, drag-to-place, phone layouts, 120 Hz, menu battle, safer saves — done.
+
+### Verification (v3.1.0)
+- `node tests/verify_systems.mjs` — 16 suites. Besides content, upgrades, bosses, maps and saves it covers layer totals, overkill, push-back, mid-wave saves, sound recipes, vibration patterns, finger offset and the menu battles. Stress test: 500 enemies + 30 towers, limit 12 ms per tick.
+- `python3 tests/verify_browser_qa.py` — headless Chromium, 8 sections: the full desktop flow, Android 844×390 / 390×844, a OnePlus 15R sized phone (933×424 / 424×933 with punch-hole) driven by real touches through a stand-in for the app bridge, and battles on all 12 maps in both orientations that watch for blank or flickering frames, broken numbers, effects that never fade, overlapping controls and console errors.
+- `bash tools/build_apk.sh` — builds and signs the APK and prints the signature check (v2 and v3 must be `true`).
+- Not covered by these checks: how it sounds and feels in the hand, and frame times on a physical phone.

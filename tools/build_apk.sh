@@ -11,35 +11,10 @@ DIST="$ROOT/dist"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/assets/www" "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$DIST"
 
-# 1. Generate crisp mipmap icons if missing
-python3 - <<PY
-import os
-from PIL import Image, ImageDraw
-base = "$ROOT/android/res"
-sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
-for d, sz in sizes.items():
-    out_dir = os.path.join(base, f"mipmap-{d}")
-    os.makedirs(out_dir, exist_ok=True)
-    img = Image.new("RGBA", (sz, sz), (12, 19, 29, 255))
-    dr = ImageDraw.Draw(img)
-    pad = int(sz * 0.09)
-    # Outer brass ring
-    dr.rounded_rectangle([pad, pad, sz - pad, sz - pad], radius=int(sz * 0.22), fill=(26, 36, 52, 255), outline=(242, 184, 48, 255), width=max(2, sz // 22))
-    cx, cy = sz / 2, sz / 2
-    # Bastion pentagon shield
-    pts = [
-        (cx, sz * 0.19),
-        (sz * 0.80, sz * 0.39),
-        (sz * 0.69, sz * 0.79),
-        (sz * 0.31, sz * 0.79),
-        (sz * 0.20, sz * 0.39)
-    ]
-    dr.polygon(pts, fill=(217, 142, 43, 255), outline=(255, 229, 138, 255))
-    r = sz * 0.17
-    dr.ellipse([cx - r, cy - r + sz * 0.02, cx + r, cy + r + sz * 0.02], fill=(63, 212, 194, 255), outline=(255, 250, 230, 255), width=max(1, sz // 36))
-    img.save(os.path.join(out_dir, "ic_launcher.png"))
-print("Generated launcher icons for all densities.")
-PY
+# 1. The launcher icons are plain files in android/res (vector for Android 8+, PNG for Android 7)
+for need in "$BT/aapt2" "$BT/d8" "$BT/zipalign" "$BT/apksigner" "$PLATFORM" "$ROOT/android/res/mipmap-anydpi-v26/ic_launcher.xml"; do
+  [ -e "$need" ] || { echo "Missing: $need (needs build-tools;35.0.0 and platforms;android-35)" >&2; exit 1; }
+done
 
 # 2. Copy offline web assets cleanly into APK assets/www/
 cp "$ROOT/index.html" "$BUILD/assets/www/"
@@ -71,8 +46,11 @@ javac --release 11 -cp "$PLATFORM" -d "$BUILD/obj" @"$BUILD/sources.txt"
 "$BT/zipalign" -f -p 4 "$BUILD/unaligned.apk" "$BUILD/aligned.apk"
 
 # 8. Create release keystore once & sign APK (v1+v2+v3)
-KS="$ROOT/android/sunforge.keystore"
+# Android only installs an update over an app signed with the SAME key, so keep this file safe (it is never committed).
+KS="${SUNFORGE_KEYSTORE:-$ROOT/android/sunforge.keystore}"
 if [ ! -f "$KS" ]; then
+  echo "NOTE: no signing key at $KS - creating a new one."
+  echo "      Phones that have a build signed with another key must uninstall it before installing this one."
   keytool -genkeypair -v -keystore "$KS" -storepass sunforge123 -keypass sunforge123 \
     -alias sunforge -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Sunforge Bastion, OU=GameStudio, O=Solaria, C=SA" >/dev/null 2>&1
@@ -81,6 +59,7 @@ fi
 OUT_APK="$DIST/sunforge-bastion-android.apk"
 "$BT/apksigner" sign \
   --ks "$KS" \
+  --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true \
   --ks-pass pass:sunforge123 \
   --key-pass pass:sunforge123 \
   --ks-key-alias sunforge \

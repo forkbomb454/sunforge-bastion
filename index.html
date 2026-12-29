@@ -7,42 +7,49 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>SUNFORGE: Bastion Protocol — Tower Defense</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101824'/%3E%3Cpolygon points='32,8 54,24 46,52 18,52 10,24' fill='%23d98e2b' stroke='%23ffe169' stroke-width='3'/%3E%3Ccircle cx='32' cy='32' r='10' fill='%233fd4c2'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='14 14 80 80'%3E%3Cdefs%3E%3CradialGradient id='b' cx='50%25' cy='44%25' r='65%25'%3E%3Cstop offset='0' stop-color='%233E78B8'/%3E%3Cstop offset='.5' stop-color='%23234873'/%3E%3Cstop offset='1' stop-color='%23101C30'/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect x='16' y='16' width='76' height='76' rx='17.5' fill='url(%23b)'/%3E%3Cpath d='M54.00,19.50 L60.60,29.37 L71.25,24.12 L72.03,35.97 L83.88,36.75 L78.63,47.40 L88.50,54.00 L78.63,60.60 L83.88,71.25 L72.03,72.03 L71.25,83.88 L60.60,78.63 L54.00,88.50 L47.40,78.63 L36.75,83.88 L35.97,72.03 L24.12,71.25 L29.37,60.60 L19.50,54.00 L29.37,47.40 L24.12,36.75 L35.97,35.97 L36.75,24.12 L47.40,29.37 Z' fill='%23FFB321' stroke='%235A2606' stroke-width='2.2' stroke-linejoin='round'/%3E%3Cpath d='M36,37 L36,32.5 L43,32.5 L43,36 L50.5,36 L50.5,32.5 L57.5,32.5 L57.5,36 L65,36 L65,32.5 L72,32.5 L72,37 L72,55 C72,66 63.5,73.5 54,78 C44.5,73.5 36,66 36,55 Z' fill='%23E58A1C' stroke='%234A1F05' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M39,38.5 L54,38.5 L54,74.5 C46,70.5 39,64 39,55 Z' fill='%23FFC94A'/%3E%3Cpath d='M41.8,54.5 a12.2,12.2 0 1,0 24.4,0 a12.2,12.2 0 1,0 -24.4,0 Z' fill='%231C6E78' stroke='%234A1F05' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M44.4,54.5 a9.6,9.6 0 1,0 19.2,0 a9.6,9.6 0 1,0 -19.2,0 Z' fill='%233FD4C2'/%3E%3Cpath d='M54.00,46.30 L56.05,52.45 L62.20,54.50 L56.05,56.55 L54.00,62.70 L51.95,56.55 L45.80,54.50 L51.95,52.45 Z' fill='%23FFFBE6'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/layout.css">
   <link rel="stylesheet" href="./styles/components.css">
 </head>
 <body>
+  <!-- Live battle behind the main menu -->
+  <div id="backdrop" class="backdrop hidden" aria-hidden="true"><canvas id="backdropCanvas" width="960" height="600"></canvas></div>
   <div id="menuRoot"></div>
 
   <div id="hudRoot" class="app-root hidden">
     <header class="hud-topbar">
-      <div class="hud-group">
-        <button class="btn btn-sm" id="btnHome" title="Main Menu" aria-label="Main Menu">⌂</button>
-        <span class="stat-pill stat-lives" id="hudLives">♥ 120</span>
-        <span class="stat-pill stat-ward hidden" id="hudWard">🛡 0</span>
-        <span class="stat-pill stat-gold" id="hudGold">⛃ 720</span>
-        <button class="stat-pill stat-wave" id="hudWave" data-testid="btn-wave-intel" title="View 10-Wave Tactical Intel" style="cursor:pointer;">W0/40</button>
-        <button class="btn btn-primary btn-sm hidden" id="btnRelicDraft" data-testid="btn-relic-draft">★ Relic!</button>
+      <button class="btn icon-btn" id="btnHome" aria-label="Main Menu"></button>
+      <div class="hud-stats">
+        <span class="stat-pill stat-lives" id="hudLives" aria-label="Lives"></span>
+        <span class="stat-pill stat-ward hidden" id="hudWard" aria-label="Ward shield"></span>
+        <span class="stat-pill stat-gold" id="hudGold" aria-label="Gold"></span>
+        <button class="stat-pill stat-wave" id="hudWave" data-testid="btn-wave-intel" aria-label="View 10-Wave Tactical Intel"></button>
       </div>
+      <div id="bossBarWrap" class="boss-bar-wrap"></div>
       <div class="hud-group">
-        <button class="btn btn-sm" id="btnSpeed" data-testid="btn-speed">1x</button>
-        <button class="btn btn-sm" id="btnAuto" data-testid="btn-auto">Auto</button>
-        <button class="btn btn-go btn-sm" id="btnSendWave" data-testid="btn-send-wave">▶ Start W1</button>
-        <button class="btn btn-sm" id="btnMute" data-testid="btn-mute" title="Toggle Audio (M)" aria-label="Toggle Audio" aria-pressed="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></button>
-        <button class="btn btn-sm" id="btnPause" data-testid="btn-pause" aria-label="Pause">❚❚</button>
+        <button class="btn icon-btn" id="btnMute" data-testid="btn-mute" aria-label="Toggle Audio" aria-pressed="false"></button>
+        <button class="btn icon-btn" id="btnPause" data-testid="btn-pause" aria-label="Pause"></button>
       </div>
     </header>
 
     <main class="hud-main">
       <section class="canvas-stage">
-        <canvas id="gameCanvas" width="960" height="600" aria-label="Sunforge Bastion Protocol Battlefield"></canvas>
-        <div id="waveStrip" class="wave-strip"></div>
-        <div id="bossBarWrap" class="boss-bar-wrap"></div>
+        <div class="field">
+          <canvas id="gameCanvas" width="960" height="600" aria-label="Sunforge Bastion Protocol Battlefield"></canvas>
+          <div id="leakFlash" class="leak-flash"></div>
+          <div id="announcer" class="announcer" aria-live="polite"></div>
+          <div class="stage-top">
+            <button class="btn btn-primary relic-call hidden" id="btnRelicDraft" data-testid="btn-relic-draft">★ Choose Relic</button>
+            <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
+          </div>
+        </div>
+        <div class="dock-row">
+          <div id="abilityDock" class="ability-dock"></div>
+          <div id="waveStrip" class="wave-strip"></div>
+          <div id="mapMechDock" class="map-mech-dock"></div>
+        </div>
         <div id="placeBanner" class="place-banner hidden"></div>
-        <div id="toastBanner" class="toast-banner" role="status" aria-live="polite"></div>
-        <div id="abilityDock" class="ability-dock"></div>
-        <div id="mapMechDock" class="map-mech-dock"></div>
       </section>
 
       <aside class="hud-sidebar">
@@ -53,10 +60,19 @@
           <button class="tab-btn" data-stab="guide" data-testid="tab-guide">Guide</button>
         </nav>
         <div class="sidebar-scroll" id="sidebarBody"></div>
+        <div class="play-dock">
+          <button class="btn" id="btnSpeed" data-testid="btn-speed">1x</button>
+          <button class="btn" id="btnAuto" data-testid="btn-auto">Auto</button>
+          <button class="btn btn-go" id="btnSendWave" data-testid="btn-send-wave">Start Wave 1</button>
+        </div>
       </aside>
     </main>
   </div>
 
+  <!-- Portrait that follows the finger from the shop until it reaches the battlefield -->
+  <div id="dragChip" class="drag-chip hidden"><canvas width="132" height="132"></canvas></div>
+
+  <div id="menuToast" class="toast-banner menu-toast" role="status" aria-live="polite"></div>
   <div id="waveOverlay"></div>
   <div id="relicOverlay"></div>
   <div id="pauseOverlay"></div>

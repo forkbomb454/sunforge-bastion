@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version for themed icons (Android 13+) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.92" android:scaleY="0.92">
+        <path android:pathData="M36,37 L36,32.5 L43,32.5 L43,36 L50.5,36 L50.5,32.5 L57.5,32.5 L57.5,36 L65,36 L65,32.5 L72,32.5 L72,37 L72,55 C72,66 63.5,73.5 54,78 C44.5,73.5 36,66 36,55 Z M43,54.5 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 Z" android:fillType="evenOdd" android:fillColor="#FFFFFF" />
+        <path android:pathData="M54.00,46.30 L56.05,52.45 L62.20,54.50 L56.05,56.55 L54.00,62.70 L51.95,56.55 L45.80,54.50 L51.95,52.45 Z" android:fillColor="#FFFFFF" />
+    </group>
+</vector>
