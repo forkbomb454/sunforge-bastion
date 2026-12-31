@@ -29,6 +29,7 @@ export function rebuildHeroStats(state, hero, saveMgr) {
   hero.role = def.role;
   hero.dmgType = def.dmgType;
   hero.projSpeed = def.projSpeed || 540;
+  hero.pierce = def.pierce || 1;
   hero.isHitscan = !!def.isHitscan;
   hero.isChain = !!def.isChain;
   hero.isPulse = !!def.isPulse;

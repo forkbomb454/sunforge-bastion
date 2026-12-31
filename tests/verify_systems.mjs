@@ -743,6 +743,18 @@ check('Heroes: a signature attack from level 5, and the next reward is always kn
   }
 });
 
+check('Heroes hit as many enemies as their sheet says', () => {
+  const save = new SaveManager();
+  for (const heroId of HERO_ORDER) {
+    const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId }, save);
+    st.gold = 99999;
+    const spot = findSmartPlacementSpot(st, heroId, true);
+    deployHero(st, spot.x, spot.y, save);
+    assert.ok(st.hero, `${heroId} must deploy`);
+    assert.ok(st.hero.pierce >= (HERO_DEFS[heroId].pierce || 1), `${heroId} hits ${st.hero.pierce}, the sheet says ${HERO_DEFS[heroId].pierce}`);
+  }
+});
+
 check('Every tower at every tier 5 fights a full wave on every map without a glitch', () => {
   let seed = 11; const real = Math.random; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   try {

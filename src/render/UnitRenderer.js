@@ -1,5 +1,6 @@
 // Draws towers, heroes, summons, enemies and bosses with their status marks.
 
+import { isPointInWater } from '../engine/PathSystem.js';
 import { TOWER_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { ENEMY_DEFS } from '../data/enemies.js';
@@ -230,6 +231,18 @@ function drawEnemy(ctx, e, time, selected, unitK) {
   ctx.restore();
 }
 
+/** What keeps a land animal dry on water: an ice floe for the penguin, a raft for the others. */
+function float(ctx, defId, r, time, id) {
+  const bob = Math.sin(time * 1.7 + id) * 0.7;
+  ctx.save(); ctx.translate(0, r * 0.62 + bob);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, 3, r * (1.55 + Math.sin(time * 1.7 + id) * 0.07), r * 0.86, 0, 0, Math.PI * 2); ctx.stroke();
+  blit(ctx, defId === 'cryomancer'
+    ? sprite('float:ice', 28, (g) => { poly(g, [-25, 3, -17, -10, 2, -13, 20, -9, 26, 3, 14, 13, -10, 14], '#5aa6d2', 2.2); poly(g, [-24, 0, -16, -11, 2, -14, 19, -10, 25, 0, 13, 8, -10, 9], '#eefaff', 1.6); })
+    : sprite('float:raft', 28, (g) => { for (let i = -2; i <= 2; i++) slab(g, -24, i * 5.4 - 3, 48, 6, 2.6, i % 2 ? '#a9713f' : '#c08a52', 1.7); for (const x of [-15, 11]) slab(g, x, -14.5, 4, 29, 1.4, '#e8cf9a', 1.4); }), r / 17);
+  ctx.restore();
+}
+
 export function renderUnits(ctx, state, selectedId, view) {
   const { time, unitK, textK } = view;
 
@@ -252,6 +265,7 @@ export function renderUnits(ctx, state, selectedId, view) {
     const g = growth(u, rank, time);
     ctx.save();
     ctx.translate(u.x, u.y);
+    if (def.canPlaceWater && !def.waterOnly && isPointInWater(state.map, u.x, u.y, 6)) float(ctx, u.defId, u.radius * unitK, time, u.id);
     drawStates(ctx, u, view);
     if (u.defId === 'commander' && hunting && !(u.jamTimer > 0)) drawCall(ctx, u, view);
     ctx.save();

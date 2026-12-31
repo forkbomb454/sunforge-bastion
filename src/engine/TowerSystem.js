@@ -72,8 +72,10 @@ export function canPlaceUnit(state, defId, x, y, isHero = false) {
   }
 
   // Track clearance
-  const nearest = nearestTrackPoint(state.geom, x, y);
-  if (nearest.d < state.geom.trackWidth * 0.5 + rad * 0.62) {
+  // A hull is wider than its captain and sits lower, so boats keep further from banks and bridges
+  const boat = !!def?.waterOnly;
+  const nearest = nearestTrackPoint(state.geom, x, boat ? y + 9 : y);
+  if (nearest.d < state.geom.trackWidth * 0.5 + rad * (boat ? 0.95 : 0.62)) {
     return { ok: false, reason: 'Too close to the road' };
   }
 

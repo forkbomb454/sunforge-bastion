@@ -197,7 +197,7 @@ export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
 
   const origins = unit.wingmen && unit.flight ? [home, ...unit.flight.wing] : [home];
   for (const o of origins) volley(state, unit, target, eff, opts, grid, saveMgr, o, due ? sp : null);
-  state.events.push({ type: 'shoot', cat: unit.isStream && !unit.isBeam ? 'thermal' : unit.dmgType, x: home.x });
+  state.events.push({ type: 'shoot', cat: unit.isStream && !unit.isBeam ? 'thermal' : unit.dmgType, x: home.x, defId: unit.defId, tier: unit.isHero ? (unit.level >= 15 ? 5 : unit.level >= 10 ? 3 : 0) : Math.max(...unit.tiers) });
 }
 
 function volley(state, unit, target, eff, opts, grid, saveMgr, from, sp) {
