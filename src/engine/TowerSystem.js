@@ -87,7 +87,7 @@ export function canPlaceUnit(state, defId, x, y, isHero = false) {
   // Trees
   for (const tr of (state.map.trees || [])) {
     if (Math.hypot(x - tr.x, y - tr.y) < tr.r + rad * 0.6) {
-      return { ok: false, reason: 'A tree is in the way' };
+      return { ok: false, reason: tr.label ? `Blocked by ${tr.label[0].toLowerCase()}${tr.label.slice(1)}` : 'A tree is in the way' };
     }
   }
 

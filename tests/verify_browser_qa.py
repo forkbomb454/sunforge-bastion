@@ -652,8 +652,8 @@ BATTLE = """async ([battleSeconds, bossWave]) => {
       for (const a of window.__heroDef.abilities) window.__H.triggerHeroAbility(s, a.id, window.__sm);
       for (const t of s.towers) if (t.abilityId) window.__T.triggerTowerAbility(s, t, window.__sm);
     }
-    for (let i = 0; i < 40; i++) { sim.step(1 / 60); steps++; }
-    for (const e of s.enemies) if (e.isBoss) bosses.add(e.defId);
+    // Looks at every step: a strong crew can finish a boss between two frames
+    for (let i = 0; i < 40; i++) { sim.step(1 / 60); steps++; for (const e of s.enemies) if (e.isBoss) bosses.add(e.defId); }
     if (!late && steps >= goal * 0.5) { late = true; s.enemies.length = s.spawnQueue.length = 0; s.waveActive = false; s.wave = bossWave - 1; }
   }
   stage.draw = draw; delete pen.fillText;

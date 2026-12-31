@@ -305,7 +305,8 @@ export class MenuUI {
 
   /** Step one: the battlefield. The button below repeats your last battle. */
   pickMap() {
-    const maps = this.mapTierFilter === 'All' ? MAPS : MAPS.filter(m => m.tier === this.mapTierFilter);
+    // The six finished showpieces come first, easy to hard, then the rest
+    const maps = MAPS.filter(m => this.mapTierFilter === 'All' || m.tier === this.mapTierFilter).sort((a, b) => !!b.featured - !!a.featured);
     const medals = this.saveMgr.profile.medals || {};
     const map = MAPS.find(m => m.id === this.selectedMap) || MAPS[0];
     const body = `
