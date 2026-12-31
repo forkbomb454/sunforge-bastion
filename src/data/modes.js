@@ -12,7 +12,7 @@ export const GAME_MODES = [
   },
   {
     id: 'hard', name: 'Hard', badge: 'HRD',
-    targetWave: 60, startGold: 650, lives: 100, costMult: 1.12, hpMult: 1.25, speedMult: 1.12, rewardMult: 0.90,
+    targetWave: 60, startGold: 650, lives: 100, costMult: 1.12, hpMult: 1.5, speedMult: 1.12, rewardMult: 0.90,
     starCores: 45, desc: '60 rounds of tougher enemies. Towers cost 12% more and kills pay less.'
   },
   {
@@ -22,7 +22,7 @@ export const GAME_MODES = [
   },
   {
     id: 'boss_rush', name: 'Boss Rush', badge: 'BR',
-    targetWave: 5, startGold: 5200, lives: 100, costMult: 1.0, hpMult: 0.85, speedMult: 1.0, rewardMult: 1.2,
+    targetWave: 5, startGold: 7500, lives: 100, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 2.5,
     bossRush: true, starCores: 55, desc: 'All 5 bosses in a row, with plenty of gold to start.'
   },
   {

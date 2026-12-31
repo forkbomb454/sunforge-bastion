@@ -6,7 +6,7 @@ import { BOSS_DEFS } from '../data/bosses.js';
 import { SYNERGY_DEFS } from '../data/towers.js';
 import { posAtDist, getMaxDist, nearestTrackPoint } from './PathSystem.js';
 import { getTalentBonus, hasRelic } from './GameState.js';
-import { getHpScaleForWave } from './WaveDirector.js';
+import { getHpScaleForWave, getBossHpScale } from './WaveDirector.js';
 
 /** An enemy that walks at this speed or more counts as fast. */
 export const FAST_ENEMY = 80;
@@ -77,9 +77,9 @@ export function spawnEnemy(state, id, laneIdx = 0, isBoss = false, startDist = 0
   const def = isBoss ? BOSS_DEFS[id] : ENEMY_DEFS[id];
   if (!def) return null;
 
-  const hpScale = isBoss
-    ? (state.mode.bossRush ? state.mode.hpMult : state.mode.hpMult * (wave > 100 ? 1 + (wave - 100) * 0.04 : 1))
-    : getHpScaleForWave(wave, state.mode);
+  const hpScale = isBoss ? getBossHpScale(wave, state.mode) : getHpScaleForWave(wave, state.mode);
+  const shieldScale = isBoss ? hpScale : Math.min(20, hpScale * 0.65 + 0.35);
+  const healScale = isBoss ? 1 : Math.sqrt(hpScale); // healing keeps up with health, but only halfway
 
   const pos = posAtDist(state.geom, laneIdx, startDist, !!def.flying);
   const enemy = {
@@ -100,18 +100,18 @@ export function spawnEnemy(state, id, laneIdx = 0, isBoss = false, startDist = 0
     disruptRange: def.disruptRange || 130,
     healerCd: def.healerCd || 0,
     healerTimer: def.healerCd || 0,
-    healerAmt: def.healerAmt || 0,
+    healerAmt: (def.healerAmt || 0) * healScale,
     phaseCd: def.phaseCd || 0,
     phaseTimer: def.phaseCd || 0,
     splitInto: def.splitInto || null,
     // Stats
     maxHp: Math.round(def.hp * hpScale),
     hp: Math.round(def.hp * hpScale),
-    maxShield: Math.round((def.shield || 0) * (isBoss ? state.mode.hpMult : Math.min(8, hpScale * 0.65 + 0.35))),
-    shield: Math.round((def.shield || 0) * (isBoss ? state.mode.hpMult : Math.min(8, hpScale * 0.65 + 0.35))),
+    maxShield: Math.round((def.shield || 0) * shieldScale),
+    shield: Math.round((def.shield || 0) * shieldScale),
     shieldHitTimer: 0,
     armor: def.armor || 0,
-    regen: (def.regen || 0) * (isBoss ? 1 : Math.min(4, 0.8 + wave * 0.03)),
+    regen: (def.regen || 0) * healScale,
     speed: def.speed * (state.mode.speedMult || 1.0),
     reward: Math.round((def.reward || 8) * (state.mode.rewardMult || 1.0)),
     livesCost: def.lives || (isBoss ? 60 : 1),
@@ -324,7 +324,13 @@ export function applyStatus(enemy, opts, saveMgr) {
       enemy.slowFactor = Math.max(enemy.slowFactor, opts.bossChill ? 0.45 : STATUS_RULES.freeze.bossChillFactor);
       enemy.slowTimer = Math.max(enemy.slowTimer, opts.freezeDur * 1.15);
     } else if (enemy.stunImmTimer <= 0) {
-      enemy.freezeTimer = Math.max(enemy.freezeTimer, opts.freezeDur * durMult);
+      // Ice needs a moment before it takes hold again, or one Penguin could stop a round for good. A longer freeze always lands.
+      const hold = opts.freezeDur * durMult;
+      if (!(enemy.thawTimer > 0) || hold > enemy.lastFreeze) {
+        enemy.freezeTimer = Math.max(enemy.freezeTimer, hold);
+        enemy.thawTimer = hold + STATUS_RULES.freeze.postImmunitySec;
+        enemy.lastFreeze = hold;
+      }
       enemy.chillTimer = Math.max(enemy.chillTimer, opts.freezeDur * durMult);
     }
     if (opts.brittleBonus) enemy.brittleBonus = Math.max(enemy.brittleBonus, opts.brittleBonus);
@@ -660,6 +666,7 @@ export function updateEnemies(state, dt, grid, saveMgr) {
     if (e.revealedTimer > 0) e.revealedTimer -= dt;
     if (e.stunImmTimer > 0) e.stunImmTimer -= dt;
     if (e.chillTimer > 0) e.chillTimer -= dt;
+    if (e.thawTimer > 0) e.thawTimer -= dt;
     if (e.mutedTimer > 0) e.mutedTimer -= dt;
     if (e.weakenTimer > 0) { e.weakenTimer -= dt; if (e.weakenTimer <= 0) e.weakenAmt = 0; }
     if (e.slowTimer > 0) e.slowTimer -= dt;

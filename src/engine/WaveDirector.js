@@ -1,8 +1,31 @@
-// Decides what each wave is made of.
+// Decides what each round is made of. Rounds 1 to 60 come from data/rounds.js.
 
-import { createSeededRng } from '../config/balance.js';
-import { ENEMY_DEFS, ENEMY_LIST } from '../data/enemies.js';
+import { createSeededRng, ENEMY_HEALTH, BOSS_HEALTH, BOSS_RUSH_HEALTH, LATE_GROWTH } from '../config/balance.js';
+import { ENEMY_DEFS, ENEMY_LIST, getLayerTotals } from '../data/enemies.js';
 import { BOSS_DEFS, BOSS_ORDER } from '../data/bosses.js';
+import { ROUNDS, LATE_ROUNDS, getRoundHint } from '../data/rounds.js';
+
+export { getRoundHint };
+
+/** How much work an enemy is with everything inside it. Shields count for less because they do not grow as fast. */
+const toughness = (id) => { const t = getLayerTotals(id); return t.hp + t.shield * 0.65; };
+
+/** Strength of a whole round after 60, before health scaling. */
+const lateStrength = (n, kind) => 16500 * (1 + (n - 60) * 0.012) * ({ rest: 0.6, landmark: 1.12, test: 1.05 }[kind] || 0.9);
+
+/** What round n is made of: [enemy, how many, seconds between them, seconds after the start, road]. */
+export function getRound(n) {
+  if (n <= ROUNDS.length) return ROUNDS[n - 1];
+  const base = LATE_ROUNDS[(n - 1) % 10], strength = lateStrength(n, base.kind);
+  const groups = base.groups.map(([id, share, at]) => {
+    const count = Math.max(1, Math.round(strength * share / toughness(id)));
+    return [id, count, Math.max(0.1, Math.min(3.5, 15 / count)), at];
+  });
+  if (n % 20 === 0) return { ...base, kind: 'boss', groups: [[BOSS_ORDER[(n / 20 - 1) % BOSS_ORDER.length], 1, 0, 0, 'a'], ...groups] };
+  // A mini-boss leads every tenth round between the bosses, and one more joins every 40 rounds
+  if (n % 10 === 0) groups.unshift([n % 40 === 10 ? 'citadel_ram' : 'void_reaver', 1 + Math.floor((n - 60) / 40), 6, 0, 'a']);
+  return { ...base, groups };
+}
 
 export function buildWaveQueue(waveNum, state) {
   const mode = state.mode;
@@ -23,7 +46,7 @@ export function buildWaveQueue(waveNum, state) {
     }
   };
 
-  // --- BOSS RUSH MODE (Waves 1..5 consecutive bosses) ---
+  // --- BOSS RUSH MODE (rounds 1 to 5, one boss each) ---
   if (mode.bossRush) {
     const bossId = BOSS_ORDER[(waveNum - 1) % BOSS_ORDER.length];
     const laneIdx = state.map.dynamicGate ? state.activeGateLane % laneCount : 0;
@@ -51,84 +74,22 @@ export function buildWaveQueue(waveNum, state) {
     return queue;
   }
 
-  // --- CURATED EARLY-TO-ENDLESS WAVES ---
-  const scale = 1 + Math.max(0, waveNum - 1) * 0.14;
-  if (waveNum === 1) {
-    pushGroup('skitter', 12, 0.72, 0.15);
-  } else if (waveNum === 2) {
-    pushGroup('skitter', 10, 0.62, 0.15);
-    pushGroup('dartling', 6, 0.65, 1.0);
-  } else if (waveNum === 3) {
-    pushGroup('skitter', 10, 0.55, 0.15);
-    pushGroup('bulwark', 5, 0.95, 0.8);
-  } else if (waveNum === 4) {
-    pushGroup('dartling', 10, 0.52, 0.15);
-    pushGroup('glimmer', 6, 0.85, 1.0);
-  } else if (waveNum === 5) {
-    pushGroup('bulwark', 8, 0.82, 0.15);
-    pushGroup('mossling', 8, 0.72, 0.9);
-  } else if (waveNum === 6) {
-    pushGroup('wisp_air', 7, 0.80, 0.15);
-    pushGroup('skitter', 14, 0.35, 0.7);
-  } else if (waveNum === 7) {
-    pushGroup('veil_stalker', 7, 0.85, 0.15);
-    pushGroup('cluster_pod', 6, 0.92, 1.0);
-  } else if (waveNum === 8) {
-    pushGroup('ember_brute', 6, 0.90, 0.15);
-    pushGroup('frost_husk', 6, 0.90, 1.1);
-  } else if (waveNum === 9) {
-    pushGroup('arc_leech', 7, 0.75, 0.15);
-    pushGroup('phase_blink', 6, 0.88, 1.0);
-  } else if (waveNum === 10) {
-    pushGroup('iron_guard', 6, 0.95, 0.15);
-    pushGroup('glimmer', 10, 0.52, 0.9);
-    pushGroup('wisp_air', 6, 0.70, 1.0);
-  } else if (waveNum <= 19) {
-    const idx = waveNum - 10;
-    pushGroup('iron_guard', 4 + idx, 0.75, 0.2);
-    if (waveNum >= 12) pushGroup('emp_saboteur', 2 + Math.floor(idx / 2), 1.4, 1.0);
-    if (waveNum >= 13) pushGroup('sky_hornet', 4 + idx, 0.55, 0.9);
-    if (waveNum >= 14) pushGroup('frost_howler', 2 + Math.floor(idx / 2), 1.3, 1.0);
-    if (waveNum >= 15) pushGroup('hive_carrier', 3 + Math.floor(idx / 2), 1.4, 0.8);
-    if (waveNum >= 16) pushGroup('siphon_priest', 2 + Math.floor(idx / 3), 1.5, 1.0);
-    if (waveNum >= 17) pushGroup('thorn_regenerator', 4 + Math.floor(idx / 2), 1.1, 0.8);
-    if (waveNum >= 18) pushGroup('gilded_juggernaut', 2, 2.2, 1.2);
-    if (waveNum === 19) pushGroup('war_zeppelin', 1, 1.0, 1.5);
-  } else {
-    // Wave 20+: Escalating mix + Mini-bosses + Major Bosses at W20, W40, W60, W80, W100, and cycling beyond
-    const tiers3 = ['iron_guard', 'emp_saboteur', 'frost_howler', 'siphon_priest', 'sky_hornet', 'hive_carrier', 'thorn_regenerator'];
-    const tiers4 = ['gilded_juggernaut', 'aether_valkyrie', 'plague_behemoth', 'dread_mortar', 'storm_drake', 'mirror_wraith'];
-    const g1 = tiers3[Math.floor(rng() * tiers3.length)];
-    const g2 = tiers4[Math.floor(rng() * tiers4.length)];
-    const g3 = tiers4[Math.floor(rng() * tiers4.length)];
-    pushGroup(g1, Math.round(6 + scale * 1.4), Math.max(0.24, 0.65 - waveNum * 0.004), 0.15);
-    pushGroup(g2, Math.max(2, Math.round(scale * 0.68)), Math.max(0.42, 1.05 - waveNum * 0.005), 0.9);
-    if (waveNum >= 30) {
-      pushGroup(g3, Math.max(2, Math.round(scale * 0.55)), Math.max(0.45, 1.15 - waveNum * 0.005), 1.0);
+  // --- EVERY OTHER MODE ---
+  const spawns = [];
+  const add = ([id, count, gap, at, road]) => {
+    for (let i = 0; i < count; i++) {
+      const laneIdx = state.map.dynamicGate ? state.activeGateLane % laneCount : (road ? waveNum - 1 + 'abc'.indexOf(road) : i) % laneCount;
+      spawns.push({ id, isBoss: !!BOSS_DEFS[id], laneIdx, at: at + i * gap });
     }
-    if (waveNum % 10 === 0 && waveNum % 20 !== 0) {
-      const mini = waveNum >= 70 ? 'void_reaver' : (waveNum >= 50 ? 'citadel_ram' : 'war_zeppelin');
-      pushGroup(mini, Math.max(1, Math.floor(waveNum / 30)), 2.8, 1.5);
-    }
-  }
+  };
+  getRound(waveNum).groups.forEach(add);
+  // Special Ops mixes extra hidden and shielded enemies into every round
+  if (mode.stealthBoost) add(['veil_stalker', Math.max(3, Math.floor(waveNum * 0.45)), 0.55, 6]);
+  if (mode.shieldBoost) add(['glimmer', Math.max(3, Math.floor(waveNum * 0.4)), 0.5, 11]);
 
-  // Major Bosses on Wave 20, 40, 60, 80, 100, 120...
-  if (waveNum > 0 && waveNum % 20 === 0) {
-    const bossIdx = (Math.floor(waveNum / 20) - 1) % BOSS_ORDER.length;
-    const bossId = BOSS_ORDER[bossIdx];
-    const laneIdx = state.map.dynamicGate ? state.activeGateLane % laneCount : 0;
-    queue.unshift({ id: bossId, isBoss: true, laneIdx, delay: 0.6 });
-  }
-
-  // Special Ops mode adds extra Stealth & Shield units
-  if (mode.stealthBoost) {
-    pushGroup('veil_stalker', Math.max(3, Math.floor(waveNum * 0.45)), 0.55, 0.9);
-  }
-  if (mode.shieldBoost) {
-    pushGroup('glimmer', Math.max(3, Math.floor(waveNum * 0.4)), 0.5, 0.8);
-  }
-
-  return queue;
+  spawns.sort((a, b) => a.at - b.at);
+  let clock = -0.15; // a breath before the first one
+  return spawns.map(({ at, ...unit }) => { const delay = at - clock; clock = at; return { ...unit, delay }; });
 }
 
 export function getWavePreview(state, count = 3) {
@@ -165,6 +126,7 @@ export function getWavePreview(state, count = 3) {
       });
     list.push({
       wave: wNum,
+      hint: state.mode.bossRush || state.mode.randomized ? '' : getRoundHint(wNum),
       bossName,
       bossId,
       groups: Object.entries(counts).sort((a, b) => b[1] - a[1]),
@@ -175,12 +137,22 @@ export function getWavePreview(state, count = 3) {
   return list;
 }
 
+/** Reads a curve of [round, value] points, with straight lines between them. */
+function onCurve(points, n) {
+  for (let i = 1; i < points.length; i++) {
+    const [a, from] = points[i - 1], [b, to] = points[i];
+    if (n <= b) return from + (to - from) * (n - a) / (b - a);
+  }
+  const [last, value] = points[points.length - 1];
+  return value * (1 + LATE_GROWTH) ** (n - last);
+}
+
+/** How many times the listed health a normal enemy has in this round. */
 export function getHpScaleForWave(waveNum, mode) {
-  let mult = 1.0;
-  if (waveNum <= 10) mult = 1 + (waveNum - 1) * 0.08;
-  else if (waveNum <= 25) mult = 1.72 + (waveNum - 10) * 0.14;
-  else if (waveNum <= 50) mult = 3.82 + (waveNum - 25) * 0.24;
-  else if (waveNum <= 80) mult = 9.82 + (waveNum - 50) * 0.48;
-  else mult = 24.22 + (waveNum - 80) * 0.95;
-  return mult * (mode.hpMult || 1.0);
+  return onCurve(ENEMY_HEALTH, waveNum) * (mode.hpMult || 1.0);
+}
+
+/** The same for bosses. */
+export function getBossHpScale(waveNum, mode) {
+  return onCurve(mode.bossRush ? BOSS_RUSH_HEALTH : BOSS_HEALTH, waveNum) * (mode.hpMult || 1.0);
 }
