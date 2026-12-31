@@ -73,6 +73,74 @@ export const RECIPES = {
   zap: seconds(0.2, (o, sr) => { const r = makeNoise(86028121); let g = 1; for (let i = 0; i < o.length; i++) { const t = i / sr; if (i % 90 === 0) g = 0.25 + Math.abs(r()); const ph = (t * (170 + 900 * Math.exp(-t / 0.03))) % 1; o[i] += (ph * 2 - 1) * 0.6 * g * Math.exp(-t / 0.045) * Math.min(1, t * 1500); } hiss(o, sr, 2500, 11000, 0.7, 0.03); }),
   arcane: seconds(0.24, (o, sr) => { ring(o, sr, [[880, 0.5, 0.06], [1327, 0.35, 0.05], [1766, 0.2, 0.04]]); body(o, sr, 620, 940, 0.05, 0.35, 0.05); }),
 
+  // ---- One voice per fighter. Short and soft, because they repeat all day ----
+  // Fox: a plucked string and the click of the lock
+  shot_marksman: seconds(0.16, (o, sr) => { body(o, sr, 520, 205, 0.02, 0.8, 0.034, 0, 0.35); body(o, sr, 1040, 410, 0.02, 0.3, 0.02); hiss(o, sr, 1800, 6500, 0.7, 0.006); }),
+  // Hedgehog: a handful of quills, one after the other
+  shot_hedgehog: seconds(0.17, (o, sr) => { for (let i = 0; i < 6; i++) { hiss(o, sr, 3600, 12500, 0.8 - i * 0.09, 0.006, i * 0.013, 0.0006, 811 + i * 97); body(o, sr, 2600 - i * 190, 1500, 0.01, 0.34, 0.008, i * 0.013); } }),
+  // Bear: a tube coughs and the rocket hisses away
+  shot_artillery: seconds(0.5, (o, sr) => { body(o, sr, 176, 52, 0.03, 1, 0.075); hiss(o, sr, 120, 900, 1.3, 0.04); hiss(o, sr, 900, 3800, 0.55, 0.1, 0.03, 0.05, 3571); }),
+  // Penguin: a cold breath with two drops of ice in it
+  shot_cryomancer: seconds(0.32, (o, sr) => { hiss(o, sr, 3400, 11000, 0.8, 0.06, 0, 0.03); ring(o, sr, [[2093, 0.32, 0.05], [4180, 0.12, 0.03]], 1, 0.015); ring(o, sr, [[2794, 0.28, 0.05]], 1, 0.065); }),
+  // Owl: one dry crack and its echo from the hills
+  shot_sniper: seconds(0.52, (o, sr) => { hiss(o, sr, 1500, 10500, 1.5, 0.007); body(o, sr, 430, 92, 0.012, 1, 0.026); hiss(o, sr, 300, 2100, 0.34, 0.05, 0.075, 0.008, 6113); hiss(o, sr, 250, 1500, 0.2, 0.07, 0.19, 0.012, 9241); }),
+  // Beaver: a nail gun, a clack and a puff of air
+  shot_engineer: seconds(0.2, (o, sr) => { hiss(o, sr, 1200, 5200, 1, 0.005); ring(o, sr, [[1480, 0.5, 0.012], [2230, 0.36, 0.01]]); body(o, sr, 300, 150, 0.01, 0.7, 0.018); hiss(o, sr, 4200, 9500, 0.42, 0.028, 0.02, 0.004, 5531); }),
+  // Lizard: a tongue of flame, low and round
+  shot_pyromancer: seconds(0.34, (o, sr) => { hiss(o, sr, 220, 1300, 1.6, 0.085, 0, 0.035); hiss(o, sr, 1300, 4300, 0.32, 0.05, 0.01, 0.02, 49979687); body(o, sr, 96, 68, 0.05, 0.3, 0.07); }),
+  // Sheep: static snaps out of the wool
+  shot_tesla: seconds(0.24, (o, sr) => { const r = makeNoise(86028121); let g = 1; for (let i = 0; i < o.length; i++) { const t = i / sr; if (i % 84 === 0) g = 0.2 + Math.abs(r()); const ph = (t * (150 + 1050 * Math.exp(-t / 0.026))) % 1; o[i] += (ph * 2 - 1) * 0.62 * g * Math.exp(-t / 0.045); } hiss(o, sr, 4200, 12000, 0.45, 0.012); }),
+  // Otter: a small deck gun, then the plop
+  shot_gunboat: seconds(0.32, (o, sr) => { body(o, sr, 250, 84, 0.018, 1, 0.045); hiss(o, sr, 200, 1900, 0.95, 0.02); body(o, sr, 330, 880, 0.03, 0.34, 0.028, 0.1); }),
+  // Frog: a cork, a glug, a little glass
+  shot_alchemist: seconds(0.3, (o, sr) => { body(o, sr, 270, 700, 0.022, 0.8, 0.03); body(o, sr, 380, 980, 0.02, 0.5, 0.024, 0.06); ring(o, sr, [[3135, 0.14, 0.05]], 1, 0.03); }),
+  // Goose: rat-tat from both wings
+  shot_pilot: seconds(0.17, (o, sr) => { for (const at of [0, 0.048]) { hiss(o, sr, 900, 6200, 1, 0.008, at, 0.0006, 1009 + at * 1e5); body(o, sr, 340, 130, 0.012, 0.75, 0.018, at); } }),
+  // Deer: the bow breathes, the arrow leaves
+  shot_ranger: seconds(0.26, (o, sr) => { body(o, sr, 300, 128, 0.03, 0.72, 0.034); hiss(o, sr, 700, 3000, 0.9, 0.038, 0.006, 0.016, 15013); ring(o, sr, [[640, 0.18, 0.03]]); }),
+  // Badger: a spring and a burning fuse
+  shot_trapper: seconds(0.34, (o, sr) => { body(o, sr, 190, 430, 0.02, 0.8, 0.026); body(o, sr, 430, 210, 0.03, 0.5, 0.03, 0.036, 0.3); hiss(o, sr, 3800, 9000, 0.34, 0.06, 0.05, 0.02, 27644437); }),
+  // Cat: a blade through the air
+  shot_assassin: seconds(0.28, (o, sr) => { hiss(o, sr, 1900, 6400, 0.9, 0.02, 0, 0.03, 611953); ring(o, sr, [[2960, 0.4, 0.07], [4435, 0.26, 0.055], [6640, 0.12, 0.03]], 1, 0.045); }),
+  // Dog: a puff and a kind little bell
+  shot_medic: seconds(0.34, (o, sr) => { hiss(o, sr, 1600, 4600, 0.5, 0.014, 0, 0.004); ring(o, sr, [[1318, 0.5, 0.055]], 1, 0.008); ring(o, sr, [[1760, 0.42, 0.065]], 1, 0.06); }),
+  // Rhino: the hammer, the ground, the gravel
+  shot_warden: seconds(0.52, (o, sr) => { body(o, sr, 140, 40, 0.035, 1, 0.1); hiss(o, sr, 80, 700, 1.3, 0.05); for (let i = 0; i < 5; i++) hiss(o, sr, 900, 3600, 0.3 - i * 0.045, 0.012, 0.06 + i * 0.04, 0.002, 4001 + i * 313); }),
+  // Rooster: warm light, a bright chord that swells
+  shot_sunweaver: seconds(0.34, (o, sr) => { for (const [f, a] of [[784, 0.42], [988, 0.34], [1175, 0.3], [2350, 0.1]]) body(o, sr, f * 0.97, f, 0.04, a, 0.055); hiss(o, sr, 5200, 12000, 0.22, 0.04, 0, 0.03); }),
+  // Rabbit: three quick sparks up the scale
+  shot_summoner: seconds(0.34, (o, sr) => { [988, 1319, 1976].forEach((f, i) => ring(o, sr, [[f, 0.5, 0.05], [f * 2.4, 0.13, 0.026]], 0.9, i * 0.032)); }),
+  // Tortoise: tick, tock
+  shot_chronomancer: seconds(0.4, (o, sr) => { ring(o, sr, [[1865, 0.6, 0.011], [2960, 0.3, 0.008]]); ring(o, sr, [[1245, 0.6, 0.014], [2090, 0.3, 0.01]], 1, 0.12); ring(o, sr, [[466, 0.3, 0.09], [932, 0.12, 0.06]], 1, 0.12); }),
+  // Wolf: a drum stroke under a heavy bolt
+  shot_vance: seconds(0.3, (o, sr) => { hiss(o, sr, 1400, 6500, 0.7, 0.03, 0.004); body(o, sr, 230, 120, 0.02, 1, 0.055); body(o, sr, 392, 392, 0.02, 0.5, 0.05, 0.01, 0.8); }),
+  // Leopard: crystal struck and bent upwards
+  shot_lyra: seconds(0.44, (o, sr) => { ring(o, sr, [[1661, 0.4, 0.09], [2489, 0.34, 0.07], [4186, 0.18, 0.045]]); body(o, sr, 1500, 3100, 0.05, 0.24, 0.05); hiss(o, sr, 6000, 14000, 0.3, 0.02); }),
+  // Firebird: a wingbeat of fire and a short cry
+  shot_kaelith: seconds(0.42, (o, sr) => { hiss(o, sr, 260, 2300, 1.5, 0.075, 0, 0.022, 32416190); body(o, sr, 1250, 1850, 0.03, 0.22, 0.045, 0.012, 0.4); body(o, sr, 150, 70, 0.03, 0.5, 0.06); }),
+  // Bull: an anvil that pays
+  shot_orin: seconds(0.42, (o, sr) => { hiss(o, sr, 1500, 8000, 0.6, 0.005); ring(o, sr, [[880, 0.5, 0.06], [2217, 0.4, 0.075], [3310, 0.2, 0.05]]); body(o, sr, 200, 100, 0.02, 0.6, 0.035); }),
+  // Armadillo: servo, ratchet, spark
+  shot_tinker7: seconds(0.26, (o, sr) => { body(o, sr, 340, 1300, 0.035, 0.46, 0.034, 0, 0.8); for (let i = 0; i < 4; i++) hiss(o, sr, 2600, 8000, 0.5, 0.003, 0.018 + i * 0.019, 0.0006, 733 + i * 71); }),
+  // Bat: two thin cries and a dark sweep
+  shot_vespera: seconds(0.34, (o, sr) => { hiss(o, sr, 900, 2600, 0.6, 0.03, 0.02, 0.045, 7368787); body(o, sr, 5200, 3300, 0.02, 0.34, 0.016); body(o, sr, 4700, 2900, 0.02, 0.28, 0.018, 0.045); body(o, sr, 210, 82, 0.05, 0.6, 0.06, 0.03); }),
+  // Eagle: thunder close by
+  shot_zephyr: seconds(0.5, (o, sr) => { hiss(o, sr, 1800, 11000, 1.2, 0.012); hiss(o, sr, 160, 1700, 1, 0.075, 0.012, 0.006, 2038074743); body(o, sr, 118, 54, 0.05, 0.6, 0.09, 0.01); }),
+  // Elephant: a gong that sinks
+  shot_malakor: seconds(0.62, (o, sr) => { body(o, sr, 262, 196, 0.12, 0.7, 0.12); ring(o, sr, [[392, 0.34, 0.12], [587, 0.24, 0.09], [831, 0.14, 0.06]]); hiss(o, sr, 300, 1300, 0.3, 0.02); }),
+  punch: seconds(0.24, (o, sr) => { body(o, sr, 128, 44, 0.026, 1, 0.05); hiss(o, sr, 70, 520, 0.9, 0.025); }),
+
+  // ---- Calls: the ground note of an ability. The animal's own voice is laid over it ----
+  call_surge: seconds(0.8, (o, sr) => { body(o, sr, 130, 720, 0.2, 0.6, 0.15, 0, 0.55); hiss(o, sr, 800, 6000, 0.7, 0.11, 0, 0.12); chime(o, sr, note(15), 0.4, 0.2, 0.16); }),
+  call_launch: seconds(1.1, (o, sr) => { for (let i = 0; i < 4; i++) { body(o, sr, 620 + i * 60, 1750 + i * 130, 0.16, 0.34, 0.07, i * 0.085); hiss(o, sr, 300, 1900, 0.8, 0.045, i * 0.085, 0.006, 919 + i * 401); } }),
+  call_bless: seconds(1.3, (o, sr) => { [3, 7, 10, 15].forEach((s, i) => { chime(o, sr, note(s), 0.55, i * 0.045, 0.34); body(o, sr, note(s - 12), note(s - 12), 1, 0.22, 0.2, i * 0.045); }); }),
+  call_quake: seconds(1.5, (o, sr) => { body(o, sr, 92, 29, 0.14, 1, 0.34); hiss(o, sr, 35, 420, 2, 0.28, 0, 0.02); for (let i = 0; i < 8; i++) hiss(o, sr, 300, 2200, 0.34 - i * 0.03, 0.03, 0.1 + i * 0.085, 0.004, 5003 + i * 811); }),
+  call_freeze: seconds(1.3, (o, sr) => { hiss(o, sr, 3200, 13000, 0.7, 0.2, 0, 0.09); for (let i = 0; i < 9; i++) ring(o, sr, [[note(34 - i * 2), 0.42, 0.09]], 0.8 - i * 0.05, i * 0.045); }),
+  call_storm: seconds(1.5, (o, sr) => { hiss(o, sr, 1500, 11000, 1.3, 0.022); hiss(o, sr, 60, 1100, 1.7, 0.24, 0.02, 0.01, 2038074743); body(o, sr, 80, 33, 0.1, 0.9, 0.28, 0.02); hiss(o, sr, 900, 7000, 0.7, 0.03, 0.15, 0.002, 86028157); }),
+  call_cash: seconds(0.9, (o, sr) => { for (let i = 0; i < 8; i++) ring(o, sr, [[1976 + ((i * 577) % 1200), 0.5, 0.05], [4200 + ((i * 733) % 1500), 0.16, 0.025]], 0.9 - i * 0.07, i * 0.052); }),
+  call_time: seconds(1.4, (o, sr) => { for (let i = 0; i < 5; i++) ring(o, sr, [[i % 2 ? 1245 : 1865, 0.6, 0.013]], 0.9, i * 0.1 + i * i * 0.014); body(o, sr, 392, 131, 0.35, 0.5, 0.24, 0.05); ring(o, sr, [[523, 0.3, 0.22]], 1, 0.05); }),
+  lance: seconds(0.5, (o, sr) => { hiss(o, sr, 1800, 9000, 1, 0.05, 0, 0.012, 611957); ring(o, sr, [[2093, 0.36, 0.1], [3136, 0.26, 0.08], [4699, 0.14, 0.05]]); body(o, sr, 420, 120, 0.03, 0.7, 0.05); }),
+
   // ---- Impacts & big moments ----
   boom: seconds(0.8, (o, sr) => { body(o, sr, 150, 38, 0.07, 1, 0.19); hiss(o, sr, 50, 900, 1.7, 0.13); hiss(o, sr, 900, 5000, 0.5, 0.045); for (let i = 0; i < 6; i++) hiss(o, sr, 500, 3200, 0.35 - i * 0.04, 0.03, 0.09 + i * 0.055, 0.004, 7001 + i * 997); }),
   megaboom: seconds(2.2, (o, sr) => { body(o, sr, 120, 26, 0.16, 1, 0.55); hiss(o, sr, 35, 620, 2, 0.45); hiss(o, sr, 700, 4600, 0.6, 0.12); body(o, sr, 95, 30, 0.1, 0.7, 0.3, 0.17); body(o, sr, 82, 28, 0.1, 0.6, 0.3, 0.36); for (let i = 0; i < 12; i++) hiss(o, sr, 400, 3600, 0.36 - i * 0.022, 0.05, 0.2 + i * 0.12, 0.004, 9001 + i * 991); }),

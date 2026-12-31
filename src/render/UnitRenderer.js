@@ -4,10 +4,11 @@ import { TOWER_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { ENEMY_DEFS } from '../data/enemies.js';
 import { BOSS_DEFS } from '../data/bosses.js';
-import { DAMAGE_META } from '../config/balance.js';
 import { drawWarden, drawPlane, portraitFit } from './TowerArt.js';
 import { drawFoe, visualRadius } from './EnemyArt.js';
 import { drawBoss } from './BossArt.js';
+import { styleOf } from './AttackArt.js';
+import { drawStates, drawCall } from './AttackFx.js';
 import { sprite, blit, drawSharp, ball, oval, slab, poly, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
 
 const padK = (unitK) => 1 + (unitK - 1) * 0.3;
@@ -251,14 +252,14 @@ export function renderUnits(ctx, state, selectedId, view) {
     const g = growth(u, rank, time);
     ctx.save();
     ctx.translate(u.x, u.y);
-    if (u.tonicTimer > 0 || u.surgeTimer > 0 || u.signatureFlash > 0) { ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(time * 9) * 0.15; blit(ctx, glow(u.signatureFlash > 0 ? '#ffffff' : u.surgeTimer > 0 ? '#ff8a5a' : '#a8f05b'), u.radius * 2.4 / 16); ctx.restore(); }
-    if (u.overclockTimer > 0) { ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(time * 12) * 0.2; blit(ctx, glow('#ffb52e'), u.radius * 2.3 / 16); ctx.restore(); }
+    drawStates(ctx, u, view);
+    if (u.defId === 'commander' && hunting && !(u.jamTimer > 0)) drawCall(ctx, u, view);
     ctx.save();
     ctx.scale(g, 2 - g);
     if (u.jamTimer > 0) ctx.translate(Math.sin(time * 50) * 0.9, 0);
     drawWarden(ctx, {
       defId: u.defId, color: def.color, accent: def.accent, r: u.radius * unitK, padR: u.radius * padK(unitK), angle: u.angle, tiers: u.tiers || [0, 0, 0], ascended: u.ascended || 0,
-      isHero, level: u.level, time, recoil: u.recoil, charge: chargeOf(u, hunting, time), muzzleFlash: u.muzzleFlash, seed: u.id % 17, muzzleColor: DAMAGE_META[u.dmgType]?.color, flight: u.flight
+      isHero, level: u.level, time, recoil: u.recoil, charge: chargeOf(u, hunting, time), muzzleFlash: u.muzzleFlash, seed: u.id % 17, style: styleOf(u), flight: u.flight
     });
     ctx.restore();
 
@@ -294,7 +295,7 @@ export function renderUnits(ctx, state, selectedId, view) {
     }
     ctx.save(); ctx.translate(f.x + 7 * unitK, f.y + 20 * unitK); ctx.globalAlpha = 0.8; castShadow(ctx, 0, 20 * unitK, 9 * unitK); ctx.restore();
     ctx.save(); ctx.translate(f.x, f.y);
-    drawPlane(ctx, { defId: u.defId, tiers: u.tiers, r: (u.radius || 18) * unitK, heading: f.angle || 0, time, seed: u.id % 17, muzzleFlash: u.muzzleFlash, muzzleColor: DAMAGE_META[u.dmgType]?.color });
+    drawPlane(ctx, { defId: u.defId, tiers: u.tiers, r: (u.radius || 18) * unitK, heading: f.angle || 0, time, seed: u.id % 17, muzzleFlash: u.muzzleFlash, style: styleOf(u) });
     ctx.restore();
   }
 }

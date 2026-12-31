@@ -7,88 +7,15 @@ import { HERO_DEFS } from '../data/heroes.js';
 import { canPlaceUnit } from '../engine/TowerSystem.js';
 import { WORLD } from '../config/balance.js';
 import { drawPlacementGhost } from './UnitRenderer.js';
-import { sprite, put, ball, oval, slab, poly, star, gem, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
-
-const TAU = Math.PI * 2;
-/** Stable noise: the same seed always gives the same shape, so nothing jitters while paused. */
-const rnd = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
-const easeOut = (t) => 1 - (1 - t) * (1 - t) * (1 - t);
-const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
-
-// ---------- Shared effect sprites ----------
-const S = {
-  trail: (c) => sprite(`trail:${c}`, 20, (g) => {
-    const lg = g.createLinearGradient(-20, 0, 16, 0);
-    lg.addColorStop(0, alpha(c, 0)); lg.addColorStop(0.6, alpha(c, 0.5)); lg.addColorStop(1, alpha(shade(c, 0.55), 0.95));
-    g.fillStyle = lg; g.beginPath(); g.moveTo(-20, 0); g.quadraticCurveTo(4, -6, 12, -6); g.arc(12, 0, 6, -Math.PI / 2, Math.PI / 2); g.quadraticCurveTo(4, 6, -20, 0); g.fill();
-  }),
-  puff: (c) => sprite(`puff:${c}`, 16, (g) => {
-    for (const [x, y, r] of [[-5, 2, 8.5], [5, 3, 8], [0, -4, 9]]) {
-      const rg = g.createRadialGradient(x - r * 0.3, y - r * 0.4, 1, x, y, r);
-      rg.addColorStop(0, shade(c, 0.5)); rg.addColorStop(0.75, c); rg.addColorStop(1, alpha(c, 0));
-      g.fillStyle = rg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-    }
-  }),
-  blast: (c) => sprite(`blast:${c}`, 20, (g) => {
-    star(g, 11, 18, 11.5); g.fillStyle = c; g.fill(); ink(g, 1.4, shade(c, -0.45));
-    star(g, 10, 13.5, 8.5, 0.2); g.fillStyle = '#ffc93a'; g.fill();
-    star(g, 9, 8.5, 5.4, 0.5); g.fillStyle = '#fffbe0'; g.fill();
-  }),
-  burst: (c) => sprite(`burst:${c}`, 20, (g) => {
-    star(g, 9, 18, 8.4); g.fillStyle = shade(c, 0.25); g.fill();
-    star(g, 9, 12.5, 6, 0.35); g.fillStyle = '#ffffff'; g.fill();
-  }),
-  shard: (c) => sprite(`shard:${c}`, 6, (g) => { poly(g, [-4.6, 2.6, -1.4, -4.6, 4.8, -0.4, 1.2, 4.4], c, 1.3); poly(g, [-3, 1, -1.2, -3.2, 2, -0.6], shade(c, 0.6), 0); }),
-  ice: () => sprite('iceshard', 12, (g) => { poly(g, [11, 0, 0, 4, -7, 2.4, -7, -2.4, 0, -4], '#8fe2ff', 1.4); poly(g, [11, 0, 0, -4, -7, -2.4, -3, 0], '#f2fdff', 0); }),
-  flake: () => sprite('flake', 7, (g) => { for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * Math.PI / 3); g.beginPath(); g.moveTo(-5.4, 0); g.lineTo(5.4, 0); ink(g, 3.2, 'rgba(60,140,190,0.8)'); ink(g, 1.5, '#ffffff'); g.restore(); } }),
-  spark4: (c) => sprite(`spark4:${c}`, 10, (g) => { star(g, 4, 9, 2.1); g.fillStyle = c; g.fill(); star(g, 4, 5, 1.4); g.fillStyle = '#ffffff'; g.fill(); }),
-  drop: (c) => sprite(`drop:${c}`, 6, (g) => ball(g, 0, 0, 4.6, c, 1.2)),
-  splat: (c) => sprite(`splat:${c}`, 20, (g) => {
-    g.beginPath(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * TAU, r = 12 + Math.sin(a * 7) * 3.2 + Math.sin(a * 3 + 1) * 1.8; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath();
-    const rg = g.createRadialGradient(-4, -4, 1, 0, 0, 17); rg.addColorStop(0, shade(c, 0.6)); rg.addColorStop(0.6, c); rg.addColorStop(1, shade(c, -0.18)); g.fillStyle = rg; g.fill(); ink(g, 2.1, shade(c, -0.72));
-  }),
-  rays: (c) => sprite(`rays:${c}`, 40, (g) => {
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; g.save(); g.rotate(a); const lg = g.createLinearGradient(0, 0, 40, 0); lg.addColorStop(0, alpha(shade(c, 0.4), 0.85)); lg.addColorStop(1, alpha(c, 0)); g.fillStyle = lg; g.beginPath(); g.moveTo(0, 0); g.lineTo(40, -5.4); g.lineTo(40, 5.4); g.closePath(); g.fill(); g.restore(); }
-  }),
-  pillar: (c) => sprite(`pillar:${c}`, 40, (g) => {
-    const lg = g.createLinearGradient(-15, 0, 15, 0); lg.addColorStop(0, alpha(c, 0)); lg.addColorStop(0.5, alpha(shade(c, 0.6), 0.95)); lg.addColorStop(1, alpha(c, 0));
-    g.fillStyle = lg; g.fillRect(-15, -40, 30, 80); g.globalCompositeOperation = 'destination-in';
-    const v = g.createLinearGradient(0, -40, 0, 40); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.75, '#000'); v.addColorStop(1, 'rgba(0,0,0,0.1)'); g.fillStyle = v; g.fillRect(-40, -40, 80, 80);
-  }),
-  rift: () => sprite('rift', 22, (g) => {
-    ball(g, 0, 0, 13, '#1d2a4a', 1.6);
-    for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * TAU / 3); g.beginPath(); g.moveTo(2, 0); g.quadraticCurveTo(11, 3, 12, 15); ink(g, 5.4); ink(g, 3.2, '#69f0c8'); g.restore(); }
-  }),
-  chevUp: (c) => sprite(`chevup:${c}`, 9, (g) => { g.beginPath(); g.moveTo(-6, 4); g.lineTo(0, -3); g.lineTo(6, 4); ink(g, 5.4); ink(g, 3.2, shade(c, 0.35)); })
-};
-
-function shockwave(ctx, x, y, r, t, color, w = 5) {
-  if (t <= 0 || t >= 1) return;
-  const a = 1 - t, R = Math.max(1, r * easeOut(t));
-  ctx.globalAlpha = a * 0.35; ctx.strokeStyle = color; ctx.lineWidth = w * 2.4 * a + 1;
-  ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.stroke();
-  ctx.globalAlpha = a * 0.95; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, w * 0.62 * a);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-}
-
-/** Jagged polyline left as the current path so it can be stroked several times. */
-function boltPath(ctx, x1, y1, x2, y2, seed) {
-  const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1;
-  const n = Math.max(3, Math.min(9, Math.round(len / 20))), sway = Math.min(26, 8 + len * 0.1);
-  ctx.beginPath(); ctx.moveTo(x1, y1);
-  for (let i = 1; i < n; i++) { const k = i / n, o = (rnd(seed + i * 3.7) - 0.5) * sway; ctx.lineTo(x1 + dx * k - (dy / len) * o, y1 + dy * k + (dx / len) * o); }
-  ctx.lineTo(x2, y2);
-}
-function strokeBolt(ctx, w, color, a) {
-  ctx.globalAlpha = a * 0.4; ctx.strokeStyle = shade(color, -0.6); ctx.lineWidth = w * 4.4; ctx.stroke();
-  ctx.globalAlpha = a; ctx.strokeStyle = color; ctx.lineWidth = w * 2.7; ctx.stroke();
-  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.2, w * 1.15); ctx.stroke();
-}
+import { sprite, put, ball, slab, poly, star, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
+import { S, TAU, rnd, easeOut, clamp01, shockwave, boltPath, strokeBolt, flameSprite } from './FxKit.js';
+import { styleOf, shotPicture, shotTurns, hitPicture } from './AttackArt.js';
+import { trackAttacks, claimed, drawOwnBeam, drawPulse, drawHits, drawPops, drawCasts } from './AttackFx.js';
 
 // ---------- Ground layer (drawn under units) ----------
 export function renderGroundEffects(ctx, state, view) {
   const time = view.time;
+  trackAttacks(state, view);
   if (state.synergyLinks?.length) {
     ctx.save(); ctx.lineCap = 'round';
     for (const l of state.synergyLinks) {
@@ -103,15 +30,17 @@ export function renderGroundEffects(ctx, state, view) {
   for (const t of state.towers) if (t.field && !(t.jamTimer > 0)) weather(ctx, t, view);
   for (const s of state.strikes) landingMark(ctx, s);
 
+  // Many pools lie on top of each other: each one is fainter then, so the road stays visible
+  const many = state.pools.length > 8;
   for (const pl of state.pools) {
     const a = clamp01(pl.life / 0.6), k = pl.r / 20, seed = pl.x * 0.13 + pl.y * 0.07;
     if (pl.type === 'fire') {
-      put(ctx, S.splat('#ff6a22'), pl.x, pl.y, k * 1.18, seed, a * 0.62);
-      put(ctx, glow('#ff8a2e'), pl.x, pl.y, pl.r * 1.5 / 16, 0, a * 0.6);
-      for (let i = 0; i < 6; i++) { const p = (time * 1.5 + rnd(seed + i)) % 1, q = i * 1.05 + seed; put(ctx, flameSprite(), pl.x + Math.cos(q) * pl.r * 0.62, pl.y + Math.sin(q) * pl.r * 0.42 - p * 15, (1 - p) * 1.25, 0, a); }
+      put(ctx, S.splat('#ff6a22'), pl.x, pl.y, k * 1.18, seed, a * (many ? 0.42 : 0.62));
+      if (!many) put(ctx, glow('#ff8a2e'), pl.x, pl.y, pl.r * 1.5 / 16, 0, a * 0.5);
+      for (let i = 0; i < (many ? 3 : 6); i++) { const p = (time * 1.5 + rnd(seed + i)) % 1, q = i * 1.05 + seed; put(ctx, flameSprite(), pl.x + Math.cos(q) * pl.r * 0.62, pl.y + Math.sin(q) * pl.r * 0.42 - p * 15, (1 - p) * 1.25, 0, a); }
     } else if (pl.type === 'acid') {
       put(ctx, S.splat('#86dd35'), pl.x, pl.y, k * (1.16 + Math.sin(time * 3 + seed) * 0.03), seed, a * 0.72);
-      for (let i = 0; i < 5; i++) { const p = (time * 0.8 + rnd(seed + i * 2)) % 1, q = i * 1.26 + seed; put(ctx, S.drop('#c4ff6e'), pl.x + Math.cos(q) * pl.r * 0.55, pl.y + Math.sin(q) * pl.r * 0.45 - p * 6, p < 0.85 ? 0.3 + p * 0.8 : 0, 0, a); }
+      for (let i = 0; i < (many ? 3 : 5); i++) { const p = (time * 0.8 + rnd(seed + i * 2)) % 1, q = i * 1.26 + seed; put(ctx, S.drop('#c4ff6e'), pl.x + Math.cos(q) * pl.r * 0.55, pl.y + Math.sin(q) * pl.r * 0.45 - p * 6, p < 0.85 ? 0.3 + p * 0.8 : 0, 0, a); }
     } else if (pl.type === 'rift') {
       const open = Math.min(1, (9 - pl.life) * 3 + 0.2) * a;
       put(ctx, glow('#69f0c8'), pl.x, pl.y, pl.r * 1.7 / 16, 0, open * 0.8);
@@ -173,8 +102,6 @@ function landingMark(ctx, s) {
 }
 const FALLING = {
   bomb: () => sprite('fall:bomb', 15, (g) => { for (const d of [-1, 1]) poly(g, [-5, d * 2, -13, d * 7.5, -11, d * 1], '#e8413c', 1.3); g.beginPath(); g.ellipse(1, 0, 10, 6.4, 0, 0, TAU); g.fillStyle = '#3f4a5e'; g.fill(); ink(g, 1.8); slab(g, -3, -6, 3.4, 12, 0.5, '#ffb52e', 1); }),
-  rocket: () => sprite('fall:rocket', 15, SHOTS.rocket(true)),
-  cannonball: () => sprite('fall:ball', 10, SHOTS.cannonball(false)),
   meteor: () => sprite('fall:meteor', 14, (g) => { poly(g, [11, 0, 6, -8, -3, -9.5, -9, -4, -9, 5, -2, 9.5, 7, 7.5], '#7a4636', 1.9); poly(g, [8, -1, 3, -6, -3, -5, 0, 0], '#ffb52e', 0.9); ball(g, -3.5, 4, 2, '#ff7a22', 0.9); })
 };
 function renderStrikes(ctx, state, view) {
@@ -184,15 +111,11 @@ function renderStrikes(ctx, state, view) {
     const q = clamp01(s.delay / s.total), slant = s.look === 'meteor' || s.look === 'rocket' ? 0.55 : 0.12, h = q * (s.look === 'bomb' && s.total <= 0.36 ? 46 : 270);
     ctx.save(); ctx.translate(s.x - h * slant, s.y - h); ctx.rotate(Math.atan2(1, slant));
     if (s.look === 'meteor' || s.look === 'rocket') trail(ctx, 62, 12, '#ff8a2e', 0.9);
-    put(ctx, (FALLING[s.look] || FALLING.bomb)(), 0, 0, (1 + q * 0.35) * view.unitK, 0);
+    const own = styleOf(s.owner), pic = s.look === 'rocket' || s.look === 'cannonball' ? own && shotPicture(own, s.look === 'cannonball' ? 'shell' : 'artillery') : null;
+    put(ctx, pic || (FALLING[s.look] || FALLING.bomb)(), 0, 0, (1 + q * 0.35) * view.unitK, 0);
     ctx.restore();
   }
 }
-
-const flameSprite = () => sprite('flameT', 9, (g) => {
-  g.beginPath(); g.moveTo(0, -8); g.quadraticCurveTo(6.6, 0, 4, 4.8); g.quadraticCurveTo(0, 8.6, -4, 4.8); g.quadraticCurveTo(-6.6, 0, 0, -8); g.fillStyle = '#ff7a22'; g.fill(); ink(g, 1, '#b83208');
-  g.beginPath(); g.ellipse(0, 2.8, 2.1, 3.4, 0, 0, TAU); g.fillStyle = '#fff0a0'; g.fill();
-});
 
 // ---------- Projectiles ----------
 function trail(ctx, len, w, color, a) {
@@ -209,56 +132,50 @@ const ORB = {
   thermal: () => sprite('p:fire', 9, (g) => { g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(-2, -6.4, 4, -4.4); g.quadraticCurveTo(8, 0, 4, 4.4); g.quadraticCurveTo(-2, 6.4, -8, 0); g.fillStyle = '#ff5e1e'; g.fill(); ink(g, 1.2, '#a82a08'); ball(g, 2.4, 0, 2.9, '#fff0a0', 0); })
 };
 
-// ---------- What each animal throws ----------
-const shaft = (g, x1, x2, color, w = 1.8) => { g.beginPath(); g.moveTo(x1, 0); g.lineTo(x2, 0); ink(g, w + 2.2); ink(g, w, color); };
-/** tier: strongest path of the shooter. Every picture flies towards +x and fits in 15 units. */
-const SHOTS = {
-  bolt: (hot) => (g) => { shaft(g, -9, 6, hot ? '#ffcf3f' : '#b07a45', 2); poly(g, [12, 0, 4, -4.4, 4, 4.4], hot ? '#fff0a0' : '#dfe7ee', 1.3); for (const d of [-1, 1]) poly(g, [-4, d * 1, -10, d * 4.8, -9.5, d * 0.8], '#e8413c', 1); },
-  arrow: (hot) => (g) => { shaft(g, -12, 8, '#fff3d6', 1.5); poly(g, [14, 0, 6, -4, 8, 0, 6, 4], hot ? '#ffcf3f' : '#b9c6d3', 1.2); for (const d of [-1, 1]) poly(g, [-7, d * 0.7, -13.5, d * 4.4, -12, d * 0.7], hot ? '#6ccb3f' : '#f07b32', 1); },
-  quill: (hot) => (g) => { poly(g, [13, 0, 0, -2.8, -9, 0, 0, 2.8], hot ? '#ff9d2e' : '#fff3d6', 1.4); poly(g, [13, 0, 5, -1.7, 5, 1.7], '#5b3420', 0); },
-  rocket: (hot) => (g) => { poly(g, [-8, -3, -14, 0, -8, 3], '#ffb52e', 0); for (const d of [-1, 1]) poly(g, [-3, d * 3, -9, d * 7.5, -8, d * 2], '#e8413c', 1.2); slab(g, -8, -3.9, 13, 7.8, 2, hot ? '#ffcf3f' : '#f4f1e6', 1.5); poly(g, [13, 0, 4.5, -4.2, 4.5, 4.2], '#e8413c', 1.4); },
-  cannonball: (hot) => (g) => { ball(g, 0, 0, 6.4, hot ? '#7a3f34' : '#3f4a5e', 1.6); g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(-2.2, -2.6, 1.7, 1.1, -0.7, 0, TAU); g.fill(); },
-  rivet: (hot) => (g) => { shaft(g, -7, 5, '#b9c6d3', 2); slab(g, -9, -3.4, 3, 6.8, 1, hot ? '#ffcf3f' : '#d9822b', 1.2); poly(g, [10, 0, 4, -2.4, 4, 2.4], '#eef4fa', 1.1); },
-  bullet: (hot) => (g) => { slab(g, -6, -2.6, 8, 5.2, 1, '#f0b437', 1.3); poly(g, [8.5, 0, 6, -2.2, 1.5, -2.6, 1.5, 2.6, 6, 2.2], hot ? '#fff0a0' : '#dfe7ee', 1.2); },
-  flask: (hot) => (g) => { slab(g, -9.5, -1.9, 5, 3.8, 1, '#b07a45', 1.1); ball(g, 1, 0, 6, hot ? '#c98bff' : '#9df04a', 1.5); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-0.8, -2.5, 1.8, 1.1, -0.6, 0, TAU); g.fill(); },
-  syringe: () => (g) => { shaft(g, 5, 12, '#dfe7ee', 0.8); slab(g, -7, -2.8, 12, 5.6, 1.4, '#58e6d0', 1.3); slab(g, -10, -3.4, 2.6, 6.8, 1, '#e8413c', 1.1); },
-  star4: (hot) => (g) => { star(g, 4, 10, 3.2); g.fillStyle = hot ? '#b98aff' : '#cfd9e3'; g.fill(); ink(g, 1.4); ball(g, 0, 0, 1.7, '#3b4656', 0); },
-  magic: (hot) => (g) => { star(g, 5, 9.5, 4.4); g.fillStyle = hot ? '#ffcf3f' : '#62f5df'; g.fill(); ink(g, 1.4); star(g, 5, 5, 2.4); g.fillStyle = '#ffffff'; g.fill(); },
-  ice: () => (g) => { poly(g, [12, 0, 1, 4.6, -8, 2.4, -5, 0, -8, -2.4, 1, -4.6], '#8fe2ff', 1.5); poly(g, [12, 0, 1, -4.6, -8, -2.4, -3, 0], '#f2fdff', 0); }
-};
-const SHOT_OF = {
-  marksman: 'bolt', vance: 'bolt', hedgehog: 'quill', artillery: 'rocket', cryomancer: 'ice', lyra: 'ice', engineer: 'rivet', tinker7: 'rivet', alchemist: 'flask', gunboat: 'cannonball',
-  pilot: 'bullet', sniper: 'bullet', ranger: 'arrow', zephyr: 'arrow', medic: 'syringe', summoner: 'magic', assassin: 'star4', vespera: 'star4'
-};
-const SPINS = { flask: 9, star4: 16, magic: 7 };
-/** The picture for a shot, or null when only its damage type is known. */
-function shotOf(p) {
-  const owner = p.ownerRef, kind = SHOT_OF[owner?.defId];
-  if (!kind) return null;
-  const hot = !!owner.tiers && Math.max(...owner.tiers) >= 4;
-  return { kind, pic: sprite(`shot:${kind}:${hot ? 1 : 0}`, 15, SHOTS[kind](hot)) };
-}
 const TRAIL = { explosive: '#ffb15a', cryo: '#8fe6ff', voltaic: '#ffe14f', arcane: '#69f0c8', thermal: '#ff8a2e' };
 
+/**
+ * What drifts behind each animal's shots. bit: picture, n: how many at full strength, fall: how far they scatter.
+ * Without an entry the streak alone has to do.
+ */
+const WAKE = {
+  marksman: { bit: (c) => S.spark4(c), n: 2, size: 0.42 }, artillery: { bit: () => S.puff('#c9c2c4'), n: 3, size: 0.42, back: 34 }, cryomancer: { bit: () => S.flake(), n: 2, size: 0.62 }, engineer: { bit: () => S.spark4('#fff0b0'), n: 2, size: 0.46 },
+  pyromancer: { bit: () => flameSprite(), n: 3, size: 0.75 }, gunboat: { bit: () => S.drop('#bfeaff'), n: 3, size: 0.52 }, alchemist: { bit: (c) => S.bubble(c), n: 3, size: 0.56 }, pilot: { long: 1.7, thin: 0.6 },
+  ranger: { bit: (c) => S.leaf(c), n: 2, size: 0.6 }, trapper: { bit: () => S.spark4('#ffd24a'), n: 3, size: 0.5 }, assassin: { ghost: 2 }, medic: { bit: (c) => S.plus(c), n: 2, size: 0.55 }, summoner: { bit: (c) => S.spark4(c), n: 3, size: 0.6 },
+  hedgehog: { long: 0.6, thin: 0.75 }, vance: { long: 1.35, bit: () => S.spark4('#fff0b0'), n: 2, size: 0.55 }, lyra: { bit: () => S.ice(), n: 3, size: 0.42 }, kaelith: { bit: () => flameSprite(), n: 4, size: 0.85, back: 34 }, orin: { bit: () => S.coin('#ffd94a'), n: 2, size: 0.5 }, tinker7: { bit: (c) => S.spark4(c), n: 3, size: 0.5 }
+};
+const PLAIN = {};
+const POWER = [1, 1.14, 1.3];
+
 function renderProjectiles(ctx, state, trailColor, view) {
-  const rich = view.quality !== 'low';
+  const rich = view.quality !== 'low', crowd = state.projectiles.length, extras = !rich || crowd > 130 ? 0 : crowd > 70 ? 1 : 4;
+  // The fuller the field, the smaller each shot and the shorter its streak: enemies and road come first
+  const room = 1 - 0.36 * clamp01((crowd - 60) / 160);
   for (const p of state.projectiles) {
+    const own = styleOf(p.ownerRef);
     if (p.isFlamePuff) {
-      const t = clamp01(1 - p.life / Math.max(0.05, p.maxLife || 0.5));
-      if (rich) put(ctx, glow('#ff8a2e'), p.x, p.y, p.r * 1.7 / 16, 0, 0.55 * (1 - t));
-      if (t < 0.7) put(ctx, S.puff(t < 0.28 ? '#ffd24a' : '#ff8426'), p.x, p.y, p.r / 13, p.id + t * 3, 0.95 * (1 - t));
-      if (rich && t > 0.45) put(ctx, S.puff('#6f6470'), p.x, p.y - 4, p.r / 13, p.id - t * 2, 0.42 * (1 - t) * 2);
+      // The hotter the path, the brighter the heart of the flame
+      const t = clamp01(1 - p.life / Math.max(0.05, p.maxLife || 0.5)), hot = own ? own.p : 0, c = own && own.path >= 0 ? own.c : '#ff8426';
+      if (rich && crowd < 90) put(ctx, glow(c), p.x, p.y, p.r * 1.7 / 16, 0, 0.42 * (1 - t));
+      if (t < 0.7) put(ctx, S.puff(t < 0.2 + hot * 0.08 ? (hot > 1 ? '#fff3c0' : '#ffd24a') : c), p.x, p.y, p.r / 13 * (1 + hot * 0.08), p.id + t * 3, 0.95 * (1 - t));
+      if (rich && hot && t > 0.15 && t < 0.75 && p.id % 2) put(ctx, flameSprite(), p.x, p.y - t * 8, 0.8 + hot * 0.25, 0, 1 - t);
+      if (rich && t > 0.45) put(ctx, S.puff('#6f6470'), p.x, p.y - 4, p.r / 13, p.id - t * 2, 0.36 * (1 - t) * 2);
       continue;
     }
-    const k = Math.max(0.72, (p.r || 4.5) / 5.4) * view.unitK, col = TRAIL[p.dmgType] || trailColor || p.color;
+    const kind = own && (p.look === 'cannonball' ? 'shell' : own.id), pic = own && shotPicture(own, kind), wake = (own && WAKE[own.id]) || PLAIN;
+    const k = Math.max(0.72, (p.r || 4.5) / 5.4) * view.unitK * (own ? POWER[own.p] : 1) * room, col = own ? own.c : TRAIL[p.dmgType] || trailColor || p.color;
     ctx.save();
     ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
-    trail(ctx, Math.min(46, 16 + (p.speed || 300) * 0.045) * k, 5.2 * k, col, 0.85);
-    const shot = shotOf(p);
-    if (shot) {
-      if (rich && TRAIL[p.dmgType]) put(ctx, glow(col), 0, 0, 0.72 * k, 0, 0.5);
-      const spin = SPINS[shot.kind];
-      put(ctx, shot.pic, 0, 0, k, spin ? view.time * spin + p.id : 0);
+    const long = Math.min(52, 16 + (p.speed || 300) * 0.045) * k * (wake.long || 1), wide = 5.2 * k * (wake.thin || 1);
+    trail(ctx, long * room, wide, col, 0.85 * room);
+    if (own?.p === 2) trail(ctx, long * 0.72, wide * 0.5, own.asc ? '#ffd75a' : '#ffffff', 0.8);
+    if (pic) {
+      if (extras && wake.bit) {
+        const n = Math.min(extras, wake.n - (own.p ? 0 : 1)), back = (wake.back || 26) * k, bit = wake.bit(own.c);
+        for (let i = 0; i < n; i++) { const q = (view.time * 2.6 + p.id * 0.37 + i / n) % 1; put(ctx, bit, -7 - q * back, Math.sin(p.id * 7 + i * 5) * (1.5 + q * 5) * k, wake.size * k * (1.1 - q * 0.6), p.id + i + q * 3, 1 - q); }
+      } else if (extras && wake.ghost) for (let i = 1; i <= wake.ghost; i++) put(ctx, pic, -i * 9 * k, 0, k * (1 - i * 0.12), view.time * 16 + p.id - i * 0.5, 0.4 / i);
+      const spin = shotTurns(kind);
+      put(ctx, pic, 0, 0, k, spin ? view.time * spin + p.id : 0);
     } else if (ORB[p.dmgType]) {
       if (rich) put(ctx, glow(col), 0, 0, 0.72 * k, 0, 0.6);
       put(ctx, ORB[p.dmgType](), 0, 0, k, p.dmgType === 'voltaic' ? view.time * 14 + p.id : 0);
@@ -275,10 +192,12 @@ function renderBeams(ctx, state, view) {
   const rich = view.quality !== 'low', tick = Math.floor(state.matchTime * 24);
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const b of state.beams) {
+    const own = claimed(state, b);
+    if (own && drawOwnBeam(ctx, b, own, state, view)) continue;
     const a = clamp01(b.life / 0.11), dx = b.x2 - b.x1, dy = b.y2 - b.y1, len = Math.hypot(dx, dy) || 1;
     const seed = b.x2 * 0.37 + b.y2 * 0.11 + tick;
     if (b.chain) {
-      boltPath(ctx, b.x1, b.y1, b.x2, b.y2, seed); strokeBolt(ctx, b.width, b.color, a);
+      boltPath(ctx, b.x1, b.y1, b.x2, b.y2, seed); strokeBolt(ctx, Math.min(3.6, b.width), b.color, a); // never as wide as the road
       if (rich) {
         // Forks peel off toward the ground
         for (let i = 0; i < 2; i++) { const q = 0.35 + rnd(seed + i * 9) * 0.45, r = 16 + rnd(seed + i * 5) * 22, an = Math.atan2(dy, dx) + (i ? 1 : -1) * (0.5 + rnd(seed + i) * 0.7), sx = b.x1 + dx * q, sy = b.y1 + dy * q; boltPath(ctx, sx, sy, sx + Math.cos(an) * r, sy + Math.sin(an) * r, seed + i * 17); strokeBolt(ctx, b.width * 0.5, b.color, a * 0.8); }
@@ -315,17 +234,20 @@ function renderBeams(ctx, state, view) {
 }
 
 // ---------- Composite blasts ----------
-function boom(ctx, x, y, r, t, seed, color) {
+/** see: how solid it is, less than 1 where blasts pile up on each other. */
+/** Many blasts at once share one cloud: less smoke each, so the road never disappears behind it. */
+let thin = 1;
+function boom(ctx, x, y, r, t, seed, color, see = 1) {
   if (t <= 0 || t >= 1) return;
   // Smoke first so the fireball sits on top of it
-  if (t > 0.08) for (let i = 0; i < 6; i++) {
+  if (t > 0.08) for (let i = 0; i < (thin < 1 ? 3 : 6); i++) {
     const a = i * 1.047 + seed, d = r * (0.2 + 0.52 * easeOut(t)) * (0.7 + rnd(seed + i) * 0.5);
-    put(ctx, S.puff(i % 2 ? '#8d8290' : '#b9adb0'), x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - t * t * 20, (r / 30) * (0.45 + t * 0.75), a + t, Math.min(0.82, (1 - t) * 1.2));
+    put(ctx, S.puff(i % 2 ? '#8d8290' : '#b9adb0'), x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8 - t * t * 20, (r / 30) * (0.45 + t * 0.75), a + t, Math.min(r > 45 ? 0.5 : 0.72, (1 - t) * 1.1) * see * thin);
   }
   if (t < 0.42) {
     const q = t / 0.42;
-    put(ctx, glow('#ffb52e'), x, y, (r * 1.7) / 16, 0, 1 - q);
-    put(ctx, S.blast(color), x, y, (r / 19) * (0.45 + 0.6 * easeOut(q)), seed + q * 0.5, 1 - q * q * q);
+    put(ctx, glow('#ffb52e'), x, y, (r * 1.7) / 16, 0, (1 - q) * see * thin * thin);
+    put(ctx, S.blast(color), x, y, (r / 19) * (0.45 + 0.6 * easeOut(q)), seed + q * 0.5, (1 - q * q) * see * (thin < 1 ? 0.7 : 1));
     ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 2.6 * (1 - q); ctx.globalAlpha = 1 - q; ctx.beginPath();
     for (let i = 0; i < 7; i++) { const a = i * 0.9 + seed, d = r * (0.5 + easeOut(q) * 0.85); ctx.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d); ctx.lineTo(x + Math.cos(a) * (d + r * 0.2), y + Math.sin(a) * (d + r * 0.2)); }
     ctx.stroke(); ctx.globalAlpha = 1;
@@ -334,7 +256,7 @@ function boom(ctx, x, y, r, t, seed, color) {
 }
 
 const FX = {
-  boom: (ctx, f, t) => boom(ctx, f.x, f.y, f.r, t, f.seed, f.color),
+  boom: (ctx, f, t) => boom(ctx, f.x, f.y, f.r, t, f.seed, f.color, f.see),
   frost(ctx, f, t) {
     const n = f.r > 30 ? 9 : 6, d = f.r * (0.15 + 0.72 * easeOut(t));
     put(ctx, S.puff('#d8f6ff'), f.x, f.y, (f.r / 15) * (0.5 + t * 0.7), f.seed, (1 - t) * 0.6);
@@ -343,7 +265,7 @@ const FX = {
     shockwave(ctx, f.x, f.y, f.r, t * 1.6, f.color, 4);
   },
   acid(ctx, f, t) {
-    put(ctx, S.splat(f.color), f.x, f.y, (f.r / 17) * (0.35 + 0.65 * easeOut(clamp01(t * 2.4))), f.seed, t < 0.45 ? 0.9 : 0.9 * (1 - (t - 0.45) / 0.55));
+    put(ctx, S.splat(f.color), f.x, f.y, (f.r / 17) * (0.35 + 0.65 * easeOut(clamp01(t * 2.4))), f.seed, (t < 0.3 ? 0.78 : 0.78 * (1 - (t - 0.3) / 0.7)) * (f.see ?? 1));
     for (let i = 0; i < 7; i++) { const a = i * 0.9 + f.seed, d = f.r * 1.15 * easeOut(t) * (0.6 + rnd(f.seed + i) * 0.6); put(ctx, S.drop(f.color), f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.8 - Math.sin(t * Math.PI) * 13, (1 - t) * Math.min(1.3, f.r / 26 + 0.25)); }
   },
   arcane(ctx, f, t) {
@@ -400,22 +322,45 @@ export function renderEffects(ctx, state, trailColor, view) {
   renderStrikes(ctx, state, view);
 
   for (const r of state.rings) {
+    const pulse = claimed(state, r);
+    if (pulse) { drawPulse(ctx, r, pulse.s, view); continue; }
     const t = 1 - r.life / r.maxLife;
     ctx.fillStyle = r.color; ctx.globalAlpha = (1 - t) * 0.09; ctx.beginPath(); ctx.arc(r.x, r.y, r.r * easeOut(t), 0, TAU); ctx.fill();
     ctx.globalAlpha = 1; shockwave(ctx, r.x, r.y, r.r, Math.max(0.02, t), r.color, Math.min(6, 2.6 + r.r * 0.018));
   }
+  drawPops(ctx, state);
 
-  for (const f of state.fx) { ctx.globalAlpha = 1; FX[f.kind]?.(ctx, f, clamp01(1 - f.life / f.maxLife)); }
+  const all = state.fx;
+  let blasts = 0;
+  for (const f of all) if (f.kind === 'boom') blasts++;
+  thin = blasts > 3 ? 0.5 : 1;
+  for (let i = 0; i < all.length; i++) {
+    const f = all[i], own = claimed(state, f), t = clamp01(1 - f.life / f.maxLife);
+    ctx.globalAlpha = 1;
+    let see = 1;
+    if (own) {
+      // Under rapid fire only the newest blast is drawn in full, and even that one lets the road show through
+      let under = false, over = false;
+      for (let j = 0; j < all.length && !under; j++) { const o = all[j]; if (o === f || !claimed(state, o) || Math.hypot(o.x - f.x, o.y - f.y) > (o.r + f.r) * 0.6) continue; if (j > i) under = true; else over = true; }
+      if (under && t > 0.12) { shockwave(ctx, f.x, f.y, f.r, t * 1.6, own.s.c, 3); continue; }
+      if (over) see = 0.6;
+    }
+    FX[f.kind]?.(ctx, own ? { x: f.x, y: f.y, r: f.r, seed: f.seed, color: own.s.c, see } : f, t);
+    // The owner's mark stands in the middle of its blast
+    if (own && t < 0.5) { const q = t * 2; put(ctx, hitPicture(own.s), f.x, f.y, Math.min(blasts > 3 ? 1 : 1.6, Math.max(0.75, f.r / 42)) * (0.6 + 0.45 * easeOut(q)), 0, 1 - q * q * q); }
+  }
   ctx.globalAlpha = 1;
   renderBeams(ctx, state, view);
 
   for (const p of state.particles) {
     const a = clamp01(p.life / Math.max(0.05, p.maxLife));
-    if (p.shape === 'burst') put(ctx, S.burst(p.color), p.x, p.y, (p.size / 17) * (1.15 - a * 0.55), p.rot, a < 0.4 ? a * 2.5 : 1);
+    if (p.shape === 'burst') put(ctx, S.burst(p.color), p.x, p.y, (p.size / 17) * (1.15 - a * 0.55) * 0.8, p.rot, a < 0.4 ? a * 2.5 : 1);
     else if (p.shape === 'shard') put(ctx, S.shard(p.color), p.x, p.y, (p.size / 4.4) * (0.45 + a * 0.55), p.rot, Math.min(1, a * 2.2));
     else if (p.shape === 'spark') { const l = 0.055; ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = p.size * 0.85; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * l, p.y - p.vy * l); ctx.stroke(); ctx.globalAlpha = 1; }
     else put(ctx, S.drop(p.color), p.x, p.y, (p.size / 4.6) * (0.4 + a * 0.6), 0, a);
   }
+  drawHits(ctx, state, view);
+  drawCasts(ctx, state, view);
   ctx.restore();
 }
 
