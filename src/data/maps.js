@@ -1,42 +1,67 @@
-// The 12 maps.
+// The 12 maps. Six of them are featured: they have bent roads, landmarks and scenery of their own (render/Scenery.js).
+
+/**
+ * A road through these corners, each [x, y, radius]. A radius bends the corner into an arc,
+ * so what walks on the road turns exactly where the road is drawn to turn.
+ */
+function road(...pts) {
+  const out = [];
+  pts.forEach(([x, y, r = 0], i) => {
+    const a = pts[i - 1], b = pts[i + 1];
+    if (!r || !a || !b) { out.push({ x, y }); return; }
+    const la = Math.hypot(a[0] - x, a[1] - y), lb = Math.hypot(b[0] - x, b[1] - y);
+    const ax = (a[0] - x) / la, ay = (a[1] - y) / la, bx = (b[0] - x) / lb, by = (b[1] - y) / lb;
+    const half = Math.acos(Math.max(-1, Math.min(1, ax * bx + ay * by))) / 2, cut = Math.min(r / Math.tan(half), la * 0.5, lb * 0.5), rad = cut * Math.tan(half);
+    const mx = ax + bx, my = ay + by, ml = Math.hypot(mx, my), cx = x + (mx / ml) * rad / Math.sin(half), cy = y + (my / ml) * rad / Math.sin(half);
+    const from = Math.atan2(y + ay * cut - cy, x + ax * cut - cx);
+    let turn = Math.atan2(y + by * cut - cy, x + bx * cut - cx) - from;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    const n = Math.max(2, Math.ceil(Math.abs(turn) / 0.2));
+    for (let k = 0; k <= n; k++) { const q = from + turn * k / n; out.push({ x: +(cx + Math.cos(q) * rad).toFixed(2), y: +(cy + Math.sin(q) * rad).toFixed(2) }); }
+  });
+  return out;
+}
 
 export const MAPS = [
   // ================= BEGINNER (3) =================
   {
-    id: 'sunlit_gate', name: 'Sunlit Gate', tier: 'Beginner', biome: 'meadow', weather: 'pollen',
+    id: 'sunlit_gate', name: 'Sunlit Gate', tier: 'Beginner', biome: 'meadow', featured: true, weather: 'pollen',
     bg: '#5ca84c', bgAccent: '#468a38', bgLight: '#7ac460',
     pathOuter: '#996f43', pathInner: '#e6cb99', trackWidth: 44,
-    water: { x: 715, y: 420, rx: 92, ry: 60 },
-    paths: [[
-      { x: -24, y: 145 }, { x: 265, y: 145 }, { x: 265, y: 455 }, { x: 115, y: 455 },
-      { x: 115, y: 275 }, { x: 540, y: 275 }, { x: 540, y: 120 }, { x: 820, y: 120 },
-      { x: 820, y: 290 }, { x: 430, y: 290 }, { x: 430, y: 500 }, { x: 985, y: 500 }
-    ]],
-    elevatedPads: [{ x: 355, y: 195, r: 26 }, { x: 675, y: 205, r: 26 }],
+    water: { x: 814, y: 416, rx: 120, ry: 67 },
+    paths: [road(
+      [-24, 165], [284, 165, 34], [284, 312, 34], [82, 312, 34], [82, 530, 38], [448, 530, 38], [448, 152, 38],
+      [880, 152, 38], [880, 300, 38], [638, 300, 34], [638, 530, 38], [985, 530]
+    )],
+    elevatedPads: [{ x: 362, y: 206, r: 26 }, { x: 690, y: 223, r: 26 }],
     obstacles: [
-      { id: 'ob1', x: 685, y: 195, r: 0, hidden: true },
-      { id: 'sg_rock1', x: 355, y: 380, r: 24, cost: 120, salvageGold: 90, label: 'Moss Boulder' },
-      { id: 'sg_rock2', x: 590, y: 190, r: 22, cost: 140, salvageGold: 110, label: 'Old Cairn' }
-    ].filter(o => !o.hidden),
-    trees: [{ x: 65, y: 65, r: 22 }, { x: 445, y: 68, r: 22 }, { x: 900, y: 78, r: 24 }, { x: 905, y: 375, r: 24 }, { x: 58, y: 535, r: 24 }],
+      { id: 'sg_rock1', x: 200, y: 420, r: 24, cost: 120, salvageGold: 90, label: 'Moss Boulder' },
+      { id: 'sg_rock2', x: 545, y: 250, r: 22, cost: 140, salvageGold: 110, label: 'Old Cairn' }
+    ],
+    trees: [
+      { x: 362, y: 414, r: 41, kind: 'belltower', label: 'The bell tower' }, { x: 906, y: 76, r: 50, kind: 'windmill', label: 'The windmill' }, { x: 32, y: 430, r: 27, kind: 'cottage', label: 'The cottage' },
+      { x: 42, y: 240, r: 22 }, { x: 352, y: 66, r: 20 }, { x: 640, y: 72, r: 21 }, { x: 934, y: 236, r: 20 }
+    ],
     mechanic: { id: 'sun_bell', name: 'Sun Bell', cd: 28, desc: 'Rings the gate bell. Towers fire 20% faster and see stealth for 6s.' }
   },
   {
-    id: 'amber_bridge', name: 'Amber Riverbank', tier: 'Beginner', biome: 'river', weather: 'pollen',
+    id: 'amber_bridge', name: 'Amber Riverbank', tier: 'Beginner', biome: 'river', featured: true, weather: 'pollen',
     bg: '#55a659', bgAccent: '#3d8244', bgLight: '#76c473',
     pathOuter: '#8d6e4c', pathInner: '#ead5ac', trackWidth: 44,
-    water: { x: 480, y: 300, rx: 86, ry: 210 },
-    paths: [[
-      { x: -24, y: 115 }, { x: 315, y: 115 }, { x: 315, y: 230 }, { x: 660, y: 230 },
-      { x: 660, y: 115 }, { x: 860, y: 115 }, { x: 860, y: 470 }, { x: 635, y: 470 },
-      { x: 635, y: 375 }, { x: 250, y: 375 }, { x: 250, y: 510 }, { x: 985, y: 510 }
-    ]],
-    elevatedPads: [{ x: 185, y: 245, r: 26 }, { x: 760, y: 300, r: 26 }],
+    water: { x: 480, y: 300, rx: 88, ry: 430 },
+    paths: [road(
+      [-24, 155], [320, 155, 50], [320, 262, 50], [650, 262, 54], [650, 152, 54], [866, 152, 60], [866, 405, 60],
+      [105, 405, 58], [105, 530, 58], [985, 530]
+    )],
+    elevatedPads: [{ x: 752, y: 304, r: 26 }, { x: 340, y: 334, r: 26 }],
     obstacles: [
-      { id: 'ab_crate', x: 155, y: 425, r: 24, cost: 130, salvageGold: 135, label: 'Timber Wreck' },
-      { id: 'ab_stone', x: 745, y: 170, r: 22, cost: 150, salvageGold: 110, label: 'River Stone' }
+      { id: 'ab_crate', x: 244, y: 467, r: 24, cost: 130, salvageGold: 135, label: 'Timber Wreck' },
+      { id: 'ab_stone', x: 758, y: 222, r: 22, cost: 150, salvageGold: 110, label: 'River Stone' }
     ],
-    trees: [{ x: 68, y: 60, r: 22 }, { x: 910, y: 65, r: 24 }, { x: 70, y: 540, r: 24 }, { x: 915, y: 410, r: 20 }],
+    trees: [
+      { x: 624, y: 333, r: 40, kind: 'mill', label: 'The mill' }, { x: 84, y: 238, r: 38, kind: 'barn', label: 'The barn' }, { x: 42, y: 466, r: 30, kind: 'fishhut', label: 'The fishing hut' },
+      { x: 926, y: 462, r: 20 }, { x: 920, y: 80, r: 25 }, { x: 46, y: 348, r: 20 }, { x: 646, y: 74, r: 21 }
+    ],
     mechanic: { id: 'waterwheel', name: 'Mill Sluice', cd: 26, desc: 'Opens the sluice. Enemies slow by 45% and you collect 65 gold.' }
   },
   {
@@ -84,38 +109,43 @@ export const MAPS = [
     mechanic: { id: 'quarry_gate', name: 'Switch Gate', cd: 10, desc: 'Throws the track switch to the next lane and stuns every enemy for 1s.' }
   },
   {
-    id: 'frost_canyon', name: 'Frostspine Canyon', tier: 'Intermediate', biome: 'alpine', weather: 'snow',
+    id: 'frost_canyon', name: 'Frostspine Canyon', tier: 'Intermediate', biome: 'alpine', featured: true, weather: 'snow',
     bg: '#b8d7e8', bgAccent: '#90b6cc', bgLight: '#deeff8',
     pathOuter: '#5b7e96', pathInner: '#edf6fc', trackWidth: 42,
-    water: { x: 185, y: 450, rx: 80, ry: 55 },
-    paths: [[
-      { x: -24, y: 120 }, { x: 480, y: 120 }, { x: 480, y: 245 }, { x: 145, y: 245 },
-      { x: 145, y: 365 }, { x: 815, y: 365 }, { x: 815, y: 170 }, { x: 640, y: 170 },
-      { x: 640, y: 500 }, { x: 985, y: 500 }
-    ]],
-    elevatedPads: [{ x: 320, y: 182, r: 25 }, { x: 725, y: 265, r: 25 }],
+    water: { x: 96, y: 278, rx: 132, ry: 80 },
+    paths: [road(
+      [-24, 152], [300, 152, 60], [424, 264, 60], [640, 264, 60], [760, 152, 60], [878, 152, 62], [878, 382, 62],
+      [280, 382, 60], [146, 450, 50], [146, 528, 46], [985, 528]
+    )],
+    elevatedPads: [{ x: 768, y: 264, r: 26 }, { x: 532, y: 323, r: 24 }],
     obstacles: [
-      { id: 'fc_ice1', x: 390, y: 465, r: 24, cost: 180, salvageGold: 125, label: 'Glacier Spire' },
-      { id: 'fc_ice2', x: 540, y: 460, r: 22, cost: 180, salvageGold: 125, label: 'Frost Cairn' }
+      { id: 'fc_ice1', x: 286, y: 455, r: 22, cost: 180, salvageGold: 125, label: 'Glacier Spire' },
+      { id: 'fc_ice2', x: 334, y: 284, r: 22, cost: 180, salvageGold: 125, label: 'Frost Cairn' }
     ],
-    trees: [{ x: 72, y: 62, r: 22 }, { x: 905, y: 78, r: 24 }, { x: 905, y: 385, r: 22 }],
+    trees: [
+      { x: 903, y: 58, r: 50, kind: 'cornice', label: 'The snow peak' }, { x: 536, y: 104, r: 66, kind: 'ridge', label: 'The ridge' }, { x: 58, y: 462, r: 40, kind: 'hut', label: 'The hut' },
+      { x: 46, y: 562, r: 20 }, { x: 630, y: 138, r: 22 }, { x: 440, y: 150, r: 21 }, { x: 934, y: 452, r: 22 }, { x: 560, y: 456, r: 18 }
+    ],
     mechanic: { id: 'avalanche', name: 'Avalanche', cd: 34, desc: 'Buries the canyon in snow. Everything but bosses freezes for 3.2s.' }
   },
   {
-    id: 'clockwork_plaza', name: 'Clockwork Plaza', tier: 'Intermediate', biome: 'brass', weather: 'sparks',
+    id: 'clockwork_plaza', name: 'Clockwork Plaza', tier: 'Intermediate', biome: 'brass', featured: true, weather: 'sparks',
     bg: '#8a8272', bgAccent: '#6b6457', bgLight: '#aba28f',
     pathOuter: '#543c21', pathInner: '#d8b982', trackWidth: 42,
-    water: { x: 480, y: 300, rx: 58, ry: 58 },
-    paths: [[
-      { x: -24, y: 220 }, { x: 205, y: 220 }, { x: 205, y: 95 }, { x: 755, y: 95 },
-      { x: 755, y: 505 }, { x: 205, y: 505 }, { x: 205, y: 380 }, { x: 985, y: 380 }
-    ]],
-    elevatedPads: [{ x: 335, y: 240, r: 27 }, { x: 625, y: 240, r: 27 }, { x: 335, y: 440, r: 24 }],
+    water: { x: 480, y: 273, rx: 102, ry: 74 },
+    paths: [road(
+      [-24, 248], [168, 248, 30], [272, 150, 50], [696, 150, 50], [806, 254, 50], [806, 410, 50], [696, 530, 50], [276, 530, 50],
+      [158, 448, 40], [158, 396, 26], [985, 396]
+    )],
+    elevatedPads: [{ x: 741, y: 330, r: 26 }, { x: 314, y: 463, r: 25 }, { x: 236, y: 330, r: 25 }],
     obstacles: [
-      { id: 'cp_gear1', x: 625, y: 440, r: 24, cost: 200, salvageGold: 165, label: 'Seized Piston' },
-      { id: 'cp_gear2', x: 875, y: 215, r: 24, cost: 190, salvageGold: 155, label: 'Brass Crate' }
+      { id: 'cp_gear1', x: 684, y: 462, r: 22, cost: 200, salvageGold: 165, label: 'Seized Piston' },
+      { id: 'cp_gear2', x: 886, y: 308, r: 24, cost: 190, salvageGold: 155, label: 'Brass Crate' }
     ],
-    trees: [{ x: 72, y: 80, r: 20 }, { x: 895, y: 80, r: 20 }, { x: 75, y: 525, r: 20 }],
+    trees: [
+      { x: 886, y: 98, r: 66, kind: 'workshop', label: 'The workshop' }, { x: 64, y: 522, r: 54, kind: 'boiler', label: 'The boiler house' },
+      { x: 896, y: 520, r: 48, kind: 'townhouse', label: 'The town house' }, { x: 60, y: 326, r: 20 }, { x: 796, y: 534, r: 18 }, { x: 70, y: 176, r: 20 }
+    ],
     mechanic: { id: 'steam_vent', name: 'Steam Surge', cd: 30, desc: 'Vents hot steam that takes 60% off every shield and burns every enemy.' }
   },
 
@@ -155,41 +185,49 @@ export const MAPS = [
     mechanic: { id: 'solar_lens', name: 'Solar Lens', cd: 36, desc: 'Turns a sunbeam on the strongest enemy for heavy arcane damage.' }
   },
   {
-    id: 'obsidian_caldera', name: 'Obsidian Caldera', tier: 'Advanced', biome: 'volcano', weather: 'embers',
+    id: 'obsidian_caldera', name: 'Obsidian Caldera', tier: 'Advanced', biome: 'volcano', featured: true, weather: 'embers',
     bg: '#4e3c3c', bgAccent: '#362727', bgLight: '#6e524a',
     pathOuter: '#c2541d', pathInner: '#593d3b', trackWidth: 40,
-    water: { x: 480, y: 300, rx: 88, ry: 72, lava: true },
-    paths: [[
-      { x: -24, y: 295 }, { x: 225, y: 295 }, { x: 225, y: 115 }, { x: 725, y: 115 },
-      { x: 725, y: 485 }, { x: 225, y: 485 }, { x: 225, y: 305 }, { x: 105, y: 305 },
-      { x: 105, y: 550 }, { x: 985, y: 550 }
-    ]],
-    elevatedPads: [{ x: 325, y: 205, r: 26 }, { x: 635, y: 395, r: 26 }],
+    water: { x: 510, y: 298, rx: 104, ry: 86, lava: true },
+    paths: [road(
+      [-24, 463], [345, 463, 60], [630, 178, 60], [786, 178, 60], [878, 268, 60], [878, 348, 60], [786, 438, 60], [655, 438, 60],
+      [367, 150, 60], [186, 150, 60], [92, 240, 60], [92, 545, 46], [985, 545]
+    )],
+    elevatedPads: [{ x: 788, y: 308, r: 27 }, { x: 156, y: 404, r: 26 }],
     obstacles: [
-      { id: 'oc_vent1', x: 325, y: 395, r: 24, cost: 240, salvageGold: 185, label: 'Sulfur Crust' },
-      { id: 'oc_vent2', x: 855, y: 260, r: 24, cost: 240, salvageGold: 185, label: 'Obsidian Shard' }
+      { id: 'oc_vent1', x: 226, y: 252, r: 24, cost: 240, salvageGold: 185, label: 'Sulfur Crust' },
+      { id: 'oc_vent2', x: 524, y: 456, r: 22, cost: 240, salvageGold: 185, label: 'Obsidian Shard' }
     ],
-    trees: [{ x: 85, y: 78, r: 22 }, { x: 885, y: 80, r: 22 }],
+    trees: [
+      { x: 878, y: 90, r: 74, kind: 'volcano', label: 'The volcano' }, { x: 34, y: 338, r: 34, kind: 'spires', label: 'The basalt columns' }, { x: 512, y: 96, r: 48, kind: 'spires', label: 'The basalt columns' },
+      { x: 690, y: 100, r: 21 }, { x: 928, y: 462, r: 22 }
+    ],
     mechanic: { id: 'eruption', name: 'Caldera Vent', cd: 38, desc: 'Sets every enemy on the ground alight.' }
   },
 
   // ================= EXPERT (3) =================
   {
-    id: 'tri_bastion', name: 'Tri-Gate Citadel', tier: 'Expert', biome: 'citadel', weather: 'rain',
+    id: 'tri_bastion', name: 'Tri-Gate Citadel', tier: 'Expert', biome: 'citadel', featured: true, weather: 'rain',
     bg: '#59636e', bgAccent: '#424a54', bgLight: '#778491',
     pathOuter: '#333b45', pathInner: '#b5aa94', trackWidth: 38,
-    water: { x: 480, y: 525, rx: 110, ry: 42 },
+    water: { x: 650, y: 655, rx: 490, ry: 172 },
     paths: [
-      [{ x: -24, y: 110 }, { x: 420, y: 110 }, { x: 420, y: 300 }, { x: 985, y: 300 }],
-      [{ x: -24, y: 300 }, { x: 985, y: 300 }],
-      [{ x: -24, y: 465 }, { x: 420, y: 465 }, { x: 420, y: 300 }, { x: 985, y: 300 }]
+      road([-24, 150], [336, 150, 60], [440, 232, 50], [440, 300, 40], [610, 300, 60], [700, 212, 60], [985, 212]),
+      road([-24, 300], [610, 300, 60], [700, 212, 60], [985, 212]),
+      road([-24, 464], [330, 464, 60], [440, 378, 50], [440, 300, 40], [610, 300, 60], [700, 212, 60], [985, 212])
     ],
-    elevatedPads: [{ x: 580, y: 205, r: 28 }, { x: 580, y: 395, r: 28 }],
+    elevatedPads: [{ x: 562, y: 226, r: 27 }, { x: 560, y: 374, r: 27 }],
     obstacles: [
-      { id: 'tb_wall1', x: 240, y: 205, r: 24, cost: 260, salvageGold: 190, label: 'Rubble Barricade' },
-      { id: 'tb_wall2', x: 240, y: 385, r: 24, cost: 260, salvageGold: 190, label: 'Rubble Barricade' }
+      { id: 'tb_wall1', x: 240, y: 226, r: 24, cost: 260, salvageGold: 190, label: 'Rubble Barricade' },
+      { id: 'tb_wall2', x: 240, y: 382, r: 24, cost: 260, salvageGold: 190, label: 'Rubble Barricade' }
     ],
-    trees: [{ x: 875, y: 75, r: 20 }, { x: 875, y: 505, r: 20 }],
+    trees: [
+      { x: 936, y: 346, r: 26, kind: 'wall', label: 'The wall' }, { x: 936, y: 474, r: 26, kind: 'wall', label: 'The wall' }, { x: 936, y: 92, r: 24, kind: 'wall', label: 'The wall' },
+      { x: 912, y: 146, r: 42, kind: 'bastion', label: 'The wall' }, { x: 912, y: 284, r: 42, kind: 'bastion', label: 'The wall' }, { x: 912, y: 408, r: 42, kind: 'bastion', label: 'The wall' },
+      { x: 905, y: 46, r: 46, kind: 'keep', label: 'The keep' },
+      { x: 17, y: 113, r: 17, kind: 'gatepost', label: 'The gate' }, { x: 17, y: 187, r: 17, kind: 'gatepost', label: 'The gate' }, { x: 17, y: 263, r: 17, kind: 'gatepost', label: 'The gate' }, { x: 17, y: 337, r: 17, kind: 'gatepost', label: 'The gate' }, { x: 17, y: 427, r: 17, kind: 'gatepost', label: 'The gate' }, { x: 17, y: 501, r: 17, kind: 'gatepost', label: 'The gate' },
+      { x: 48, y: 226, r: 22, kind: 'brazier', label: 'The brazier' }, { x: 48, y: 382, r: 22, kind: 'brazier', label: 'The brazier' }, { x: 772, y: 92, r: 30, kind: 'statue', label: 'The statue' }
+    ],
     mechanic: { id: 'bastion_mortar', name: 'Wall Barrage', cd: 36, desc: 'The wall cannons shell and stun enemies at all 3 gates.' }
   },
   {

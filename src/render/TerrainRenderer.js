@@ -4,6 +4,7 @@
 import { WORLD } from '../config/balance.js';
 import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, OUTLINE, FONT } from './SpriteKit.js';
 import { distToSegment as segInfo } from '../engine/PathSystem.js';
+import { SCENES, paintLandmark } from './Scenery.js';
 
 const W = WORLD.WIDTH, H = WORLD.HEIGHT;
 const distToSegment = (...a) => segInfo(...a).d;
@@ -23,6 +24,7 @@ const BIOMES = {
   conduit: { ground: ['#4d7fa6', '#33608c', '#224470'], road: ['#1f3654', '#6f93b4', '#9dbdd8'], leaf: ['#1f8f9a', '#35c4c0', '#9dfff0'], tree: 'crystal', deco: 'circuit', deco2: ['#5ff5e4', '#ffe14f', '#8fd4ff'], glow: '#7dfff0' },
   eclipse: { ground: ['#7a5596', '#573c7c', '#38285c'], road: ['#2a1f44', '#8f78a8', '#b9a2cc'], leaf: ['#5a2f8a', '#8a4fc4', '#e0a4ff'], tree: 'crystal', deco: 'lava', deco2: ['#ffb52e', '#c98bff', '#ff7a4a'], glow: '#ffc86a' }
 };
+const stillQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 const DARK_BIOMES = new Set(['volcano', 'eclipse', 'conduit', 'bayou']);
 
 function insideWaterEllipse(w, x, y, pad = 0) {
@@ -106,7 +108,9 @@ export class TerrainRenderer {
   buildCache(map) {
     if (typeof document === 'undefined') return;
     this.cacheKey = `${map.id}@${this.scale}`;
-    this.biome = BIOMES[map.biome] || BIOMES.meadow;
+    const scene = this.scene = SCENES[map.id] || null; // only the featured maps have one
+    this.biome = { ...(BIOMES[map.biome] || BIOMES.meadow), ...scene?.look };
+    this.firedAt = -99; this.lastFlash = 0;
     const B = this.biome;
     const c = this.cacheCanvas || document.createElement('canvas');
     c.width = Math.round(W * this.scale); c.height = Math.round(H * this.scale);
@@ -132,10 +136,11 @@ export class TerrainRenderer {
       for (let k = 0; k < 3; k++) g.ellipse(x + (rand() - 0.5) * r, y + (rand() - 0.5) * r * 0.5, r * (0.5 + rand() * 0.4), r * (0.3 + rand() * 0.25), 0, 0, 7);
       g.fill();
     }
-    this.paintBiomeFloor(g, map, B, rand);
+    if (scene) scene.floor(g, map, rand); else this.paintBiomeFloor(g, map, B, rand);
 
     // 2. Water basin
     if (map.water) this.paintBasin(g, map.water, B);
+    if (scene?.bank) scene.bank(g, map.water, rand);
 
     // 3. Roads: drop shadow, dark rim, packed surface, sunlit crown, pebbles
     const lane = (pts, w, col, dy = 0) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y + dy)); g.stroke(); };
@@ -145,7 +150,9 @@ export class TerrainRenderer {
     for (const p of map.paths) lane(p, tw - 1, shade(B.road[1], -0.12));
     for (const p of map.paths) lane(p, tw - 7, B.road[1], 1);
     for (const p of map.paths) lane(p, tw * 0.45, alpha(B.road[2], 0.55), -1);
+    const dressed = new Set(); // lanes that share a stretch of road dress it once
     for (const pts of map.paths) for (let i = 0; i < pts.length - 1; i++) {
+      if (scene) { const id = `${pts[i].x},${pts[i].y},${pts[i + 1].x},${pts[i + 1].y}`; if (dressed.has(id)) continue; dressed.add(id); }
       const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / (len || 1), uy = (b.y - a.y) / (len || 1);
       for (let d = 8; d < len; d += 11 + rand() * 13) {
         const off = (rand() - 0.5) * (tw - 13), x = a.x + ux * d - uy * off, y = a.y + uy * d + ux * off, r = 1.4 + rand() * 2.8;
@@ -178,14 +185,15 @@ export class TerrainRenderer {
     for (let i = 0; i < 120; i++) {
       const x = 14 + rand() * (W - 28), y = 14 + rand() * (H - 28);
       if (roadGap(x, y) < 10 || insideWaterEllipse(map.water, x, y, 14) || (map.elevatedPads || []).some(p => Math.hypot(p.x - x, p.y - y) < p.r + 10)) continue;
-      if (i % 3 === 0) { this.flowers.push({ x, y, ph: rand() * 6.28, v: i % 9 / 3 | 0 }); continue; }
+      if (scene && (map.trees.some(q => Math.hypot(q.x - x, q.y - y) < q.r + 14) || (scene.fewDeco && i % 3 !== 0 && i % 2))) continue;
+      if (i % 3 === 0) { if (!scene || this.flowers.length < scene.flowers) this.flowers.push({ x, y, ph: rand() * 6.28, v: i % 9 / 3 | 0 }); continue; }
       g.save(); g.translate(x, y);
       if (i % 3 === 1) blit(g, this.tuft(map.biome, B)); else blit(g, this.deco(map.biome, B, i % 5), 0.75 + rand() * 0.5);
       g.restore();
     }
 
     // 6. Tree shadows are static, crowns sway live
-    for (const t of (map.trees || [])) { g.fillStyle = 'rgba(12,24,34,0.3)'; g.beginPath(); g.ellipse(t.x + 8, t.y + t.r * 0.72, t.r * 1.15, t.r * 0.55, 0, 0, 7); g.fill(); }
+    for (const t of (map.trees || [])) { if (t.kind) { paintLandmark(g, t); continue; } g.fillStyle = 'rgba(12,24,34,0.3)'; g.beginPath(); g.ellipse(t.x + 8, t.y + t.r * 0.72, t.r * 1.15, t.r * 0.55, 0, 0, 7); g.fill(); }
 
     // 7. Colored vignette frames the field without dulling it
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.55, W / 2, H / 2, W * 0.66);
@@ -203,14 +211,14 @@ export class TerrainRenderer {
   }
 
   tuft(id, B) {
-    return sprite(`tuft:${id}`, 9, (g) => {
+    return sprite(`tuft:${this.scene?.look ? this.scene.look.ground[0] : id}`, 9, (g) => {
       const cold = id === 'alpine', c = B.leaf;
       for (const [x, h, k] of [[-4, 6, 0], [4, 6.5, 0], [-1.6, 9, 1], [2, 8.5, 1]]) { g.beginPath(); g.moveTo(x * 0.5 - 1.4, 5); g.quadraticCurveTo(x * 0.6, 5 - h * 0.6, x * 1.3, 5 - h); g.quadraticCurveTo(x * 0.9 + 1, 5 - h * 0.4, x * 0.5 + 1.6, 5); g.closePath(); g.fillStyle = k ? (cold ? '#dff6ff' : c[2]) : c[1]; g.fill(); ink(g, 0.9, alpha(shade(c[0], -0.3), 0.8)); }
     });
   }
 
   deco(id, B, v) {
-    return sprite(`deco:${id}:${v}`, 13, (g) => {
+    return sprite(`deco:${this.scene?.look?.deco2 ? this.scene.look.ground[0] : id}:${v}`, 13, (g) => {
       const col = B.deco2[v % 3];
       if (B.deco === 'flower') { for (let k = 0; k < 3; k++) { const x = (k - 1) * 6.5, y = (k % 2) * 5 - 2; for (let i = 0; i < 5; i++) ball(g, x + Math.cos(i * 1.257) * 2.3, y + Math.sin(i * 1.257) * 2.3, 1.7, B.deco2[(v + k) % 3], 0); ball(g, x, y, 1.4, '#ffb52e', 0); } }
       else if (B.deco === 'leaf') { for (let k = 0; k < 3; k++) { g.save(); g.translate((k - 1) * 7, (k % 2) * 6 - 2); g.rotate(k * 1.3 + v); oval(g, 0, 0, 4, 2.2, B.deco2[(k + v) % 3], 0.9); g.restore(); } }
@@ -262,13 +270,15 @@ export class TerrainRenderer {
   }
 
   drawBridges(g, map) {
-    if (!map.water) return;
+    if (!map.water) return false;
     const w = map.water, tw = map.trackWidth || 40, lava = w.lava;
+    let any = false;
     for (const pts of map.paths) for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y);
       let s0 = -1, s1 = -1;
       for (let d = 0; d <= len; d += 4) if (insideWaterEllipse(w, a.x + (b.x - a.x) * d / len, a.y + (b.y - a.y) * d / len, 2)) { if (s0 < 0) s0 = d; s1 = d; }
       if (s0 < 0 || s1 - s0 < 8) continue;
+      any = true;
       g.save(); g.translate(a.x, a.y); g.rotate(Math.atan2(b.y - a.y, b.x - a.x));
       const hw = tw / 2 + 3;
       g.fillStyle = 'rgba(8,22,40,0.3)'; g.fillRect(s0 - 4, -hw + 7, s1 - s0 + 8, hw * 2);
@@ -276,6 +286,7 @@ export class TerrainRenderer {
       for (const y of [-hw, hw]) { g.beginPath(); g.moveTo(s0 - 8, y); g.lineTo(s1 + 8, y); ink(g, 7.5); ink(g, 4, lava ? '#e2a43c' : '#f0b45c'); for (const x of [s0 - 8, s1 + 8]) ball(g, x, y, 5, '#ffd24d', 1.7); }
       g.restore();
     }
+    return any;
   }
 
   // ---------- Per-frame ----------
@@ -286,7 +297,15 @@ export class TerrainRenderer {
     const t = this.time, B = this.biome, rich = quality !== 'low';
     if (this.cacheCanvas) ctx.drawImage(this.cacheCanvas, 0, 0, W, H);
 
+    // What a scene needs to move its parts. Reduced motion holds the scenery still; the device still shows when it fires.
+    if (this.scene) {
+      const flash = state.mapMechFlash || 0, wait = state.mapMechCd > 0 ? Math.min(1, state.mapMechCd / (map.mechanic?.cd || 1)) : 0;
+      if (flash > this.lastFlash) this.firedAt = t;
+      this.lastFlash = flash;
+      this.env = { map, rich, t: stillQuery?.matches ? 2.4 : t, since: t - this.firedAt, ready: wait === 0, wait };
+    }
     if (map.water) this.renderWater(ctx, map, t, rich);
+    if (this.scene) this.scene.live(ctx, this.env);
     if (rich) for (const f of this.flowers) { ctx.save(); ctx.translate(f.x, f.y + 4); ctx.transform(1, 0, Math.sin(t * 1.7 + f.ph + f.x * 0.01) * 0.2, 1, 0, 0); ctx.translate(0, -4); blit(ctx, f.v === 0 ? this.deco(map.biome, B, f.v) : this.tuft(map.biome, B), 1.05); ctx.restore(); }
     this.renderLaneHints(ctx, state, t);
     this.renderGates(ctx, state, t);
@@ -303,21 +322,25 @@ export class TerrainRenderer {
     }
 
     (map.trees || []).forEach((tr, i) => {
-      const s = sprite(`tree:${map.biome}:${i % 2}`, 30, (g) => paintTree(g, B.tree, B.leaf, i));
+      if (tr.kind) return; // landmarks are part of the baked ground
+      const s = sprite(`tree:${this.scene?.look ? map.id : map.biome}:${i % 2}`, 30, (g) => paintTree(g, B.tree, B.leaf, i));
       ctx.save(); ctx.translate(tr.x, tr.y + tr.r * 0.8);
       ctx.transform(1, 0, rich ? Math.sin(t * 1.3 + tr.x * 0.02) * 0.05 + Math.sin(t * 3.1 + i) * 0.012 : 0, 1, 0, 0);
       ctx.translate(0, -tr.r * 0.8);
       if (B.tree === 'crystal' || B.tree === 'mushroom') { ctx.save(); ctx.globalAlpha = 0.45 + Math.sin(t * 1.8 + i) * 0.15; blit(ctx, glow(B.leaf[2]), tr.r * 2 / 16); ctx.restore(); }
       blit(ctx, s, tr.r / 20); ctx.restore();
     });
+    this.scene?.over?.(ctx, this.env);
   }
 
   renderWater(ctx, map, t, rich) {
     const w = map.water;
     ctx.save();
-    ctx.beginPath(); ctx.ellipse(w.x, w.y + 3, w.rx, w.ry, 0, 0, 7); ctx.clip();
+    const own = this.scene?.water;
+    if (!own || rich) { ctx.beginPath(); ctx.ellipse(w.x, w.y + 3, w.rx, w.ry, 0, 0, 7); ctx.clip(); }
     ctx.lineWidth = 2;
-    for (let i = 0; i < 3; i++) {
+    if (own) own(ctx, this.env, w);
+    else for (let i = 0; i < 3; i++) {
       const p = (t * 0.16 + i / 3) % 1;
       ctx.strokeStyle = w.lava ? `rgba(255,246,170,${(1 - p) * 0.5})` : `rgba(255,255,255,${(1 - p) * 0.42})`;
       ctx.beginPath(); ctx.ellipse(w.x, w.y, w.rx * p, w.ry * p, 0, 0, 7); ctx.stroke();
@@ -325,7 +348,7 @@ export class TerrainRenderer {
     if (rich) {
       // Rolling caustic bands
       ctx.strokeStyle = w.lava ? 'rgba(255,226,110,0.4)' : 'rgba(225,252,255,0.36)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-      const n = Math.ceil(w.ry / 15);
+      const n = own ? -1 : Math.ceil(w.ry / 15);
       for (let i = -n; i <= n; i++) { const y = w.y + i * 15 + Math.sin(t * 0.8 + i) * 3, x0 = w.x + Math.sin(i * 7.3) * w.rx * 0.5 + Math.sin(t * 0.5 + i * 2) * 14; ctx.beginPath(); ctx.moveTo(x0 - 15, y); ctx.quadraticCurveTo(x0 - 7, y - 4, x0, y); ctx.quadraticCurveTo(x0 + 7, y + 4, x0 + 15, y); ctx.stroke(); }
       for (const q of this.glints) {
         const p = (t * (w.lava ? 0.42 : 0.6) + q.ph) % 1;
@@ -335,19 +358,21 @@ export class TerrainRenderer {
           else { ctx.strokeStyle = '#fff3a0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y, r + (p - 0.86) * 40, 0, 7); ctx.stroke(); }
         } else { const a = Math.sin(p * Math.PI); ctx.save(); ctx.translate(q.x, q.y); ctx.globalAlpha = a * a; blit(ctx, sprite('glint', 6, (g) => { star(g, 4, 5.5, 1.1); g.fillStyle = '#ffffff'; g.fill(); }), 0.6 + a * 0.6); ctx.restore(); }
       }
-      if (!w.lava) for (let i = 0; i < 4; i++) { const a = i * 1.6 + 0.5, x = w.x + Math.cos(a) * w.rx * 0.7, y = w.y + Math.sin(a) * w.ry * 0.7 + Math.sin(t * 1.4 + i) * 1.2; if (this.glints.length < 3) break; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 0.6 + i) * 0.12); blit(ctx, sprite(`lily:${i % 2}`, 10, (g) => { g.beginPath(); g.arc(0, 0, 8, 0.3, 5.98); g.lineTo(0, 0); g.closePath(); g.fillStyle = '#4fbf5a'; g.fill(); ink(g, 1.4); if (i % 2) for (let k = 0; k < 5; k++) ball(g, Math.cos(k * 1.257) * 2.4, Math.sin(k * 1.257) * 2.4, 1.9, '#ffb8d8', 0.6); })); ctx.restore(); }
+      if (!w.lava && this.scene?.lilies !== false) for (let i = 0; i < 4; i++) { const a = i * 1.6 + 0.5, x = w.x + Math.cos(a) * w.rx * 0.7, y = w.y + Math.sin(a) * w.ry * 0.7 + Math.sin(t * 1.4 + i) * 1.2; if (this.glints.length < 3) break; ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 0.6 + i) * 0.12); blit(ctx, sprite(`lily:${i % 2}`, 10, (g) => { g.beginPath(); g.arc(0, 0, 8, 0.3, 5.98); g.lineTo(0, 0); g.closePath(); g.fillStyle = '#4fbf5a'; g.fill(); ink(g, 1.4); if (i % 2) for (let k = 0; k < 5; k++) ball(g, Math.cos(k * 1.257) * 2.4, Math.sin(k * 1.257) * 2.4, 1.9, '#ffb8d8', 0.6); })); ctx.restore(); }
     }
     ctx.restore();
     if (w.lava && rich) { ctx.save(); ctx.globalAlpha = 0.34 + Math.sin(t * 2.1) * 0.1; ctx.translate(w.x, w.y); ctx.scale(1, w.ry / w.rx); blit(ctx, glow('#ff7a2c'), w.rx * 1.7 / 16); ctx.restore(); }
     // Bridges are re-drawn over moving water from a cached strip
     if (!this.bridgeKey || this.bridgeKey !== this.cacheKey) {
       this.bridgeKey = this.cacheKey;
-      const c = document.createElement('canvas'), x0 = Math.floor(w.x - w.rx - 40), y0 = Math.floor(w.y - w.ry - 40), bw = Math.ceil(w.rx * 2 + 80), bh = Math.ceil(w.ry * 2 + 80);
+      // Only the part on the field; a map without a crossing keeps no strip
+      const c = document.createElement('canvas'), x0 = Math.max(0, Math.floor(w.x - w.rx - 40)), y0 = Math.max(0, Math.floor(w.y - w.ry - 40));
+      const bw = Math.min(W, Math.ceil(w.x + w.rx + 40)) - x0, bh = Math.min(H, Math.ceil(w.y + w.ry + 40)) - y0;
       c.width = bw * this.scale; c.height = bh * this.scale;
-      const g = c.getContext('2d'); g.scale(this.scale, this.scale); g.translate(-x0, -y0); g.lineCap = 'round'; this.drawBridges(g, map);
-      this.bridge = { c, x0, y0, bw, bh };
+      const g = c.getContext('2d'); g.scale(this.scale, this.scale); g.translate(-x0, -y0); g.lineCap = 'round';
+      this.bridge = this.drawBridges(g, map) ? { c, x0, y0, bw, bh } : null;
     }
-    const b = this.bridge; ctx.drawImage(b.c, b.x0, b.y0, b.bw, b.bh);
+    const b = this.bridge; if (b) ctx.drawImage(b.c, b.x0, b.y0, b.bw, b.bh);
   }
 
   renderLaneHints(ctx, state, t) {
@@ -359,10 +384,21 @@ export class TerrainRenderer {
       if (state.map.dynamicGate && li !== state.activeGateLane % lanes.length) return;
       for (let d = (t * 44) % 110; d < L.total; d += 110) {
         const seg = L.segs.find(q => d <= q.end); if (!seg) continue;
+        if (this.scene && li && L.total - d < this.sharedTail(lanes, li)) break; // the first lane already marks the shared road
         const k = (d - seg.start) / seg.len;
         ctx.save(); ctx.globalAlpha = 0.62 * this.hintA; ctx.translate(seg.a.x + seg.dx * k, seg.a.y + seg.dy * k); ctx.rotate(Math.atan2(seg.dy, seg.dx)); blit(ctx, s); ctx.restore();
       }
     });
+  }
+
+  /** How much of the end of this lane is the same road as the first lane. */
+  sharedTail(lanes, li) {
+    if (this.tailKey !== this.cacheKey) { this.tailKey = this.cacheKey; this.tails = []; }
+    return this.tails[li] ??= (() => {
+      const a = lanes[0].segs, b = lanes[li].segs; let len = 0;
+      for (let k = 1; k <= Math.min(a.length, b.length); k++) { const p = a[a.length - k], q = b[b.length - k]; if (p.b.x !== q.b.x || p.b.y !== q.b.y) break; if (p.a.x !== q.a.x || p.a.y !== q.a.y) { if (p.dy === 0 && q.dy === 0) len += Math.min(p.len, q.len); break; } len += p.len; }
+      return len;
+    })();
   }
 
   renderGates(ctx, state, t) {
@@ -418,6 +454,7 @@ export class TerrainRenderer {
       ctx.restore();
     }
 
+    if (this.scene?.sky && quality === 'high') this.scene.sky(ctx, this.env);
     this.renderWeather(ctx, map, dt, quality, B, t);
 
     // Fireflies / motes blinking in shade
