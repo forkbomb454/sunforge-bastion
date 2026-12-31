@@ -40,6 +40,7 @@ const S = {
   }),
   shard: (c) => sprite(`shard:${c}`, 6, (g) => { poly(g, [-4.6, 2.6, -1.4, -4.6, 4.8, -0.4, 1.2, 4.4], c, 1.3); poly(g, [-3, 1, -1.2, -3.2, 2, -0.6], shade(c, 0.6), 0); }),
   ice: () => sprite('iceshard', 12, (g) => { poly(g, [11, 0, 0, 4, -7, 2.4, -7, -2.4, 0, -4], '#8fe2ff', 1.4); poly(g, [11, 0, 0, -4, -7, -2.4, -3, 0], '#f2fdff', 0); }),
+  flake: () => sprite('flake', 7, (g) => { for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * Math.PI / 3); g.beginPath(); g.moveTo(-5.4, 0); g.lineTo(5.4, 0); ink(g, 3.2, 'rgba(60,140,190,0.8)'); ink(g, 1.5, '#ffffff'); g.restore(); } }),
   spark4: (c) => sprite(`spark4:${c}`, 10, (g) => { star(g, 4, 9, 2.1); g.fillStyle = c; g.fill(); star(g, 4, 5, 1.4); g.fillStyle = '#ffffff'; g.fill(); }),
   drop: (c) => sprite(`drop:${c}`, 6, (g) => ball(g, 0, 0, 4.6, c, 1.2)),
   splat: (c) => sprite(`splat:${c}`, 20, (g) => {
@@ -53,6 +54,10 @@ const S = {
     const lg = g.createLinearGradient(-15, 0, 15, 0); lg.addColorStop(0, alpha(c, 0)); lg.addColorStop(0.5, alpha(shade(c, 0.6), 0.95)); lg.addColorStop(1, alpha(c, 0));
     g.fillStyle = lg; g.fillRect(-15, -40, 30, 80); g.globalCompositeOperation = 'destination-in';
     const v = g.createLinearGradient(0, -40, 0, 40); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(0.75, '#000'); v.addColorStop(1, 'rgba(0,0,0,0.1)'); g.fillStyle = v; g.fillRect(-40, -40, 80, 80);
+  }),
+  rift: () => sprite('rift', 22, (g) => {
+    ball(g, 0, 0, 13, '#1d2a4a', 1.6);
+    for (let i = 0; i < 3; i++) { g.save(); g.rotate(i * TAU / 3); g.beginPath(); g.moveTo(2, 0); g.quadraticCurveTo(11, 3, 12, 15); ink(g, 5.4); ink(g, 3.2, '#69f0c8'); g.restore(); }
   }),
   chevUp: (c) => sprite(`chevup:${c}`, 9, (g) => { g.beginPath(); g.moveTo(-6, 4); g.lineTo(0, -3); g.lineTo(6, 4); ink(g, 5.4); ink(g, 3.2, shade(c, 0.35)); })
 };
@@ -95,6 +100,9 @@ export function renderGroundEffects(ctx, state, view) {
     ctx.restore();
   }
 
+  for (const t of state.towers) if (t.field && !(t.jamTimer > 0)) weather(ctx, t, view);
+  for (const s of state.strikes) landingMark(ctx, s);
+
   for (const pl of state.pools) {
     const a = clamp01(pl.life / 0.6), k = pl.r / 20, seed = pl.x * 0.13 + pl.y * 0.07;
     if (pl.type === 'fire') {
@@ -104,6 +112,11 @@ export function renderGroundEffects(ctx, state, view) {
     } else if (pl.type === 'acid') {
       put(ctx, S.splat('#86dd35'), pl.x, pl.y, k * (1.16 + Math.sin(time * 3 + seed) * 0.03), seed, a * 0.72);
       for (let i = 0; i < 5; i++) { const p = (time * 0.8 + rnd(seed + i * 2)) % 1, q = i * 1.26 + seed; put(ctx, S.drop('#c4ff6e'), pl.x + Math.cos(q) * pl.r * 0.55, pl.y + Math.sin(q) * pl.r * 0.45 - p * 6, p < 0.85 ? 0.3 + p * 0.8 : 0, 0, a); }
+    } else if (pl.type === 'rift') {
+      const open = Math.min(1, (9 - pl.life) * 3 + 0.2) * a;
+      put(ctx, glow('#69f0c8'), pl.x, pl.y, pl.r * 1.7 / 16, 0, open * 0.8);
+      put(ctx, S.rift(), pl.x, pl.y, k * 1.15 * open, time * 2.2 + seed, open);
+      put(ctx, S.rift(), pl.x, pl.y, k * 0.62 * open, -time * 3.4 + seed, open);
     } else {
       put(ctx, sprite('bramble', 22, (g) => {
         for (let i = 0; i < 7; i++) { const q = i * 0.9; g.save(); g.rotate(q); g.beginPath(); g.moveTo(2, 0); g.quadraticCurveTo(10, 8, 19, 1); ink(g, 5); ink(g, 2.9, i % 2 ? '#4f9a3c' : '#3d7f34'); for (const x of [7, 13]) poly(g, [x, 3, x + 3, 9, x + 4.4, 3], '#cfe88a', 0.9); g.restore(); }
@@ -122,6 +135,57 @@ export function renderGroundEffects(ctx, state, view) {
     ctx.beginPath(); ctx.arc(g.x, g.y, 10 + p * 15, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
     put(ctx, sprite('ingot', 14, (q) => { poly(q, [-11, 6, -7, -5, 7, -5, 11, 6], '#ffc62e', 1.9); poly(q, [-7, -5, 7, -5, 8.4, -1, -8.4, -1], '#fff0a0', 0); }), g.x, g.y - bob, view.unitK);
     put(ctx, S.spark4('#fff6c8'), g.x + 7, g.y - 7 - bob, 0.45 + Math.sin(time * 6 + g.id) * 0.25);
+  }
+}
+
+// ---------- Weather that some towers carry around with them ----------
+const WEATHER = { fire: '#ff8a2e', blizzard: '#8fe6ff', static: '#ffe14f', light: '#ffe58a' };
+function weather(ctx, t, view) {
+  const f = t.field, time = view.time, c = WEATHER[f.kind] || '#ffffff', R = f.global ? 95 : Math.min(260, t.range), n = view.quality === 'low' ? 6 : 12, seed = t.id * 1.7;
+  put(ctx, glow(c), t.x, t.y, R * 1.05 / 16, 0, 0.3 + Math.sin(time * 2 + seed) * 0.04);
+  ctx.save(); ctx.globalAlpha = 0.45; ctx.strokeStyle = c; ctx.lineWidth = 2.4; ctx.setLineDash([5, 12]); ctx.lineDashOffset = -time * 30;
+  ctx.beginPath(); ctx.arc(t.x, t.y, R, 0, TAU); ctx.stroke(); ctx.restore();
+  if (f.kind === 'static') {
+    // Sparks jump from place to place a few times a second
+    const beat = Math.floor(time * 7);
+    ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 0; i < n / 3; i++) { const s = seed + i * 13 + beat * 3.1, a = rnd(s) * TAU, d = R * (0.35 + rnd(s + 1) * 0.5), x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d; boltPath(ctx, x, y, x + (rnd(s + 2) - 0.5) * 58, y + (rnd(s + 3) - 0.5) * 58, s); strokeBolt(ctx, 1.3, c, 0.7); }
+    ctx.restore();
+    return;
+  }
+  for (let i = 0; i < n; i++) {
+    const p = (time * (f.kind === 'fire' ? 0.9 : 0.35) + rnd(seed + i)) % 1, d = R * (0.3 + rnd(seed + i * 3) * 0.65), a = i / n * TAU + seed + (f.kind === 'blizzard' ? time * 0.7 : 0);
+    const x = t.x + Math.cos(a) * d, y = t.y + Math.sin(a) * d, show = Math.sin(p * Math.PI);
+    if (f.kind === 'fire') put(ctx, flameSprite(), x, y - p * 16, 1.5 * (1.1 - p), 0, show);
+    else if (f.kind === 'blizzard') put(ctx, S.flake(), x + Math.sin(time * 2 + i) * 6, y + p * 18, 0.65 + rnd(seed + i * 5) * 0.5, time + i, show * 0.95);
+    else put(ctx, S.spark4('#fff3b0'), x, y - p * 22, 0.9 * show, 0, show);
+  }
+}
+
+// ---------- Bombs, rockets and meteors on their way down ----------
+/** Shows where it will land: a ring that closes and a shadow that grows. */
+function landingMark(ctx, s) {
+  const p = clamp01(1 - s.delay / s.total);
+  if (s.delay > s.total) return;
+  ctx.save(); ctx.globalAlpha = 0.16 + p * 0.26; ctx.fillStyle = '#0c1420'; ctx.beginPath(); ctx.ellipse(s.x, s.y, s.r * (0.2 + p * 0.35), s.r * (0.13 + p * 0.23), 0, 0, TAU); ctx.fill();
+  ctx.globalAlpha = 0.75 * p; ctx.strokeStyle = s.look === 'meteor' ? '#ffb15a' : '#ffffff'; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
+  ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (1.5 - p * 0.5), 0, TAU); ctx.stroke(); ctx.restore();
+}
+const FALLING = {
+  bomb: () => sprite('fall:bomb', 15, (g) => { for (const d of [-1, 1]) poly(g, [-5, d * 2, -13, d * 7.5, -11, d * 1], '#e8413c', 1.3); g.beginPath(); g.ellipse(1, 0, 10, 6.4, 0, 0, TAU); g.fillStyle = '#3f4a5e'; g.fill(); ink(g, 1.8); slab(g, -3, -6, 3.4, 12, 0.5, '#ffb52e', 1); }),
+  rocket: () => sprite('fall:rocket', 15, SHOTS.rocket(true)),
+  cannonball: () => sprite('fall:ball', 10, SHOTS.cannonball(false)),
+  meteor: () => sprite('fall:meteor', 14, (g) => { poly(g, [11, 0, 6, -8, -3, -9.5, -9, -4, -9, 5, -2, 9.5, 7, 7.5], '#7a4636', 1.9); poly(g, [8, -1, 3, -6, -3, -5, 0, 0], '#ffb52e', 0.9); ball(g, -3.5, 4, 2, '#ff7a22', 0.9); })
+};
+function renderStrikes(ctx, state, view) {
+  for (const s of state.strikes) {
+    if (s.delay > s.total) continue;
+    // Rockets and meteors come in at a slant, bombs and cannonballs drop straight
+    const q = clamp01(s.delay / s.total), slant = s.look === 'meteor' || s.look === 'rocket' ? 0.55 : 0.12, h = q * (s.look === 'bomb' && s.total <= 0.36 ? 46 : 270);
+    ctx.save(); ctx.translate(s.x - h * slant, s.y - h); ctx.rotate(Math.atan2(1, slant));
+    if (s.look === 'meteor' || s.look === 'rocket') trail(ctx, 62, 12, '#ff8a2e', 0.9);
+    put(ctx, (FALLING[s.look] || FALLING.bomb)(), 0, 0, (1 + q * 0.35) * view.unitK, 0);
+    ctx.restore();
   }
 }
 
@@ -144,6 +208,36 @@ const ORB = {
   arcane: () => sprite('p:arc', 9, (g) => { ball(g, 0, 0, 5.6, '#3fd8a8', 1.4); g.fillStyle = '#eafff6'; g.beginPath(); g.arc(1, -1, 2.4, 0, TAU); g.fill(); }),
   thermal: () => sprite('p:fire', 9, (g) => { g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(-2, -6.4, 4, -4.4); g.quadraticCurveTo(8, 0, 4, 4.4); g.quadraticCurveTo(-2, 6.4, -8, 0); g.fillStyle = '#ff5e1e'; g.fill(); ink(g, 1.2, '#a82a08'); ball(g, 2.4, 0, 2.9, '#fff0a0', 0); })
 };
+
+// ---------- What each animal throws ----------
+const shaft = (g, x1, x2, color, w = 1.8) => { g.beginPath(); g.moveTo(x1, 0); g.lineTo(x2, 0); ink(g, w + 2.2); ink(g, w, color); };
+/** tier: strongest path of the shooter. Every picture flies towards +x and fits in 15 units. */
+const SHOTS = {
+  bolt: (hot) => (g) => { shaft(g, -9, 6, hot ? '#ffcf3f' : '#b07a45', 2); poly(g, [12, 0, 4, -4.4, 4, 4.4], hot ? '#fff0a0' : '#dfe7ee', 1.3); for (const d of [-1, 1]) poly(g, [-4, d * 1, -10, d * 4.8, -9.5, d * 0.8], '#e8413c', 1); },
+  arrow: (hot) => (g) => { shaft(g, -12, 8, '#fff3d6', 1.5); poly(g, [14, 0, 6, -4, 8, 0, 6, 4], hot ? '#ffcf3f' : '#b9c6d3', 1.2); for (const d of [-1, 1]) poly(g, [-7, d * 0.7, -13.5, d * 4.4, -12, d * 0.7], hot ? '#6ccb3f' : '#f07b32', 1); },
+  quill: (hot) => (g) => { poly(g, [13, 0, 0, -2.8, -9, 0, 0, 2.8], hot ? '#ff9d2e' : '#fff3d6', 1.4); poly(g, [13, 0, 5, -1.7, 5, 1.7], '#5b3420', 0); },
+  rocket: (hot) => (g) => { poly(g, [-8, -3, -14, 0, -8, 3], '#ffb52e', 0); for (const d of [-1, 1]) poly(g, [-3, d * 3, -9, d * 7.5, -8, d * 2], '#e8413c', 1.2); slab(g, -8, -3.9, 13, 7.8, 2, hot ? '#ffcf3f' : '#f4f1e6', 1.5); poly(g, [13, 0, 4.5, -4.2, 4.5, 4.2], '#e8413c', 1.4); },
+  cannonball: (hot) => (g) => { ball(g, 0, 0, 6.4, hot ? '#7a3f34' : '#3f4a5e', 1.6); g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(-2.2, -2.6, 1.7, 1.1, -0.7, 0, TAU); g.fill(); },
+  rivet: (hot) => (g) => { shaft(g, -7, 5, '#b9c6d3', 2); slab(g, -9, -3.4, 3, 6.8, 1, hot ? '#ffcf3f' : '#d9822b', 1.2); poly(g, [10, 0, 4, -2.4, 4, 2.4], '#eef4fa', 1.1); },
+  bullet: (hot) => (g) => { slab(g, -6, -2.6, 8, 5.2, 1, '#f0b437', 1.3); poly(g, [8.5, 0, 6, -2.2, 1.5, -2.6, 1.5, 2.6, 6, 2.2], hot ? '#fff0a0' : '#dfe7ee', 1.2); },
+  flask: (hot) => (g) => { slab(g, -9.5, -1.9, 5, 3.8, 1, '#b07a45', 1.1); ball(g, 1, 0, 6, hot ? '#c98bff' : '#9df04a', 1.5); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-0.8, -2.5, 1.8, 1.1, -0.6, 0, TAU); g.fill(); },
+  syringe: () => (g) => { shaft(g, 5, 12, '#dfe7ee', 0.8); slab(g, -7, -2.8, 12, 5.6, 1.4, '#58e6d0', 1.3); slab(g, -10, -3.4, 2.6, 6.8, 1, '#e8413c', 1.1); },
+  star4: (hot) => (g) => { star(g, 4, 10, 3.2); g.fillStyle = hot ? '#b98aff' : '#cfd9e3'; g.fill(); ink(g, 1.4); ball(g, 0, 0, 1.7, '#3b4656', 0); },
+  magic: (hot) => (g) => { star(g, 5, 9.5, 4.4); g.fillStyle = hot ? '#ffcf3f' : '#62f5df'; g.fill(); ink(g, 1.4); star(g, 5, 5, 2.4); g.fillStyle = '#ffffff'; g.fill(); },
+  ice: () => (g) => { poly(g, [12, 0, 1, 4.6, -8, 2.4, -5, 0, -8, -2.4, 1, -4.6], '#8fe2ff', 1.5); poly(g, [12, 0, 1, -4.6, -8, -2.4, -3, 0], '#f2fdff', 0); }
+};
+const SHOT_OF = {
+  marksman: 'bolt', vance: 'bolt', hedgehog: 'quill', artillery: 'rocket', cryomancer: 'ice', lyra: 'ice', engineer: 'rivet', tinker7: 'rivet', alchemist: 'flask', gunboat: 'cannonball',
+  pilot: 'bullet', sniper: 'bullet', ranger: 'arrow', zephyr: 'arrow', medic: 'syringe', summoner: 'magic', assassin: 'star4', vespera: 'star4'
+};
+const SPINS = { flask: 9, star4: 16, magic: 7 };
+/** The picture for a shot, or null when only its damage type is known. */
+function shotOf(p) {
+  const owner = p.ownerRef, kind = SHOT_OF[owner?.defId];
+  if (!kind) return null;
+  const hot = !!owner.tiers && Math.max(...owner.tiers) >= 4;
+  return { kind, pic: sprite(`shot:${kind}:${hot ? 1 : 0}`, 15, SHOTS[kind](hot)) };
+}
 const TRAIL = { explosive: '#ffb15a', cryo: '#8fe6ff', voltaic: '#ffe14f', arcane: '#69f0c8', thermal: '#ff8a2e' };
 
 function renderProjectiles(ctx, state, trailColor, view) {
@@ -160,7 +254,12 @@ function renderProjectiles(ctx, state, trailColor, view) {
     ctx.save();
     ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(p.vy, p.vx));
     trail(ctx, Math.min(46, 16 + (p.speed || 300) * 0.045) * k, 5.2 * k, col, 0.85);
-    if (ORB[p.dmgType]) {
+    const shot = shotOf(p);
+    if (shot) {
+      if (rich && TRAIL[p.dmgType]) put(ctx, glow(col), 0, 0, 0.72 * k, 0, 0.5);
+      const spin = SPINS[shot.kind];
+      put(ctx, shot.pic, 0, 0, k, spin ? view.time * spin + p.id : 0);
+    } else if (ORB[p.dmgType]) {
       if (rich) put(ctx, glow(col), 0, 0, 0.72 * k, 0, 0.6);
       put(ctx, ORB[p.dmgType](), 0, 0, k, p.dmgType === 'voltaic' ? view.time * 14 + p.id : 0);
     } else {
@@ -298,6 +397,7 @@ const FX = {
 export function renderEffects(ctx, state, trailColor, view) {
   ctx.save();
   renderProjectiles(ctx, state, trailColor, view);
+  renderStrikes(ctx, state, view);
 
   for (const r of state.rings) {
     const t = 1 - r.life / r.maxLife;

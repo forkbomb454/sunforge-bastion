@@ -24,6 +24,7 @@ function evict() {
  * @param paint (g) => void, drawing in world units around 0,0
  */
 export function sprite(key, half, paint) {
+  if (vector) return { half, paint };
   let s = cache.get(key);
   if (s) { s.used = ++clock; return s; }
   const c = document.createElement('canvas');
@@ -41,7 +42,47 @@ export function sprite(key, half, paint) {
   return s;
 }
 
+let bench = null;
+/**
+ * Like sprite(), but keeps only the painted part. The animals leave most of their square empty,
+ * and copying empty pixels every frame costs as much as copying full ones.
+ */
+export function cutout(key, half, paint) {
+  if (vector) return { half, paint };
+  let s = cache.get(key);
+  if (s) { s.used = ++clock; return s; }
+  bench ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  const px = Math.ceil(half * 2 * PX_PER_UNIT), g = bench;
+  g.canvas.width = g.canvas.height = px; // also clears it
+  g.scale(px / (half * 2), px / (half * 2)); g.translate(half, half);
+  g.lineJoin = 'round'; g.lineCap = 'round';
+  paint(g);
+  const a = new Uint32Array(g.getImageData(0, 0, px, px).data.buffer);
+  let x0 = px, y0 = px, x1 = 0, y1 = 0;
+  for (let y = 0, i = 0; y < px; y++) for (let x = 0; x < px; x++, i++) if (a[i] >>> 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; }
+  const w = Math.max(1, x1 - x0 + 1), h = Math.max(1, y1 - y0 + 1), c = document.createElement('canvas'), u = half * 2 / px;
+  c.width = w; c.height = h;
+  if (x1 >= x0) c.getContext('2d').drawImage(g.canvas, x0, y0, w, h, 0, 0, w, h);
+  s = { c, half, box: [x0 * u - half, y0 * u - half, w * u, h * u], used: ++clock };
+  if (cache.size >= MAX_SPRITES) evict();
+  cache.set(key, s);
+  return s;
+}
+
+let vector = false;
+/** Runs fn with every sprite drawn as shapes instead of cached pixels: sharp at any size, for large portraits. */
+export function drawSharp(fn) {
+  vector = true;
+  try { fn(); } finally { vector = false; }
+}
+
 export function blit(ctx, s, scale = 1) {
+  if (s.paint) {
+    ctx.save(); ctx.scale(scale, scale); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    s.paint(ctx); ctx.restore();
+    return;
+  }
+  if (s.box) { const [x, y, w, h] = s.box; ctx.drawImage(s.c, x * scale, y * scale, w * scale, h * scale); return; }
   const h = s.half * scale;
   ctx.drawImage(s.c, -h, -h, h * 2, h * 2);
 }

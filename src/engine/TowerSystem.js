@@ -3,40 +3,59 @@
 import { ECONOMY } from '../config/balance.js';
 import { TOWER_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
+import { UPGRADE_XP } from '../data/progression.js';
 import { getElevatedPadAt, isPointInBounds, isPointInWater, nearestTrackPoint, posAtDist, getActiveLane } from './PathSystem.js';
 import { getTalentBonus, getTowerBaseCost, getUpgradeCost, hasRelic } from './GameState.js';
 import { damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact, addParticles, triggerShake, evaluateSynergies } from './CombatSystem.js';
+import { getEffectiveUnitStats, selectTarget, fireUnitWeapon, updateSideGuns, updateField, updateFlight, updateBombs, dropStrike, spawnMineOnLane, spawnSummon, strongest } from './Weapons.js';
+
+export { getEffectiveUnitStats, selectTarget, fireUnitWeapon, spawnMineOnLane, spawnSummon };
 
 export const TARGET_MODES = ['First', 'Last', 'Strongest', 'Weakest', 'Closest', 'Priority'];
 
 export const ABILITY_META = {
-  volley_surge:   { name: 'Overdrive Volley', cd: 28, desc: 'This Marksman fires twice as fast for 6s.' },
-  carpet_barrage: { name: 'Rolling Barrage',  cd: 34, desc: 'Walks 6 shells along the road.' },
-  frost_nova:     { name: 'Frost Nova',       cd: 32, desc: 'Freezes and shatters every enemy in range, and any that is already chilled.' },
-  overclock:      { name: 'Overclock Boost',  cd: 30, desc: 'Nearby towers fire 55% faster for 7s, and jams are repaired.' },
-  acid_surge:     { name: 'Pandemic Surge',   cd: 34, desc: 'Poisons and weakens every enemy as far as it goes.' },
+  volley_surge:   { name: 'Overdrive Volley', cd: 28, desc: 'This Fox fires twice as fast for 6s.' },
+  quill_storm:    { name: 'Quill Storm',      cd: 28, desc: 'For 5s quills fly 80% further and three times as fast.' },
+  carpet_barrage: { name: 'Rolling Barrage',  cd: 34, desc: 'Walks 6 rockets back along the road from the leading enemy.' },
+  frost_nova:     { name: 'Frost Nova',       cd: 32, desc: 'Freezes and hurts every enemy near it, and any that is already cold.' },
+  overclock:      { name: 'Overclock Boost',  cd: 30, desc: 'Nearby towers fire 55% faster for 7s, and their jams are cleared.' },
+  acid_surge:     { name: 'Pandemic Surge',   cd: 34, desc: 'Poisons every enemy on the map. They take 45% more damage for 5s.' },
   rally_call:     { name: 'Rally Call',       cd: 38, desc: 'Every tower fires 50% faster for 7s.' },
-  supply_drop:    { name: 'Tactical Air-Drop', cd: 36, desc: 'A crate with 350 gold.' },
-  meteor_shower:  { name: 'Meteor Shower',    cd: 36, desc: '5 meteors, each leaving a pool of fire.' },
-  chain_surge:    { name: 'Ball Lightning',   cd: 30, desc: 'Lightning hits up to 14 enemies and breaks shields.' },
-  bank_payout:    { name: 'Dividend Payout',  cd: 42, desc: 'Empties the vault and adds 1,250 gold.' },
-  shadow_mark:    { name: 'Mark for Death',   cd: 26, desc: 'One heavy blow to the strongest enemy, which then takes 45% more damage.' },
+  supply_drop:    { name: 'Air-Drop',         cd: 36, desc: 'A crate with 350 gold.' },
+  meteor_shower:  { name: 'Meteor Shower',    cd: 36, desc: '5 meteors on the leading enemies, each leaving a pool of fire.' },
+  chain_surge:    { name: 'Ball Lightning',   cd: 30, desc: 'Lightning hits the 14 strongest enemies and does 3.5 times damage to shields.' },
+  bank_payout:    { name: 'Dividend',         cd: 42, desc: 'Empties the vault and adds 1,250 gold.' },
+  shadow_mark:    { name: 'Mark for Death',   cd: 26, desc: 'One heavy blow to the strongest enemy, which then takes 45% more damage for 6s.' },
   aegis_restore:  { name: 'Aegis Restore',    cd: 40, desc: 'Clears every jam and restores 15 ward.' },
-  summon_titan:   { name: 'Call Colossus',    cd: 42, desc: 'A giant of obsidian marches down the road.' },
+  summon_titan:   { name: 'Call Colossus',    cd: 42, desc: 'A giant of obsidian marches up the road for 18s.' },
   arrow_rain:     { name: 'Arrow Rain',       cd: 32, desc: 'Arrows fall on 16 enemies anywhere on the map.' },
-  mine_field:     { name: 'Carpet Minefield', cd: 30, desc: 'Scatters 8 mines along the nearest road.' },
-  chrono_freeze:  { name: 'Chrono-Freeze',    cd: 48, desc: 'Time stops for 4.5s. Bosses are slowed 60%.' },
-  solar_flare:    { name: 'Helios Flare',     cd: 34, desc: 'Takes 50% off every shield, reveals stealth and burns every enemy.' },
-  seismic_shock:  { name: 'Seismic Shock',    cd: 34, desc: 'An earthquake hits everything on the ground, stuns for 1.8s and weakens.' }
+  mine_field:     { name: 'Carpet Minefield', cd: 30, desc: 'Scatters 8 stronger mines along the road in range.' },
+  chrono_freeze:  { name: 'Time Stop',        cd: 48, desc: 'Time stops for 4.5s. Bosses slow down by 60%.' },
+  solar_flare:    { name: 'Solar Flare',      cd: 34, desc: 'Takes 50% off every shield, reveals stealth and burns every enemy.' },
+  seismic_shock:  { name: 'Earthquake',       cd: 34, desc: 'Hits everything on the ground, stuns for 1.8s, and what it hits takes 25% more damage for 5s.' },
+  broadside:      { name: 'Broadside',        cd: 30, desc: '10 cannonballs on the enemies in reach, 260 damage each.' },
+  strafe_run:     { name: 'Strafing Run',     cd: 32, desc: 'For 6s the plane chases enemies and fires three times as fast.' },
+  bomb_run:       { name: 'Bombing Run',      cd: 38, desc: '10 bombs back along the road from the leading enemy, 420 damage each.' }
 };
+
+/** Water a boat can float on. Lava does not count. */
+export const mapHasWater = (map) => !!map.water && !map.water.lava;
+
+/** Whether this tower can be used in this match at all, whatever the spot or the gold. */
+export function towerAvailability(state, defId) {
+  if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'No Banker Pig in Special Ops' };
+  if (TOWER_DEFS[defId]?.waterOnly && !mapHasWater(state.map)) return { ok: false, reason: 'This map has no water' };
+  return { ok: true };
+}
 
 export function canPlaceUnit(state, defId, x, y, isHero = false) {
   if (!isPointInBounds(x, y, 24)) return { ok: false, reason: 'Off the map' };
 
+  const def = isHero ? null : TOWER_DEFS[defId];
   if (!isHero) {
-    const def = TOWER_DEFS[defId];
     if (!def) return { ok: false, reason: 'Unknown tower' };
-    if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'No Refinery in Special Ops' };
+    const usable = towerAvailability(state, defId);
+    if (!usable.ok) return usable;
     if (state.mode.maxTowers && state.towers.length >= state.mode.maxTowers) {
       return { ok: false, reason: `Only ${state.mode.maxTowers} towers here` };
     }
@@ -44,12 +63,12 @@ export function canPlaceUnit(state, defId, x, y, isHero = false) {
     return { ok: false, reason: 'Your hero is already here' };
   }
 
-  const rad = isHero ? 18 : (TOWER_DEFS[defId]?.radius || 17);
-  const inWater = isPointInWater(state.map, x, y, 6);
-  const isLava = !!(state.map.water && state.map.water.lava);
-  if (inWater) {
-    if (isLava) return { ok: false, reason: 'Not on magma' };
-    if (isHero || !TOWER_DEFS[defId]?.canPlaceWater) return { ok: false, reason: 'Water: Cryo, Tesla or Refinery only' };
+  const rad = isHero ? 18 : (def.radius || 17);
+  if (def?.waterOnly) {
+    if (!isPointInWater(state.map, x, y, rad * 0.8)) return { ok: false, reason: 'The Otter needs water' };
+  } else if (isPointInWater(state.map, x, y, 6)) {
+    if (state.map.water.lava) return { ok: false, reason: 'Not on magma' };
+    if (!def?.canPlaceWater) return { ok: false, reason: 'Not on water' };
   }
 
   // Track clearance
@@ -84,6 +103,19 @@ export function canPlaceUnit(state, defId, x, y, isHero = false) {
   return { ok: true, elevated: !!getElevatedPadAt(state.map, x, y) };
 }
 
+/** A tower with all its clocks at rest. Placing and loading both start here. */
+export function createTower(fields) {
+  return { tiers: [0, 0, 0], synergies: [], dmgBreakdown: {}, ...AT_REST, ...fields };
+}
+
+const AT_REST = {
+  angle: 0, targetMode: 'First', invested: 0, kills: 0, damage: 0, bankBalance: 0, elevated: false, ascended: 0,
+  cd: 0, turretTimer: 1.5, mineTimer: 1.2, summonTimer: 1.5, fireRingTimer: 3.0, riftTimer: 2, tonicCd: 2, fieldTimer: 0, bombTimer: 0,
+  jamTimer: 0, slowTimer: 0, overclockTimer: 0, abilityCd: 0, surgeTimer: 0, surgeMult: 1, stormTimer: 0, chaseTimer: 0,
+  tonicTimer: 0, tonicDmg: 0, tonicSpeed: 0, spin: 0, shotCount: 0, burstLeft: 0, burstTimer: 0,
+  recoil: 0, muzzleFlash: 0, beamTargetId: 0, beamRamp: 0
+};
+
 export function placeTower(state, defId, x, y, saveMgr) {
   const check = canPlaceUnit(state, defId, x, y, false);
   if (!check.ok) return { ok: false, reason: check.reason };
@@ -93,36 +125,7 @@ export function placeTower(state, defId, x, y, saveMgr) {
   state.gold -= cost;
   if (defId === 'marksman' && cost === 0) state.freeMarksmanUsed = true;
 
-  const tower = {
-    id: state.nextId++,
-    defId,
-    x, y,
-    angle: 0,
-    tiers: [0, 0, 0],
-    targetMode: 'First',
-    invested: cost,
-    kills: 0,
-    damage: 0,
-    bankBalance: 0,
-    elevated: !!check.elevated,
-    ascended: 0,
-    cd: 0,
-    turretTimer: 1.5,
-    mineTimer: 1.2,
-    summonTimer: 1.5,
-    fireRingTimer: 3.0,
-    jamTimer: 0,
-    slowTimer: 0,
-    overclockTimer: 0,
-    abilityCd: 0,
-    recoil: 0,
-    muzzleFlash: 0,
-    beamTargetId: 0,
-    beamRamp: 0,
-    synergies: [],
-    dmgBreakdown: {}
-  };
-
+  const tower = createTower({ id: state.nextId++, defId, x, y, invested: cost, elevated: !!check.elevated });
   rebuildTowerStats(state, tower, saveMgr);
   state.towers.push(tower);
   evaluateSynergies(state, saveMgr);
@@ -137,40 +140,54 @@ export function rebuildTowerStats(state, tower, saveMgr) {
   if (!def) return;
   const p = saveMgr ? saveMgr.profile : null;
 
+  for (const k in AT_REST) if (tower[k] === undefined) tower[k] = AT_REST[k];
+  tower.synergies ??= [];
+
   // Reset base properties from definition
   Object.assign(tower, {
-    name: def.name, short: def.short, cat: def.cat, radius: def.radius,
+    name: def.name, short: def.short, role: def.role, cat: def.cat, radius: def.radius,
     range: def.range, rate: def.rate, dmg: def.dmg, dmgType: def.dmgType,
     pierce: def.pierce || 1, projSpeed: def.projSpeed || 520,
     splashRadius: def.splashRadius || 0,
-    multiShot: 1, spread: 0.14,
-    ricochet: 0, splitDarts: 0, clusterCount: 0, homing: false,
-    isPulse: !!def.isPulse, isHitscan: !!def.isHitscan, isStream: !!def.isStream,
-    isBeam: !!def.isBeam, beamRampBonus: 0, isChain: !!def.isChain, chainCount: def.chainCount || 0,
-    isEconomy: !!def.isEconomy, waveGold: def.waveGold || 0,
-    isBank: false, bankRate: ECONOMY.BANK_BASE_INTEREST, bankCap: ECONOMY.BANK_MAX_VAULT_BASE,
-    seeStealth: !!def.seeStealth, revealOnHit: false, revealAura: false, globalStealth: false,
-    armorPierce: 0, shieldMult: 0, critChance: def.critChance || 0,
-    eliteBonus: 0, antiAirBonus: def.antiAirBonus || 0, antiDisruptor: 1, executeMult: 0,
+    // How it fires
+    multiShot: def.multiShot || 1, spread: def.spread || 0.14, burst: 1, spoolMax: 0, special: null, sideGuns: null,
+    ricochet: 0, splitDarts: 0, clusterCount: 0, homing: false, lineBeams: 0, lineMult: 1,
+    isPulse: !!def.isPulse, isHitscan: !!def.isHitscan, isStream: !!def.isStream, isRadial: !!def.isRadial, quills: def.quills || 0,
+    isBeam: !!def.isBeam, beamRampBonus: 0, beamPierce: false, isChain: !!def.isChain, chainCount: def.chainCount || 0,
+    field: null, fireRing: false, meteors: 0,
+    isPlane: !!def.isPlane, flightR: def.flightR || 0, planeSpeed: def.planeSpeed || 0, autopilot: false, wingmen: 0, bombs: null,
+    // What a hit does
+    armorPierce: 0, shieldMult: 0, shieldLock: false, shieldCrit: false, critChance: def.critChance || 0,
+    eliteBonus: 0, armoredBonus: 0, huntBonus: 0, antiAirBonus: def.antiAirBonus || 0, antiDisruptor: 1, executeMult: 0,
     ignoreImmunity: false, pctHpDmg: 0,
     slowFactor: def.slowFactor || 0, slowDur: def.slowDur || 0,
-    freezeDur: 0, brittleBonus: 0, bossChill: false, globalShatter: false,
+    freezeDur: 0, brittleBonus: 0, bossChill: false,
     burnDps: def.burnDps || 0, burnDur: def.burnDur || 3.0,
     poisonDps: def.poisonDps || 0, poisonDur: def.poisonDur || 3.5,
     stunDur: 0, weakenDur: 0, weakenStrong: false, knockback: def.knockback || 0,
-    poolType: null, poolDur: 0, poolDps: 0, fireRing: false, deathBlast: 0,
-    killGoldBonus: 0, transmuteGold: 0, globalGoldMult: 0, mintAura: 0, townTax: 0, sellBonus: 0,
-    antiJam: !!def.antiJam, cleanseCd: def.cleanseCd || 3.5, wardPerWave: def.wardPerWave || 0, healPerWave: 0,
-    globalAntiJam: false,
+    poolType: null, poolDur: 0, poolDps: 0, deathBlast: 0,
+    // Sight
+    seeStealth: !!def.seeStealth, revealOnHit: false, revealAura: false, globalStealth: false, globalAir: false,
+    // Gold
+    isEconomy: !!def.isEconomy, waveGold: def.waveGold || 0,
+    isBank: false, bankRate: ECONOMY.BANK_BASE_INTEREST, bankCap: ECONOMY.BANK_MAX_VAULT_BASE, autoPay: false,
+    killGoldBonus: 0, eliteBounty: 0, transmuteGold: 0, transmuteElite: false, globalGoldMult: 0, mintAura: 0, townTax: 0, sellBonus: 0,
+    harvesterBonus: 0, hasDrone: false,
+    // Care and protection
+    antiJam: !!def.antiJam, cleanses: !!def.cleanses, cleanseCd: def.cleanseCd || 3.5, globalCleanse: false, globalAntiJam: false,
+    wardPerWave: def.wardPerWave || 0, healPerWave: 0, grantLives: 0,
+    // What it does for its neighbours
+    tonic: null, kindSpeed: 0, globalBossDmg: 0,
     auraSpeed: def.auraSpeed || 0, auraDmg: def.auraDmg || 0, auraRange: def.auraRange || 0,
-    auraPierce: 0, auraStealth: false, auraIgnoreImm: false, auraAntiJam: false,
-    auraCdMult: 1, auraDiscount: 0, auraGold: 0, brewPower: 0,
-    dropMines: !!def.dropMines, mineCd: def.mineCd || 3.5, mineDmg: def.mineDmg || 40,
-    maxMines: def.maxMines || 6, mineRadius: 46, trapGold: 0,
-    turretCd: def.turretCd || 0, maxTurrets: def.maxTurrets || 0, turretPower: 1, elementalTurrets: false, harvesterBonus: 0,
-    summonType: def.summonType || null, summonCd: def.summonCd || 0, maxSummons: def.maxSummons || 0,
-    summonPower: 1, summonArmorPierce: 0, summonSlow: false,
-    globalAir: false, grantLives: 0, abilityId: null
+    auraPierce: 0, auraArmor: 0, auraProjSpeed: 0, auraStealth: false, auraIgnoreImm: false, auraAntiJam: false, auraNoJam: false,
+    auraCdMult: 1, auraDiscount: 0, auraGold: 0,
+    // Mines, turrets and helpers
+    dropMines: !!def.dropMines, mineCd: def.mineCd || 3.5, mineDmg: def.mineDmg || 40, mineCharges: 1,
+    maxMines: def.maxMines || 6, mineRadius: 46, trapGold: 0, harvester: false,
+    turretCd: def.turretCd || 0, maxTurrets: def.maxTurrets || 0, turretPower: 1, turretRate: 1, turretDmg: 0, turretSplash: 0, elementalTurrets: false,
+    summonType: def.summonType || null, summonLook: null, summonCd: def.summonCd || 0, maxSummons: def.maxSummons || 0,
+    summonPower: 1, summonArmorPierce: 0, summonSlow: 0, summonSlam: 0, summonBurn: 0, summonBreath: false, summonShield: 0, summonWeaken: 0,
+    rifts: 0, abilityId: null
   });
 
   // Apply every unlocked tier across all 3 paths in order
@@ -181,9 +198,13 @@ export function rebuildTowerStats(state, tower, saveMgr) {
     }
   }
 
+  // `power` scales what does not come out of the barrel: mines, bombs, helpers and fields
+  let power = 1;
+  const strengthen = (m) => { tower.dmg *= m; power *= m; };
+
   // Global Talents
   if (p) {
-    tower.dmg *= (1 + getTalentBonus(p, 'off_edge') * 0.05);
+    strengthen(1 + getTalentBonus(p, 'off_edge') * 0.05);
     if (!tower.isBeam && !tower.isPulse && tower.pierce > 0) tower.pierce += getTalentBonus(p, 'off_pierce');
     tower.range *= (1 + getTalentBonus(p, 'sup_range') * 0.05);
     tower.rate *= (1 + getTalentBonus(p, 'tac_speed') * 0.04);
@@ -197,19 +218,22 @@ export function rebuildTowerStats(state, tower, saveMgr) {
   // Elevated Pad high-ground bonus
   if (tower.elevated) {
     tower.range *= 1.15;
-    tower.dmg *= (1.10 + getTalentBonus(p, 'tac_elev') * 0.10);
+    strengthen(1.10 + getTalentBonus(p, 'tac_elev') * 0.10);
   }
 
   // Sunforge Ascendancy I-III endgame scaling
   const asc = tower.ascended || 0;
   if (asc > 0) {
-    tower.dmg *= (1 + 0.40 * asc);
+    strengthen(1 + 0.40 * asc);
     tower.rate *= (1 + 0.18 * asc);
     tower.range *= (1 + 0.10 * asc);
     tower.armorPierce = Math.max(tower.armorPierce || 0, Math.min(0.9, 0.25 * asc));
     tower.seeStealth = true;
     tower.antiJam = true;
   }
+
+  tower.power = power;
+  if (tower.isPlane && !tower.flight) tower.flight = { x: tower.x + tower.flightR, y: tower.y, angle: Math.PI / 2, wing: [] };
 }
 
 export const ASCEND_COSTS = [5500, 9500, 15000];
@@ -217,7 +241,7 @@ export const ASCEND_COSTS = [5500, 9500, 15000];
 export function getAscendCost(state, tower, saveMgr) {
   const rank = tower?.ascended || 0;
   if (rank >= 3) return 0;
-  const mult = (state.mode.costMult || 1) * (hasRelic(state, 'relic_architect') ? 0.9 : 1);
+  const mult = (state.mode.costMult || 1) * (hasRelic(state, 'relic_architect') ? 0.88 : 1);
   return Math.round(ASCEND_COSTS[rank] * mult);
 }
 
@@ -265,6 +289,11 @@ export function canUpgradePath(state, tower, pathIdx, saveMgr) {
   const otherHigh = tower.tiers.some((v, idx) => idx !== pathIdx && v >= 3);
   if (cur >= 2 && otherHigh) {
     return { ok: false, reason: 'One path past 2' };
+  }
+
+  // Tower XP opens each tier once; after that it only costs gold
+  if (saveMgr?.openTiers && saveMgr.openTiers(tower.defId, pathIdx) <= cur) {
+    return { ok: false, reason: `Needs ${UPGRADE_XP[cur]} XP`, xp: UPGRADE_XP[cur] };
   }
 
   // Tier 5 global cap (1 default, 2 with Dual Apex License talent)
@@ -317,6 +346,7 @@ export function sellTower(state, tower, saveMgr) {
   state.gold += refund;
   state.goldEarned += refund;
   state.towers = state.towers.filter(t => t.id !== tower.id);
+  state.summons = state.summons.filter(s => s.ownerId !== tower.id);
   evaluateSynergies(state, saveMgr);
   addFloatingText(state, tower.x, tower.y - 12, `+${refund}`, '#ffe169', 14);
   addFx(state, 'dust', tower.x, tower.y, 38, '#ffe9b0', 0.55);
@@ -328,7 +358,7 @@ export function sellTower(state, tower, saveMgr) {
 export function findSmartPlacementSpot(state, defId, isHero = false) {
   if (!state || !state.map) return { x: 480, y: 300 };
   const def = isHero ? HERO_DEFS[defId] : TOWER_DEFS[defId];
-  const reach = Math.min(190, def?.range || 130); // beyond this every spot sees the whole map
+  const reach = def?.isPlane ? def.flightR + 60 : Math.min(190, def?.range || 130); // beyond this every spot sees the whole map
   const road = [];
   for (const lane of state.geom.lanes) for (let d = 0; d <= lane.total; d += 26) road.push(posAtDist(state.geom, lane.laneIdx, d));
   const crew = state.hero ? [...state.towers, state.hero] : state.towers;
@@ -341,7 +371,12 @@ export function findSmartPlacementSpot(state, defId, isHero = false) {
     if (score > bestScore && canPlaceUnit(state, defId, x, y, isHero).ok) { bestScore = score; best = { x, y }; }
   };
   for (const p of (state.map.elevatedPads || [])) consider(p.x, p.y, 6);
-  for (let y = 48; y <= 552; y += 24) for (let x = 48; x <= 912; x += 24) consider(x, y, 0);
+  if (def?.waterOnly) {
+    const w = mapHasWater(state.map) ? state.map.water : { x: 0, y: 0, rx: -1, ry: -1 };
+    for (let y = w.y - w.ry; y <= w.y + w.ry; y += 12) for (let x = w.x - w.rx; x <= w.x + w.rx; x += 12) consider(Math.round(x), Math.round(y), 0);
+  } else {
+    for (let y = 48; y <= 552; y += 24) for (let x = 48; x <= 912; x += 24) consider(x, y, 0);
+  }
   return best || { x: 480, y: 300 };
 }
 
@@ -376,395 +411,6 @@ export function clearObstacle(state, obsId, saveMgr) {
   return { ok: true, cost, salvage };
 }
 
-export function getEffectiveUnitStats(state, unit, saveMgr) {
-  let speedMult = 1.0;
-  let dmgMult = 1.0;
-  let rangeBonus = 0;
-  let pierceBonus = 0;
-  let canStealth = !!unit.seeStealth;
-  let ignoreImm = !!unit.ignoreImmunity;
-  let antiJam = !!unit.antiJam;
-  let jamMult = 1.0;
-  let cdMult = 1 - getTalentBonus(saveMgr?.profile, 'sup_cd') * 0.08;
-
-  if (state.globalHasteTimer > 0) speedMult += 0.50;
-  if (state.sunBellTimer > 0) { speedMult += 0.20; canStealth = true; }
-  if (unit.overclockTimer > 0) { speedMult += 0.55; antiJam = true; }
-
-  for (const o of state.towers) {
-    if (o.globalStealth) canStealth = true;
-    if (o.globalAntiJam) antiJam = true;
-    if (o.id === unit.id) continue;
-    const dist = Math.hypot(o.x - unit.x, o.y - unit.y);
-    if (dist <= o.range) {
-      if (o.auraSpeed) speedMult += o.auraSpeed;
-      if (o.auraDmg) dmgMult += o.auraDmg;
-      if (o.auraRange) rangeBonus = Math.max(rangeBonus, o.auraRange);
-      if (o.auraPierce) pierceBonus = Math.max(pierceBonus, o.auraPierce);
-      if (o.auraStealth || o.revealAura) canStealth = true;
-      if (o.auraIgnoreImm) ignoreImm = true;
-      if (o.auraAntiJam) jamMult = Math.min(jamMult, 0.5);
-      if (o.auraCdMult && o.auraCdMult < 1) cdMult *= o.auraCdMult;
-    }
-  }
-
-  if (state.hero && (!unit.isHero)) {
-    const h = state.hero;
-    const dist = Math.hypot(h.x - unit.x, h.y - unit.y);
-    if (dist <= h.range) {
-      if (h.auraSpeed) speedMult += h.auraSpeed;
-      if (h.auraDmg) dmgMult += h.auraDmg;
-      if (h.auraAntiJam) jamMult = Math.min(jamMult, 0.5);
-      if (getTalentBonus(saveMgr?.profile, 'her_aura') > 0) speedMult += 0.08;
-    }
-    if (h.globalCdBonus) cdMult *= (1 - h.globalCdBonus);
-  }
-
-  // Synergies modifying fire rate
-  if (unit.synergies?.includes('aerial_supremacy')) speedMult += 0.18;
-
-  // Bastion Relics
-  if (hasRelic(state, 'relic_highground')) {
-    rangeBonus += (unit.range || 0) * 0.12;
-    speedMult += 0.10;
-  }
-  if (hasRelic(state, 'relic_haste')) cdMult *= 0.82;
-  if (hasRelic(state, 'relic_crit') && unit.tiers && Math.max(...unit.tiers) >= 3) canStealth = true;
-
-  // Sniper T5 Sun-Fury Defender reactive acceleration as Core takes damage or foes approach exit
-  if (unit.defId === 'sniper' && unit.tiers?.[2] >= 5) {
-    const lostPct = 1 - (state.lives / Math.max(1, state.maxLives));
-    speedMult += lostPct * 1.2 + (state.enemies.some(e => !e.dead && e.progress > 0.65) ? 0.35 : 0);
-  }
-
-  if (unit.slowTimer > 0) speedMult *= 0.58;
-
-  return {
-    rate: (unit.rate || 0) * speedMult,
-    dmg: (unit.dmg || 0) * dmgMult,
-    range: (unit.range || 0) + rangeBonus,
-    pierce: (unit.pierce || 1) + pierceBonus,
-    canStealth, ignoreImm, antiJam, jamMult,
-    cdMult: Math.max(0.45, cdMult)
-  };
-}
-
-export function selectTarget(candidates, unit, mode, canStealth, globalAir = false) {
-  let valid = [];
-  for (let i = 0; i < candidates.length; i++) {
-    const e = candidates[i];
-    if (e.dead) continue;
-    if (e.stealth && e.revealedTimer <= 0 && !canStealth) continue;
-    valid.push(e);
-  }
-  if (!valid.length && !globalAir) return null;
-  if (!valid.length) return null;
-
-  if (mode === 'Last') {
-    return valid.reduce((a, b) => (b.progress < a.progress ? b : a));
-  }
-  if (mode === 'Strongest') {
-    return valid.reduce((a, b) => ((b.hp + b.shield) > (a.hp + a.shield) ? b : a));
-  }
-  if (mode === 'Weakest') {
-    return valid.reduce((a, b) => ((b.hp + b.shield) < (a.hp + a.shield) ? b : a));
-  }
-  if (mode === 'Closest') {
-    return valid.reduce((a, b) => (Math.hypot(b.x - unit.x, b.y - unit.y) < Math.hypot(a.x - unit.x, a.y - unit.y) ? b : a));
-  }
-  if (mode === 'Priority') {
-    const score = (e) => {
-      if (e.isBoss) return 10000 + e.progress * 100;
-      if (e.disruptCd > 0 || e.healerCd > 0) return 5000 + e.progress * 100;
-      if (e.elite) return 3000 + e.progress * 100;
-      if (e.flying || e.stealth) return 1500 + e.progress * 100;
-      return e.progress * 100;
-    };
-    return valid.reduce((a, b) => (score(b) > score(a) ? b : a));
-  }
-  // Default: 'First'
-  return valid.reduce((a, b) => (b.progress > a.progress ? b : a));
-}
-
-export function fireUnitWeapon(state, unit, target, eff, grid, saveMgr) {
-  const opts = {
-    armorPierce: unit.armorPierce,
-    shieldMult: unit.shieldMult,
-    critChance: unit.critChance,
-    eliteBonus: unit.eliteBonus,
-    antiAirBonus: unit.antiAirBonus,
-    antiDisruptor: unit.antiDisruptor,
-    executeMult: unit.executeMult,
-    ignoreImmunity: eff.ignoreImm,
-    pctHpDmg: unit.pctHpDmg,
-    slowFactor: unit.slowFactor,
-    slowDur: unit.slowDur,
-    freezeDur: unit.freezeDur,
-    brittleBonus: unit.brittleBonus,
-    bossChill: unit.bossChill,
-    burnDps: unit.burnDps,
-    burnDur: unit.burnDur,
-    poisonDps: unit.poisonDps,
-    poisonDur: unit.poisonDur,
-    stunDur: unit.stunDur,
-    weakenDur: unit.weakenDur,
-    weakenStrong: unit.weakenStrong,
-    knockback: unit.knockback,
-    revealOnHit: unit.revealOnHit || eff.canStealth,
-    transmuteGold: unit.transmuteGold,
-    state
-  };
-
-  unit.angle = Math.atan2(target.y - unit.y, target.x - unit.x);
-  unit.recoil = 1.0;
-  unit.muzzleFlash = 0.09;
-
-  // 1. PULSE AURA (Cryomancer, Chronomancer, Medic Cleanse Nova, Malakor, Warden)
-  if (unit.isPulse) {
-    const near = grid.queryRadius(unit.x, unit.y, eff.range);
-    addRing(state, unit.x, unit.y, eff.range, unit.dmgType === 'cryo' ? '#8ce6ff' : (unit.defId === 'warden' ? '#f5b82e' : '#62f5df'), 0.28);
-    if (unit.defId === 'warden') triggerShake(state, 2.5);
-    let hits = 0;
-    for (const e of near) {
-      if (e.dead) continue;
-      if (e.stealth && e.revealedTimer <= 0 && !eff.canStealth) continue;
-      damageEnemy(state, e, eff.dmg, unit.dmgType, unit, opts, saveMgr);
-      if (++hits >= eff.pierce) break;
-    }
-    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
-    return;
-  }
-
-  // 2. CHAIN LIGHTNING (Tesla, Zephyr, Tinker-7 Lv12+)
-  if (unit.isChain) {
-    const primaryCount = Math.max(1, unit.multiShot || 1);
-    const pool = grid.queryRadius(unit.x, unit.y, eff.range);
-    const used = new Set();
-    const extraJumps = hasRelic(state, 'relic_voltaic') ? 2 : 0;
-    for (let p = 0; p < primaryCount; p++) {
-      let cur = p === 0 ? target : pool.find(e => !e.dead && !used.has(e.id));
-      if (!cur) break;
-      let prevX = unit.x;
-      let prevY = unit.y;
-      const jumps = Math.max(2, (unit.chainCount || 4) + extraJumps);
-      for (let j = 0; j < jumps; j++) {
-        if (!cur || cur.dead) break;
-        used.add(cur.id);
-        state.beams.push({ x1: prevX, y1: prevY, x2: cur.x, y2: cur.y, color: '#ffe169', width: j === 0 ? 3 : 2, chain: true, life: 0.14 });
-        damageEnemy(state, cur, eff.dmg * Math.pow(0.92, j), unit.dmgType, unit, opts, saveMgr);
-        prevX = cur.x;
-        prevY = cur.y;
-        const nexts = grid.queryRadius(cur.x, cur.y, 120);
-        cur = nexts.find(n => !n.dead && !used.has(n.id));
-      }
-    }
-    state.events.push({ type: 'shoot', cat: 'voltaic', x: unit.x });
-    return;
-  }
-
-  // 3. ESCALATING SOLAR / MAGMA BEAM (Sunweaver, Pyromancer Magma Lance)
-  if (unit.isBeam) {
-    const beamCount = Math.max(1, unit.multiShot || 1);
-    const pool = grid.queryRadius(unit.x, unit.y, eff.range).filter(e => !e.dead && (!e.stealth || e.revealedTimer <= 0 || eff.canStealth));
-    const chosen = [target];
-    for (const e of pool) {
-      if (chosen.length >= beamCount) break;
-      if (e.id !== target.id) chosen.push(e);
-    }
-    if (unit.beamTargetId === target.id) {
-      unit.beamRamp = Math.min(2.0, (unit.beamRamp || 0) + 0.22 + (unit.beamRampBonus || 0) * 0.15);
-    } else {
-      unit.beamTargetId = target.id;
-      unit.beamRamp = 0.15;
-    }
-    const rampMult = 1 + unit.beamRamp;
-    const beamColor = unit.defId === 'sunweaver' ? '#ffe066' : '#ff7b3b';
-    for (const tgt of chosen) {
-      state.beams.push({
-        x1: unit.x, y1: unit.y, x2: tgt.x, y2: tgt.y,
-        color: beamColor, width: 3 + unit.beamRamp * 2.2, glow: true, chain: false, life: 0.16
-      });
-      if (unit.splashRadius > 0) {
-        addRing(state, tgt.x, tgt.y, unit.splashRadius, beamColor, 0.2);
-        for (const e of grid.queryRadius(tgt.x, tgt.y, unit.splashRadius)) {
-          damageEnemy(state, e, eff.dmg * rampMult, unit.dmgType, unit, opts, saveMgr);
-        }
-      } else {
-        damageEnemy(state, tgt, eff.dmg * rampMult, unit.dmgType, unit, opts, saveMgr);
-      }
-      addParticles(state, tgt.x, tgt.y, beamColor, 2, 48, 2.5);
-    }
-    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
-    return;
-  }
-
-  // 4. HITSCAN / SNIPER / ASSASSIN
-  if (unit.isHitscan) {
-    state.beams.push({
-      x1: unit.x, y1: unit.y, x2: target.x, y2: target.y,
-      color: unit.dmgType === 'thermal' ? '#ff7b3b' : (unit.defId === 'assassin' || unit.defId === 'vespera' ? '#56f0d8' : '#ffe169'),
-      width: 2.2, chain: false, life: 0.13
-    });
-    if (unit.splashRadius > 0) {
-      addImpact(state, target.x, target.y, unit.splashRadius, unit.dmgType, '#f28b3b');
-      for (const e of grid.queryRadius(target.x, target.y, unit.splashRadius)) {
-        damageEnemy(state, e, eff.dmg, unit.dmgType, unit, opts, saveMgr);
-      }
-    } else {
-      damageEnemy(state, target, eff.dmg, unit.dmgType, unit, opts, saveMgr);
-    }
-    // Ricochet hitscan (Sniper Path 2)
-    if (unit.ricochet > 0) {
-      let cur = target;
-      const seen = new Set([target.id]);
-      for (let r = 0; r < unit.ricochet; r++) {
-        const next = grid.queryRadius(cur.x, cur.y, 145).find(e => !e.dead && !seen.has(e.id));
-        if (!next) break;
-        seen.add(next.id);
-        state.beams.push({ x1: cur.x, y1: cur.y, x2: next.x, y2: next.y, color: '#f5cb3b', width: 2, chain: false, life: 0.11 });
-        damageEnemy(state, next, eff.dmg * 0.78, unit.dmgType, unit, opts, saveMgr);
-        cur = next;
-      }
-    }
-    state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
-    return;
-  }
-
-  // 5. TRUE FLAME STREAM PLUMES (Pyromancer)
-  if (unit.isStream) {
-    const count = Math.max(2, (unit.multiShot || 1) + 1);
-    const baseAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
-    const spread = Math.max(0.20, unit.spread || 0.22);
-    const spd = 280;
-    for (let s = 0; s < count; s++) {
-      const offset = (s - (count - 1) / 2) * spread + (Math.random() - 0.5) * 0.08;
-      const ang = baseAngle + offset;
-      const life = Math.max(0.38, eff.range / spd);
-      state.projectiles.push({
-        id: state.nextId++,
-        ownerId: unit.id,
-        ownerRef: unit,
-        isFlamePuff: true,
-        x: unit.x + Math.cos(ang) * 16,
-        y: unit.y + Math.sin(ang) * 16,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd,
-        speed: spd,
-        dmg: eff.dmg,
-        dmgType: unit.dmgType,
-        pierceLeft: Math.max(3, eff.pierce),
-        hitIds: new Set(),
-        splashRadius: unit.splashRadius || 0,
-        clusterCount: 0, ricochetLeft: 0, splitDarts: 0,
-        poolType: unit.poolType || null, poolDur: unit.poolDur || 0, poolDps: unit.poolDps || 0,
-        color: '#ff8533',
-        life, maxLife: life,
-        r: 7,
-        opts
-      });
-    }
-    state.events.push({ type: 'shoot', cat: 'thermal', x: unit.x });
-    return;
-  }
-
-  // 6. PROJECTILES (single, multiShot, spread, splash, clusters, homing, pools)
-  const count = Math.max(1, unit.multiShot || 1);
-  const baseAngle = Math.atan2(target.y - unit.y, target.x - unit.x);
-  const spread = unit.spread || 0.14;
-  const artBonus = (unit.defId === 'artillery' && unit.synergies?.includes('seismic_artillery')) ? 1.18 : 1.0;
-  for (let s = 0; s < count; s++) {
-    const offset = count === 1 ? 0 : (s - (count - 1) / 2) * spread;
-    const ang = baseAngle + offset;
-    const spd = unit.projSpeed || 520;
-    state.projectiles.push({
-      id: state.nextId++,
-      ownerId: unit.id,
-      ownerRef: unit,
-      x: unit.x + Math.cos(ang) * 14,
-      y: unit.y + Math.sin(ang) * 14,
-      vx: Math.cos(ang) * spd,
-      vy: Math.sin(ang) * spd,
-      speed: spd,
-      targetId: unit.homing ? target.id : 0,
-      homing: !!unit.homing,
-      dmg: eff.dmg,
-      dmgType: unit.dmgType,
-      pierceLeft: eff.pierce,
-      hitIds: new Set(),
-      splashRadius: Math.round((unit.splashRadius || 0) * artBonus),
-      clusterCount: unit.clusterCount || 0,
-      ricochetLeft: unit.ricochet || 0,
-      splitDarts: unit.splitDarts || 0,
-      poolType: unit.poolType || null,
-      poolDur: unit.poolDur || 0,
-      poolDps: unit.poolDps || 0,
-      color: unit.dmgType === 'thermal' ? '#ff8533' : unit.dmgType === 'cryo' ? '#7ce8ff' : unit.dmgType === 'explosive' ? '#f2a13b' : unit.dmgType === 'arcane' ? '#69f0c8' : '#f7e6a8',
-      life: Math.max(0.8, eff.range / spd + 0.4),
-      r: unit.splashRadius >= 40 ? 7 : 4.5,
-      opts
-    });
-  }
-  state.events.push({ type: 'shoot', cat: unit.dmgType, x: unit.x });
-}
-
-export function spawnMineOnLane(state, owner, dmg, radius = 46, maxMines = 10, trapGold = 0, reveal = false) {
-  const activeCount = state.mines.filter(m => m.ownerId === owner.id).length;
-  if (activeCount >= maxMines) return;
-  const near = nearestTrackPoint(state.geom, owner.x, owner.y, getActiveLane(state));
-  const jitter = (Math.random() - 0.5) * 28;
-  state.mines.push({
-    id: state.nextId++,
-    x: near.x + jitter,
-    y: near.y + (Math.random() - 0.5) * 16,
-    r: 14,
-    blastRadius: radius,
-    dmg: Math.round(dmg * (hasRelic(state, 'relic_summon') ? 1.35 : 1.0)),
-    dmgType: owner.poisonDps > 0 ? 'arcane' : 'explosive',
-    charges: 1,
-    ownerId: owner.id,
-    ownerRef: owner,
-    trapGold,
-    revealStealth: reveal || !!owner.seeStealth,
-    armorPierce: owner.armorPierce || 0,
-    slowFactor: owner.slowFactor || 0,
-    slowDur: owner.slowDur || 0,
-    poisonDps: owner.poisonDps || 0,
-    stunDur: owner.stunDur || 0,
-    weakenDur: owner.weakenDur || 0,
-    eliteBonus: owner.eliteBonus || 0,
-    color: owner.poisonDps > 0 ? '#a8f05b' : '#f07b32'
-  });
-}
-
-export function spawnSummon(state, owner, type, maxCount, power = 1, isTitan = false) {
-  const cur = state.summons.filter(s => s.ownerId === owner.id && !s.isTitan);
-  if (!isTitan && cur.length >= maxCount) return;
-  const near = nearestTrackPoint(state.geom, owner.x, owner.y, getActiveLane(state));
-  state.summons.push({
-    id: state.nextId++,
-    ownerId: owner.id,
-    ownerRef: owner,
-    type,
-    isTitan,
-    x: near.x + (Math.random() - 0.5) * 32,
-    y: near.y + (Math.random() - 0.5) * 32,
-    angle: 0,
-    dmg: Math.round((isTitan ? 130 : (type === 'drake' ? 28 : (type === 'hawk' ? 24 : 20))) * power * (hasRelic(state, 'relic_summon') ? 1.35 : 1.0)),
-    dmgType: type === 'drake' ? 'thermal' : (type === 'turret_bot' ? 'voltaic' : (type === 'golem' ? 'arcane' : 'kinetic')),
-    range: isTitan ? 145 : (type === 'drake' || type === 'hawk' ? 140 : 112),
-    rate: isTitan ? 1.5 : (type === 'turret_bot' ? 1.85 : 1.15),
-    cd: 0.2,
-    life: isTitan ? 18 : 22,
-    maxLife: isTitan ? 18 : 22,
-    flying: type === 'drake' || type === 'hawk',
-    armorPierce: owner.summonArmorPierce || 0,
-    slowFactor: owner.summonSlow ? 0.35 : 0,
-    burnDps: owner.burnDps || 0,
-    shieldMult: owner.shieldMult || 1,
-    color: isTitan ? '#f2b830' : (type === 'drake' ? '#ff7043' : (type === 'hawk' ? '#c9f25c' : (type === 'golem' ? '#56e0cf' : '#ffe169')))
-  });
-}
-
 export function triggerTowerAbility(state, tower, saveMgr) {
   if (!tower || !tower.abilityId || tower.abilityCd > 0) return false;
   const meta = ABILITY_META[tower.abilityId];
@@ -776,33 +422,42 @@ export function triggerTowerAbility(state, tower, saveMgr) {
 
   const id = tower.abilityId;
   const present = [...state.enemies]; // a blast strikes each enemy once: layers it sets free are not hit a second time
-  if (id === 'volley_surge' || id === 'overclock') {
-    tower.overclockTimer = 6.5;
-    if (id === 'overclock') {
-      for (const o of state.towers) {
-        if (Math.hypot(o.x - tower.x, o.y - tower.y) <= tower.range + 40) {
-          o.overclockTimer = 7.0;
-          o.jamTimer = 0; o.slowTimer = 0;
-        }
+  if (id === 'volley_surge' || id === 'quill_storm' || id === 'strafe_run') {
+    tower.surgeTimer = id === 'quill_storm' ? 5 : 6;
+    tower.surgeMult = id === 'volley_surge' ? 2 : 3;
+    if (id === 'quill_storm') tower.stormTimer = 5;
+    if (id === 'strafe_run') tower.chaseTimer = 6;
+    addRing(state, tower.x, tower.y, 110, '#ffe169', 0.5);
+  } else if (id === 'overclock') {
+    for (const o of state.towers) {
+      if (Math.hypot(o.x - tower.x, o.y - tower.y) <= eff.range + 40) {
+        o.overclockTimer = 7.0;
+        o.jamTimer = 0; o.slowTimer = 0;
       }
     }
     addRing(state, tower.x, tower.y, 110, '#ffe169', 0.5);
-  } else if (id === 'carpet_barrage' || id === 'meteor_shower') {
-    const targets = state.enemies.filter(e => !e.dead).slice(0, 6);
-    const count = id === 'carpet_barrage' ? 6 : 5;
-    for (let i = 0; i < count; i++) {
-      const t = targets[i % Math.max(1, targets.length)];
-      const x = t ? t.x : tower.x + (Math.random() - 0.5) * 180;
-      const y = t ? t.y : tower.y + (Math.random() - 0.5) * 120;
-      addImpact(state, x, y, 72, id === 'carpet_barrage' ? 'explosive' : 'thermal', '#ff7043');
-      for (const e of [...state.enemies]) {
-        if (!e.dead && Math.hypot(e.x - x, e.y - y) <= 72) {
-          damageEnemy(state, e, id === 'carpet_barrage' ? 220 : 185, id === 'carpet_barrage' ? 'explosive' : 'thermal', tower, { burnDps: 30, stunDur: 0.7 }, saveMgr);
-        }
-      }
-      if (id === 'meteor_shower') {
-        state.pools.push({ x, y, r: 44, type: 'fire', dps: 48, life: 4.5, ownerRef: tower, tick: 0 });
-      }
+  } else if (id === 'carpet_barrage' || id === 'bomb_run') {
+    // From the leading enemy on the ground back towards the entrance
+    const run = id === 'bomb_run';
+    const lead = selectTarget(state.enemies.filter(e => !e.flying), tower, 'First', true);
+    const lane = lead ? lead.laneIdx : Math.max(0, getActiveLane(state));
+    const from = lead ? lead.dist + 20 : state.geom.lanes[lane].total * 0.6;
+    for (let i = 0; i < (run ? 10 : 6); i++) {
+      const at = posAtDist(state.geom, lane, Math.max(0, from - i * (run ? 48 : 56)));
+      dropStrike(state, { x: at.x, y: at.y, r: run ? 70 : 72, dmg: (run ? 420 : 220) * tower.power, delay: 0.25 + i * 0.12, look: run ? 'bomb' : 'rocket',
+        owner: tower, ground: run, fire: run ? 40 : 0, opts: { burnDps: 30, stunDur: 0.7, canStealth: true } });
+    }
+  } else if (id === 'meteor_shower') {
+    const leaders = present.filter(e => !e.dead).sort((a, b) => b.progress - a.progress).slice(0, 5);
+    for (let i = 0; i < 5; i++) {
+      const t = leaders[i % Math.max(1, leaders.length)] || { x: tower.x + (Math.random() - 0.5) * 180, y: tower.y + (Math.random() - 0.5) * 120 };
+      dropStrike(state, { x: t.x, y: t.y, r: 72, dmg: 185 * tower.power, dmgType: 'thermal', look: 'meteor', delay: 0.3 + i * 0.1, owner: tower, fire: 48, fireDur: 4.5, opts: { burnDps: 30, ignoreImmunity: tower.ignoreImmunity } });
+    }
+  } else if (id === 'broadside') {
+    const inReach = present.filter(e => !e.dead && Math.hypot(e.x - tower.x, e.y - tower.y) <= eff.range + 40).sort((a, b) => b.progress - a.progress);
+    for (let i = 0; i < 10; i++) {
+      const t = inReach[i % Math.max(1, inReach.length)] || nearestTrackPoint(state.geom, tower.x, tower.y);
+      dropStrike(state, { x: t.x, y: t.y, r: 56, dmg: 260 * tower.power, delay: 0.2 + i * 0.07, look: 'cannonball', owner: tower, opts: { armorPierce: 0.5, eliteBonus: tower.eliteBonus, stunDur: tower.stunDur } });
     }
   } else if (id === 'frost_nova') {
     addRing(state, tower.x, tower.y, eff.range * 1.4, '#8ce6ff', 0.6);
@@ -817,7 +472,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
   } else if (id === 'acid_surge') {
     for (const e of present) {
       if (e.dead) continue;
-      applyStatus(e, { poisonDps: 55, poisonDur: 6.0, weakenStrong: true, weakenDur: 5.0, state }, saveMgr);
+      applyStatus(e, { poisonDps: 55, poisonDur: 6.0, weakenStrong: true, weakenDur: 5.0, source: tower, state }, saveMgr);
       damageEnemy(state, e, 95, 'arcane', tower, { armorPierce: 1.0 }, saveMgr);
     }
     addRing(state, 480, 300, 320, '#a8f05b', 0.6);
@@ -832,13 +487,13 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     state.gold += 1250; state.goldEarned += 1250;
     addFloatingText(state, tower.x, tower.y - 36, `+${1250 + collected}`, '#ffe169', 15);
   } else if (id === 'chain_surge') {
-    const list = [...state.enemies].filter(e => !e.dead).sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield)).slice(0, 14);
+    const list = strongest(state.enemies.filter(e => !e.dead)).slice(0, 14);
     for (const e of list) {
       state.beams.push({ x1: tower.x, y1: tower.y, x2: e.x, y2: e.y, color: '#ffe169', width: 3.5, chain: true, life: 0.35 });
       damageEnemy(state, e, 280, 'voltaic', tower, { shieldMult: 3.5, stunDur: 0.8 }, saveMgr);
     }
   } else if (id === 'shadow_mark') {
-    const strong = [...state.enemies].filter(e => !e.dead).sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
+    const strong = strongest(state.enemies.filter(e => !e.dead))[0];
     if (strong) {
       applyStatus(strong, { weakenStrong: true, weakenDur: 6.0, revealStealth: true, state }, saveMgr);
       damageEnemy(state, strong, 720, 'kinetic', tower, { armorPierce: 1.0, ignoreImmunity: true }, saveMgr);
@@ -860,7 +515,10 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     for (let i = 0; i < 8; i++) spawnMineOnLane(state, tower, tower.mineDmg * 1.35, 58, 28, tower.trapGold, true);
   } else if (id === 'chrono_freeze') {
     state.chronoFreezeTimer = 4.5;
-    if (state.towers.some(t => t.defId === 'medic')) state.chronoMedicTriggered = true;
+    if (tower.synergies.includes('temporal_ward')) {
+      state.chronoMedicTriggered = true;
+      for (const e of present) damageEnemy(state, e, 200, 'arcane', tower, { armorPierce: 1.0, ignoreImmunity: true }, saveMgr);
+    }
     addRing(state, tower.x, tower.y, 320, '#75f2e6', 0.7);
   } else if (id === 'solar_flare') {
     for (const e of present) {
@@ -874,7 +532,7 @@ export function triggerTowerAbility(state, tower, saveMgr) {
   } else if (id === 'seismic_shock') {
     for (const e of present) {
       if (e.dead || e.flying) continue;
-      damageEnemy(state, e, 260, 'explosive', tower, { stunDur: 1.8, weakenDur: 5.0, armorPierce: 1.0, state }, saveMgr);
+      damageEnemy(state, e, 260 * tower.power, 'explosive', tower, { stunDur: 1.8, weakenDur: 5.0, armorPierce: 1.0, state }, saveMgr);
     }
     addRing(state, 480, 300, 380, '#f5b82e', 0.65);
     triggerShake(state, 6);
@@ -882,249 +540,133 @@ export function triggerTowerAbility(state, tower, saveMgr) {
   return true;
 }
 
+const CLOCKS = ['abilityCd', 'overclockTimer', 'slowTimer', 'surgeTimer', 'stormTimer', 'chaseTimer', 'tonicTimer', 'muzzleFlash'];
+
 export function updateTowers(state, dt, grid, saveMgr) {
+  const active = state.waveActive || state.enemies.length > 0;
   for (const t of state.towers) {
     if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 8);
-    if (t.muzzleFlash > 0) t.muzzleFlash = Math.max(0, t.muzzleFlash - dt);
-    if (t.abilityCd > 0) t.abilityCd = Math.max(0, t.abilityCd - dt);
-    if (t.overclockTimer > 0) t.overclockTimer -= dt;
-    if (t.slowTimer > 0) t.slowTimer -= dt;
-    if (t.jamTimer > 0) { t.jamTimer -= dt; continue; }
+    for (const k of CLOCKS) if (t[k] > 0) t[k] = Math.max(0, t[k] - dt);
 
-    // Medic cleanses nearby jammed towers!
-    if (t.antiJam) {
-      t.cleanseTimer = (t.cleanseTimer || 0) - dt;
-      if (t.cleanseTimer <= 0) {
-        t.cleanseTimer = t.cleanseCd;
-        for (const o of state.towers) {
-          if (Math.hypot(o.x - t.x, o.y - t.y) <= t.range) {
-            if (o.jamTimer > 0 || o.slowTimer > 0) {
-              o.jamTimer = 0; o.slowTimer = 0;
-              addRing(state, o.x, o.y, 24, '#62f5df', 0.25);
-            }
-          }
-        }
-      }
-    }
-
-    // Automated turret & summon builders (only while wave active or enemies present)
-    const active = state.waveActive || state.enemies.length > 0;
-    if (active && t.maxTurrets > 0 && t.turretCd > 0) {
-      t.turretTimer -= dt;
-      if (t.turretTimer <= 0) {
-        t.turretTimer = t.turretCd * (t.synergies?.includes('automated_logistics') ? 0.80 : 1.0);
-        const types = t.elementalTurrets ? ['turret_bot', 'drake', 'golem'] : ['turret_bot'];
-        spawnSummon(state, t, types[Math.floor(Math.random() * types.length)], t.maxTurrets, t.turretPower || 1);
-      }
-    }
-    if (active && t.summonType && t.maxSummons > 0 && t.summonCd > 0) {
-      t.summonTimer -= dt;
-      if (t.summonTimer <= 0) {
-        t.summonTimer = t.summonCd;
-        spawnSummon(state, t, t.summonType, t.maxSummons, t.summonPower || 1);
-      }
-    }
-    if (active && t.dropMines && t.mineCd > 0) {
-      t.mineTimer -= dt;
-      if (t.mineTimer <= 0) {
-        t.mineTimer = t.mineCd;
-        spawnMineOnLane(state, t, t.mineDmg, t.mineRadius || 46, t.maxMines || 8, t.trapGold || 0);
-      }
-    }
-    if (active && t.fireRing) {
-      t.fireRingTimer -= dt;
-      if (t.fireRingTimer <= 0) {
-        t.fireRingTimer = 3.0;
-        addRing(state, t.x, t.y, t.range, '#ff7043', 0.45);
-        for (const e of grid.queryRadius(t.x, t.y, t.range)) {
-          damageEnemy(state, e, t.dmg * 2.5, 'thermal', t, { burnDps: t.burnDps }, saveMgr);
-        }
-      }
-    }
-
-    if (t.rate <= 0) continue; // Pure aura/economy tower
     const eff = getEffectiveUnitStats(state, t, saveMgr);
+    if (t.isPlane) updateFlight(state, t, eff, dt); // a jammed plane keeps flying, it only stops shooting
+    if (t.hasDrone) {
+      const a = state.matchTime * 1.4 + t.id;
+      t.drone = { x: t.x + Math.cos(a) * t.range * 0.55, y: t.y + Math.sin(a) * t.range * 0.55 };
+    }
+    if (t.jamTimer > 0) { t.jamTimer -= dt; t.spin = 0; continue; }
+
+    if (t.cleanses || t.globalCleanse) cleanse(state, t, dt);
+    if (active) runWorkshop(state, t, eff, dt, saveMgr);
+    if (t.field) updateField(state, t, eff, dt, grid, saveMgr);
+    if (t.rate <= 0) continue; // Pure aura/economy tower
+    if (t.sideGuns) updateSideGuns(state, t, eff, dt, grid);
+    if (t.bombs) updateBombs(state, t, eff, dt, grid);
+
     t.cd -= dt;
-    if (t.cd > 0) continue;
+    if (t.burstLeft > 0) t.burstTimer -= dt;
+    const volley = t.cd <= 0, follow = t.burstLeft > 0 && t.burstTimer <= 0;
+    if (!volley && !follow) continue;
 
+    const eye = t.flight || t;
     const candidates = t.globalAir
-      ? state.enemies.filter(e => !e.dead && (e.flying || Math.hypot(e.x - t.x, e.y - t.y) <= eff.range))
-      : grid.queryRadius(t.x, t.y, eff.range);
+      ? state.enemies.filter(e => !e.dead && (e.flying || Math.hypot(e.x - eye.x, e.y - eye.y) <= eff.range))
+      : grid.queryRadius(eye.x, eye.y, eff.range);
+    const target = selectTarget(candidates, eye, t.targetMode, eff.canStealth);
+    if (!target) {
+      t.burstLeft = 0;
+      if (t.spin > 0) t.spin = Math.max(0, t.spin - dt * 0.5);
+      continue;
+    }
 
-    const target = selectTarget(candidates, t, t.targetMode, eff.canStealth, t.globalAir);
-    if (!target) continue;
-
-    t.cd = 1 / Math.max(0.1, eff.rate);
+    if (volley) {
+      // Wound up, the Fox fires faster and faster for as long as something is in range
+      if (t.spoolMax) t.spin = Math.min(1, t.spin + 0.05);
+      t.cd = 1 / Math.max(0.1, eff.rate * (1 + t.spoolMax * (t.spin || 0)));
+      t.burstLeft = t.burst - 1;
+    } else {
+      t.burstLeft--;
+    }
+    t.burstTimer = Math.min(0.09, t.cd / (t.burst + 1));
     fireUnitWeapon(state, t, target, eff, grid, saveMgr);
   }
 }
 
-export function updateProjectiles(state, dt, grid, saveMgr) {
-  for (let i = state.projectiles.length - 1; i >= 0; i--) {
-    const p = state.projectiles[i];
-    p.life -= dt;
-    if (p.life <= 0) { state.projectiles.splice(i, 1); continue; }
-    if (p.isFlamePuff) {
-      const prog = 1 - p.life / Math.max(0.05, p.maxLife || 0.5);
-      p.r = 7 + prog * 15;
-    }
-
-    if (p.homing && p.targetId) {
-      const tgt = state.enemies.find(e => e.id === p.targetId && !e.dead);
-      if (tgt) {
-        const want = Math.atan2(tgt.y - p.y, tgt.x - p.x);
-        p.vx = Math.cos(want) * p.speed;
-        p.vy = Math.sin(want) * p.speed;
-      }
-    }
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
-
-    const near = grid.queryRadius(p.x, p.y, p.r + 14);
-    for (const e of near) {
-      if (e.dead || p.hitIds.has(e.id)) continue;
-      if (e.stealth && e.revealedTimer <= 0 && !p.opts.revealOnHit) continue;
-      if (Math.hypot(e.x - p.x, e.y - p.y) > e.radius + p.r + 4) continue;
-
-      p.hitIds.add(e.id);
-      if (p.splashRadius > 0) {
-        addImpact(state, p.x, p.y, p.splashRadius, p.dmgType, p.color, p.opts?.poisonDps > 0);
-        for (const o of grid.queryRadius(p.x, p.y, p.splashRadius)) {
-          if (!o.dead) damageEnemy(state, o, p.dmg, p.dmgType, p.ownerRef, p.opts, saveMgr);
-        }
-      } else {
-        damageEnemy(state, e, p.dmg, p.dmgType, p.ownerRef, p.opts, saveMgr);
-        if (state.particles.length < 100) addParticles(state, p.x, p.y, p.color, 2, 105, 2, 'spark');
-      }
-
-      // Ground hazard pools (fire, acid, bramble)
-      if (p.poolType && state.pools.length < 40) {
-        state.pools.push({
-          x: e.x, y: e.y, r: p.poolType === 'fire' ? 38 : 34,
-          type: p.poolType, dps: p.poolDps, life: p.poolDur, ownerRef: p.ownerRef, tick: 0
-        });
-      }
-
-      // Cluster bomblets
-      if (p.clusterCount > 0) {
-        for (let c = 0; c < p.clusterCount; c++) {
-          const a = (Math.PI * 2 * c) / p.clusterCount;
-          state.projectiles.push({
-            id: state.nextId++, ownerId: p.ownerId, ownerRef: p.ownerRef,
-            x: e.x, y: e.y, vx: Math.cos(a) * 260, vy: Math.sin(a) * 260, speed: 260,
-            dmg: p.dmg * 0.42, dmgType: p.dmgType, pierceLeft: 1, hitIds: new Set([e.id]),
-            splashRadius: 30, clusterCount: 0, ricochetLeft: 0, splitDarts: 0,
-            color: p.color, life: 0.35, r: 4, opts: p.opts
-          });
-        }
-        p.clusterCount = 0;
-      }
-
-      // Split darts
-      if (p.splitDarts > 0) {
-        for (let d = 0; d < p.splitDarts; d++) {
-          const a = Math.atan2(p.vy, p.vx) + (d % 2 === 0 ? 0.55 : -0.55) * (1 + Math.floor(d / 2) * 0.35);
-          state.projectiles.push({
-            id: state.nextId++, ownerId: p.ownerId, ownerRef: p.ownerRef,
-            x: e.x, y: e.y, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, speed: 520,
-            dmg: p.dmg * 0.45, dmgType: p.dmgType, pierceLeft: 1, hitIds: new Set([e.id]),
-            splashRadius: 0, clusterCount: 0, ricochetLeft: 0, splitDarts: 0,
-            color: p.color, life: 0.25, r: 3, opts: p.opts
-          });
-        }
-        p.splitDarts = 0;
-      }
-
-      // Ricochet redirect
-      if (p.ricochetLeft > 0) {
-        const next = grid.queryRadius(e.x, e.y, 130).find(n => !n.dead && !p.hitIds.has(n.id));
-        if (next) {
-          const ang = Math.atan2(next.y - p.y, next.x - p.x);
-          p.vx = Math.cos(ang) * p.speed;
-          p.vy = Math.sin(ang) * p.speed;
-          p.ricochetLeft--;
-          continue;
-        }
-      }
-
-      p.pierceLeft--;
-      if (p.pierceLeft <= 0) { state.projectiles.splice(i, 1); break; }
-    }
+/** Clears jams from the towers around it, or everywhere. */
+function cleanse(state, t, dt) {
+  t.cleanseTimer = (t.cleanseTimer || 0) - dt;
+  if (t.cleanseTimer > 0) return;
+  t.cleanseTimer = t.cleanseCd * (t.synergies?.includes('temporal_ward') ? 0.6 : 1);
+  for (const o of state.towers) {
+    if (!(o.jamTimer > 0 || o.slowTimer > 0)) continue;
+    if (!t.globalCleanse && Math.hypot(o.x - t.x, o.y - t.y) > t.range) continue;
+    o.jamTimer = 0; o.slowTimer = 0;
+    addRing(state, o.x, o.y, 24, '#62f5df', 0.25);
   }
 }
 
-export function updatePools(state, dt, grid, saveMgr) {
-  for (let i = state.pools.length - 1; i >= 0; i--) {
-    const pl = state.pools[i];
-    pl.life -= dt;
-    if (pl.life <= 0) { state.pools.splice(i, 1); continue; }
-    pl.tick += dt;
-    if (pl.tick >= 0.45) {
-      pl.tick = 0;
-      const near = grid.queryRadius(pl.x, pl.y, pl.r);
-      for (const e of near) {
-        if (e.dead || e.flying) continue;
-        damageEnemy(state, e, pl.dps * 0.45, pl.type === 'fire' ? 'thermal' : 'arcane', pl.ownerRef, {
-          slowFactor: pl.type === 'bramble' ? 0.35 : 0,
-          slowDur: pl.type === 'bramble' ? 1.0 : 0,
-          poisonDps: pl.type === 'acid' ? 14 : 0
-        }, saveMgr);
+/** What a tower makes while a wave is on: turrets, helpers, mines, tonics, rings of fire, meteors and rifts. */
+function runWorkshop(state, t, eff, dt, saveMgr) {
+  if (t.maxTurrets > 0 && t.turretCd > 0) {
+    t.turretTimer -= dt;
+    if (t.turretTimer <= 0) {
+      t.turretTimer = t.turretCd * (t.synergies?.includes('automated_logistics') ? 0.80 : 1.0);
+      spawnSummon(state, t, 'turret_bot', t.maxTurrets, t.turretPower);
+    }
+  }
+  if (t.summonType && t.maxSummons > 0 && t.summonCd > 0) {
+    t.summonTimer -= dt;
+    if (t.summonTimer <= 0) {
+      t.summonTimer = t.summonCd;
+      spawnSummon(state, t, t.summonType, t.maxSummons, t.summonPower);
+    }
+  }
+  if (t.harvester && !state.summons.some(s => s.ownerId === t.id && s.patrol)) {
+    spawnSummon(state, t, 'turret_bot', 1, t.turretPower, false, { look: 'harvester', persist: true, patrol: true, walk: 34 });
+  }
+  if (t.dropMines && t.mineCd > 0) {
+    t.mineTimer -= dt * eff.speedMult;
+    if (t.mineTimer <= 0) {
+      t.mineTimer = t.mineCd;
+      spawnMineOnLane(state, t, t.mineDmg, t.mineRadius || 46, t.maxMines || 8, t.trapGold || 0);
+    }
+  }
+  if (t.tonic) {
+    t.tonicCd = (t.tonicCd || 0) - dt;
+    if (t.tonicCd <= 0) {
+      const thirsty = state.towers.filter(o => o.id !== t.id && o.rate > 0 && !(o.tonicTimer > 0) && Math.hypot(o.x - t.x, o.y - t.y) <= eff.range);
+      const o = thirsty.sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0];
+      if (o) {
+        t.tonicCd = t.tonic.cd;
+        o.tonicTimer = t.tonic.dur; o.tonicDmg = t.tonic.dmg; o.tonicSpeed = t.tonic.speed;
+        state.beams.push({ x1: t.x, y1: t.y, x2: o.x, y2: o.y, color: '#a8f05b', width: 2, chain: false, life: 0.2 });
+        addFx(state, 'acid', o.x, o.y, 24, '#a8f05b', 0.45);
+        state.events.push({ type: 'tonic', x: o.x, towerId: o.id });
       }
     }
   }
-}
-
-export function updateMines(state, dt, grid, saveMgr) {
-  for (let i = state.mines.length - 1; i >= 0; i--) {
-    const m = state.mines[i];
-    const near = grid.queryRadius(m.x, m.y, m.r + 12);
-    const trigger = near.find(e => !e.dead && !e.flying && (!e.stealth || e.revealedTimer > 0 || m.revealStealth));
-    if (!trigger) continue;
-
-    addImpact(state, m.x, m.y, m.blastRadius, m.dmgType, m.color, m.poisonDps > 0);
-    for (const e of grid.queryRadius(m.x, m.y, m.blastRadius)) {
-      if (e.dead || e.flying) continue;
-      damageEnemy(state, e, m.dmg, m.dmgType, m.ownerRef, {
-        armorPierce: m.armorPierce, slowFactor: m.slowFactor, slowDur: m.slowDur,
-        poisonDps: m.poisonDps, stunDur: m.stunDur, weakenDur: m.weakenDur,
-        eliteBonus: m.eliteBonus, revealOnHit: m.revealStealth, state
-      }, saveMgr);
+  if (t.fireRing) {
+    t.fireRingTimer -= dt;
+    if (t.fireRingTimer <= 0) {
+      t.fireRingTimer = 3.0;
+      const near = state.enemies.filter(e => !e.dead && Math.hypot(e.x - t.x, e.y - t.y) <= eff.range + (e.radius || 12));
+      if (near.length) addRing(state, t.x, t.y, eff.range, '#ff7043', 0.45);
+      for (const e of near) damageEnemy(state, e, eff.dmg * 2.5, 'thermal', t, { burnDps: t.burnDps, ignoreImmunity: eff.ignoreImm }, saveMgr);
+      for (let i = 0; i < t.meteors && near.length; i++) {
+        const e = near[Math.floor(Math.random() * near.length)];
+        dropStrike(state, { x: e.x, y: e.y, r: 52, dmg: eff.dmg * 2, dmgType: 'thermal', look: 'meteor', delay: 0.35 + i * 0.12, owner: t, opts: { burnDps: t.burnDps, ignoreImmunity: eff.ignoreImm } });
+      }
     }
-
-    if (m.trapGold > 0) {
-      const bonus = m.ownerRef?.synergies?.includes('guild_monopoly') ? 1.25 : 1.0;
-      const g = Math.round(m.trapGold * bonus);
-      state.gold += g; state.goldEarned += g;
-    }
-
-    m.charges--;
-    if (m.charges <= 0) state.mines.splice(i, 1);
   }
-}
-
-export function updateSummons(state, dt, grid, saveMgr) {
-  for (let i = state.summons.length - 1; i >= 0; i--) {
-    const s = state.summons[i];
-    s.life -= dt;
-    if (s.life <= 0) { state.summons.splice(i, 1); continue; }
-    s.cd -= dt;
-    if (s.cd > 0) continue;
-
-    const near = grid.queryRadius(s.x, s.y, s.range);
-    const tgt = selectTarget(near, s, 'First', true);
-    if (!tgt) continue;
-
-    s.angle = Math.atan2(tgt.y - s.y, tgt.x - s.x);
-    // Patrol smoothly toward target if mobile (drake, hawk, golem)
-    if (s.type === 'drake' || s.type === 'hawk') {
-      s.x += (tgt.x - s.x) * 0.04;
-      s.y += (tgt.y - s.y) * 0.04;
+  if (t.rifts) {
+    t.riftTimer = (t.riftTimer || 0) - dt;
+    if (t.riftTimer <= 0 && state.pools.filter(p => p.type === 'rift' && p.ownerRef === t).length < t.rifts) {
+      t.riftTimer = 3;
+      const near = nearestTrackPoint(state.geom, t.x, t.y, getActiveLane(state));
+      const at = posAtDist(state.geom, near.laneIdx, near.dist + (Math.random() - 0.5) * eff.range * 1.4);
+      state.pools.push({ x: at.x, y: at.y, r: 26, type: 'rift', dps: eff.dmg * 0.6, life: 9, ownerRef: t, tick: 0 });
+      addFx(state, 'arcane', at.x, at.y, 40, '#69f0c8', 0.6);
     }
-    s.cd = 1 / Math.max(0.2, s.rate);
-    state.beams.push({ x1: s.x, y1: s.y, x2: tgt.x, y2: tgt.y, color: s.color, width: s.isTitan ? 4 : 2, chain: s.dmgType === 'voltaic', life: 0.14 });
-    damageEnemy(state, tgt, s.dmg, s.dmgType, s.ownerRef, {
-      armorPierce: s.armorPierce, slowFactor: s.slowFactor, slowDur: 1.5, burnDps: s.burnDps, shieldMult: s.shieldMult
-    }, saveMgr);
   }
 }
 
@@ -1142,6 +684,23 @@ export function updateIngots(state, dt) {
   }
 }
 
+/** Extra gold a vault puts in each wave on top of what the Pig earns. */
+const VAULT_DEPOSIT = 85;
+
+/** Gold this tower brings in when a wave is cleared. */
+export function getWaveIncome(state, t) {
+  let gold = (t.waveGold || 0) + (t.isBank ? VAULT_DEPOSIT : 0);
+  if (t.isEconomy) {
+    let mult = 1 + (t.synergies?.includes('automated_logistics') ? 0.20 : 0);
+    for (const o of state.towers) {
+      if (o.id !== t.id && o.mintAura && Math.hypot(o.x - t.x, o.y - t.y) <= Math.max(180, o.range)) mult += o.mintAura;
+    }
+    gold *= mult;
+  }
+  if (t.townTax > 0) gold += t.townTax * state.towers.filter(o => o.id !== t.id && Math.hypot(o.x - t.x, o.y - t.y) <= t.range).length;
+  return Math.round(gold);
+}
+
 export function processWaveEconomy(state, saveMgr) {
   let bonusGold = ECONOMY.WAVE_CLEAR_BASE + state.wave * ECONOMY.WAVE_CLEAR_PER_WAVE;
   if (hasRelic(state, 'relic_bounty')) bonusGold += 65;
@@ -1153,24 +712,12 @@ export function processWaveEconomy(state, saveMgr) {
   if (talCore > 0 && !state.mode.noHeal) state.lives = Math.min(state.maxLives, state.lives + 2);
 
   for (const t of state.towers) {
-    // Check Mint aura from nearby T5 Sunforge Central Mint + Automated Logistics synergy
-    let prodMult = 1.0;
-    if (t.isEconomy && t.synergies?.includes('automated_logistics')) prodMult += 0.20;
-    for (const o of state.towers) {
-      if (o.id !== t.id && o.mintAura && Math.hypot(o.x - t.x, o.y - t.y) <= 180) {
-        prodMult += o.mintAura;
-      }
-    }
-
+    const amt = getWaveIncome(state, t);
     if (t.isBank) {
-      t.bankBalance = Math.min(t.bankCap, Math.round((t.bankBalance || 0) * (1 + t.bankRate) + 180 * prodMult));
-      addFloatingText(state, t.x, t.y - 20, `Vault ${t.bankBalance}`, '#ffe169', 11);
-    } else if (t.waveGold > 0) {
-      let amt = Math.round(t.waveGold * prodMult);
-      if (t.townTax > 0) {
-        const allies = state.towers.filter(o => o.id !== t.id && Math.hypot(o.x - t.x, o.y - t.y) <= t.range).length;
-        amt += Math.floor(allies / 2) * t.townTax;
-      }
+      t.bankBalance = Math.min(t.bankCap, Math.round((t.bankBalance || 0) * (1 + t.bankRate) + amt));
+      if (t.autoPay && t.bankBalance >= t.bankCap) collectBank(state, t);
+      else addFloatingText(state, t.x, t.y - 20, `Vault ${t.bankBalance}`, '#ffe169', 11);
+    } else if (amt > 0) {
       state.ingots.push({ id: state.nextId++, x: t.x + (Math.random() - 0.5) * 34, y: t.y + (Math.random() - 0.5) * 26, value: amt, life: 4.5 });
     }
 

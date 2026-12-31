@@ -4,39 +4,46 @@ import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import { WORLD, DAMAGE_TYPES, computeDamageBreakdown } from '../src/config/balance.js';
 import { TOWER_DEFS, TOWER_ORDER, SYNERGY_DEFS } from '../src/data/towers.js';
-import { HERO_DEFS, HERO_ORDER } from '../src/data/heroes.js';
+import { HERO_DEFS, HERO_ORDER, nextHeroReward } from '../src/data/heroes.js';
 import { ENEMY_DEFS, ENEMY_LIST, getLayerTotals } from '../src/data/enemies.js';
 import { BOSS_DEFS, BOSS_ORDER } from '../src/data/bosses.js';
 import { MAPS } from '../src/data/maps.js';
 import { GAME_MODES, getDailyChallenge, getWeeklyChallenge } from '../src/data/modes.js';
-import { TALENT_BRANCHES, TALENT_DEFS, UNLOCK_SHOP, ACHIEVEMENT_DEFS, RELIC_DEFS } from '../src/data/progression.js';
+import { TALENT_BRANCHES, TALENT_DEFS, TOWER_LEVELS, UPGRADE_XP, UNLOCK_SHOP, ACHIEVEMENT_DEFS, RELIC_DEFS } from '../src/data/progression.js';
 import { SaveManager } from '../src/storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from '../src/engine/GameState.js';
 import { Simulation } from '../src/engine/Simulation.js';
-import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy } from '../src/engine/CombatSystem.js';
-import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, sellTower, getSellRefund, canAscendTower, ascendTower, findSmartPlacementSpot, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon } from '../src/engine/TowerSystem.js';
+import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy, jamTower } from '../src/engine/CombatSystem.js';
+import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, sellTower, getSellRefund, canAscendTower, ascendTower, findSmartPlacementSpot, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon, towerAvailability, getWaveIncome, processWaveEconomy, ABILITY_META } from '../src/engine/TowerSystem.js';
 import { deployHero, grantHeroXP, triggerHeroAbility, rebuildHeroStats } from '../src/engine/HeroSystem.js';
 import { getActiveBossHUD } from '../src/engine/BossSystem.js';
+import { isPointInWater, nearestTrackPoint } from '../src/engine/PathSystem.js';
 import { buildWaveQueue, getWavePreview } from '../src/engine/WaveDirector.js';
 import { SCENES } from '../src/render/Backdrop.js';
 import { RECIPES, renderRecipe } from '../src/audio/synth.js';
+import { glyph } from '../src/ui/Glyphs.js';
 import { Haptics, HAPTIC_CUES } from '../src/ui/Haptics.js';
 import { fingerLift } from '../src/ui/DragPlace.js';
 
-let passed = 0;
+let passed = 0, failed = 0; // ALL=1 runs every suite and lists all failures; without it the first one stops the run
 function check(name, fn) {
   try {
     fn();
     passed++;
   } catch (err) {
     console.error(`FAIL: ${name}`);
-    throw err;
+    if (!process.env.ALL) throw err;
+    console.error(err.message, (err.stack.match(/verify_systems\.mjs:\d+/g) || []).slice(0, 3).join(' '));
+    failed++;
+    process.exitCode = 1;
   }
 }
 
 // 1. Roster & ID consistency
 check('Content counts & exact ID cross-links', () => {
-  assert.equal(TOWER_ORDER.length, 18, 'Must have 18 towers');
+  assert.equal(TOWER_ORDER.length, 21, 'Must have 21 towers');
+  assert.deepEqual([...TOWER_ORDER].sort(), Object.keys(TOWER_DEFS).sort(), 'The shop order must list every tower once');
+  assert.equal(new Set(TOWER_ORDER.map(id => TOWER_DEFS[id].hotkey)).size, 21, 'Every tower needs its own key');
   assert.equal(HERO_ORDER.length, 8, 'Must have 8 heroes');
   assert.ok(ENEMY_LIST.length >= 25, `Must have >=25 enemies (got ${ENEMY_LIST.length})`);
   assert.equal(BOSS_ORDER.length, 5, 'Must have 5 bosses');
@@ -50,16 +57,16 @@ check('Content counts & exact ID cross-links', () => {
 
   const save = new SaveManager();
   save.resetProfile();
-  const allTowerIds = new Set([...save.profile.unlockedTowers, ...UNLOCK_SHOP.towers.map(x => x.id)]);
-  for (const id of TOWER_ORDER) assert.ok(allTowerIds.has(id), `Tower ${id} missing from starter+shop`);
+  for (const id of TOWER_ORDER) assert.ok(TOWER_LEVELS[id] >= 1, `Tower ${id} has no unlock level`);
+  assert.deepEqual(Object.keys(TOWER_LEVELS).sort(), [...TOWER_ORDER].sort(), 'Unlock levels must list exactly the towers');
   const allHeroIds = new Set([...save.profile.unlockedHeroes, ...UNLOCK_SHOP.heroes.map(x => x.id)]);
   for (const id of HERO_ORDER) assert.ok(allHeroIds.has(id), `Hero ${id} missing from starter+shop`);
   const allMapIds = new Set([...save.profile.unlockedMaps, ...UNLOCK_SHOP.maps.map(x => x.id)]);
   for (const m of MAPS) assert.ok(allMapIds.has(m.id), `Map ${m.id} missing from starter+shop`);
 });
 
-// 2. All 270 upgrades actually mutate tower state!
-check('All 18 towers × 3 paths × 5 tiers (270 upgrades) apply real mutations', () => {
+// 2. All 315 upgrades actually mutate tower state!
+check('All 21 towers × 3 paths × 5 tiers (315 upgrades) apply real mutations', () => {
   const save = new SaveManager();
   save.resetProfile();
   save.profile.settings.unlockAll = true;
@@ -89,13 +96,119 @@ check('All 18 towers × 3 paths × 5 tiers (270 upgrades) apply real mutations',
       }
     }
   }
-  assert.equal(totalUpgrades, 270, 'Exactly 270 upgrades tested');
+  assert.equal(totalUpgrades, 315, 'Exactly 315 upgrades tested');
+});
+
+// 2b. The texts are promises: every number in an upgrade text is read and compared with what the upgrade changes
+check('Every number in all 315 upgrade texts matches the code', () => {
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, null);
+  const pct = v => v / 100;
+  // [wording, (after, before) => value, how the printed number reads]. Rules run in order, and each takes its words out of the text.
+  const RULES = [
+    [/Every (\d)(?:nd|rd) volley(?= adds)/, a => a.special.every], [/adds a cannonball that does (\d+) times/, a => (a.special.count === 1 ? a.special.mult : NaN)], [/adds two cannonballs that do (\d+) times/, a => (a.special.count === 2 ? a.special.mult : NaN)],
+    [/the damage and bursts? (\d+) wide/, a => a.special.splash],
+    // Neighbours first, because they share words with the tower's own numbers
+    [/nearby Pigs earn (\d+)% more/i, a => a.mintAura, pct], [/recharge in (\d+)% less time/, a => 1 - a.auraCdMult, pct],
+    [/Every 7s it throws a tonic to a nearby tower: (\d+)% more damage/, a => a.tonic.dmg, pct], [/ and (\d+)% more speed for 12s/, a => (a.tonic.cd === 7 && a.tonic.dur === 12 ? a.tonic.speed : NaN), pct],
+    [/Towers? near|(?:Nearby towers|and) fire (\d+)% faster/i, a => a.auraSpeed, pct], [/Nearby towers(?: see stealth)? do (\d+)% more damage|(?<=fire \d+% faster(?:,| and) |^\W*(?:and|,) )do (\d+)% more damage/i, a => a.auraDmg, pct],
+    [/does (\d+)% more damage to bosses/, a => a.globalBossDmg, pct], [/, fire (\d+)% faster/, a => a.auraSpeed, pct], [/(?:Nearby towers|,| and)+ do (\d+)% more damage(?! to)/, (a, b) => a.auraDmg || a.summonPower / b.summonPower - 1, pct],
+    [/(?:towers|and|,) reach (\d+) further/, a => a.auraRange], [/ignore (\d+)% more armor/, a => a.auraArmor, pct], [/hit (\d+) more enemies(?: a shot|\.)/, a => a.auraPierce],
+    [/nearby towers fly (\d+)% faster/, a => a.auraProjSpeed - 0, pct],
+    [/pgrades (?:of nearby towers )?cost (\d+)% less/, a => a.auraDiscount, pct], [/all Owls shoot (\d+)% faster/, a => a.kindSpeed, pct],
+    // Gold
+    [/every kill on the map pays (\d+)% more/, a => a.globalGoldMult, pct], [/every kill in its range pays (\d+)% more/, a => a.harvesterBonus, pct],
+    [/(?:kills in range|, kills) pay (\d+)% more/i, a => a.auraGold || a.harvesterBonus, pct],
+    [/ts (?:other )?kills pay (\d+)% more/, (a, b) => a.killGoldBonus - b.killGoldBonus, pct],
+    [/([\d,]+) more gold a round/, (a, b) => a.waveGold - b.waveGold], [/(\d+) gold a round for every tower/, a => a.townTax], [/and (\d+) for every tower in range/, a => a.townTax],
+    [/sells for (\d+)% more/, a => a.sellBonus, pct], [/(\d+) lives when you buy it/, a => a.grantLives],
+    [/Puts in (\d+) extra gold/, () => 85], [/grows (\d+)% (?:every|a) round/, a => a.bankRate, pct], [/holds ([\d,]+)/, a => a.bankCap],
+    [/One in three enemies(?: it hits)? drops (\d+) extra gold/, a => a.transmuteGold], [/(\d+) gold for every elite or boss/, a => a.eliteBounty],
+    [/(?:Every mine(?: that goes off)? pays|and pay) (\d+) gold/, a => a.trapGold],
+    [/\+(\d+) ward a round/, (a, b) => a.wardPerWave - b.wardPerWave], [/\+(\d+) lives a round/, (a, b) => a.healPerWave - b.healPerWave],
+    // Mines, turrets, helpers, bombs
+    [/Clears jams every ([\d.]+)s instead of every 3.5s/, a => a.cleanseCd],
+    [/bomb(?: on enemies below)? every ([\d.]+)s/, a => a.bombs.cd], [/(?:that does|Bombs do) (\d+) damage(?= and (?:burst|leave))/, a => (a.bombs ? a.bombs.dmg : NaN)],
+    [/leave fire for 3.5s that does (\d+) damage a second/, a => a.bombs.fire], [/(?:Bombs do (?:\d+) damage )?and bursts? (\d+) wide(?=\. New ability|,| and|\.$)/, a => (a.bombs ? a.bombs.r : a.mineRadius)],
+    [/(?<=more damage and )burst (\d+) wide/, a => a.mineRadius], [/Mines do (\d+) more/, (a, b) => a.mineDmg - b.mineDmg], [/and (\d+) more fit on the road|(\d+) more(?: mines)? fit on the road/, (a, b) => a.maxMines - b.maxMines],
+    [/Lays mines in (\d+)% less time/, (a, b) => 1 - a.mineCd / b.mineCd, pct], [/Lays a mine every ([\d.]+)s/, a => a.mineCd], [/, up to (\d+)\. They do/, a => a.maxMines],
+    [/ (\d+) damage, burst/, a => a.mineDmg], [/(\d+) wide, ignore/, a => a.mineRadius],
+    [/nails on the road every ([\d.]+)s/, a => a.mineCd], [/(?:that do|Nails do) (\d+) damage(?! a)/, a => a.mineDmg],
+    [/Turrets take (\d+)% less time to build/, (a, b) => 1 - a.turretCd / b.turretCd, pct], [/built in (\d+)% less time/, (a, b) => 1 - a.turretCd / b.turretCd, pct],
+    [/Turrets shoot (\d+)% faster/, (a, b) => a.turretRate / b.turretRate - 1, pct], [/do (\d+) more damage/, (a, b) => a.turretDmg - b.turretDmg],
+    [/(\d+) more (?:can stand|at a time)/, (a, b) => a.maxTurrets - b.maxTurrets], [/[Uu]p to (\d+) (?:plasma )?turrets/, a => a.maxTurrets], [/They do ([\d.]+) times the damage/, a => a.turretPower],
+    [/shots burst (\d+) wide/, a => a.turretSplash],
+    [/(\d+) more (?:golem|drake)/, (a, b) => a.maxSummons - b.maxSummons], [/[Uu]p to (\d+) (?:golems|drakes)/, a => a.maxSummons], [/one every (\d+)s/, a => a.summonCd],
+    [/(?:come|called|helpers come) in (\d+)% less time/, (a, b) => 1 - a.summonCd / b.summonCd, pct],
+    [/They do (\d+)% more damage/, (a, b) => a.summonPower / b.summonPower - 1, pct], [/and (?:they )?do (\d+)% more damage(?! to)/, (a, b) => a.summonPower / b.summonPower - 1, pct],
+    [/do ([\d.]+) times the damage/, (a, b) => a.summonPower / b.summonPower], [/and (\d+) times that to shields/, a => a.summonShield],
+    [/hit everything (\d+) around the blow/, a => a.summonSlam], [/slow it by (\d+)%/, a => a.summonSlow, pct], [/and ignore (\d+)% of armor/, a => a.summonArmorPierce, pct],
+    [/Drakes burn for (\d+) a second|drakes that burn for (\d+) a second/, a => a.summonBurn], [/leading enemy for (\d+) damage/, a => a.summonPower * 24],
+    // Special attacks
+    [/Every 8th volley also sends (\d+) bolts/, a => (a.special.every === 8 ? a.special.count : NaN)], [/Every 4th throw adds a ring of (\d+) blades/, a => (a.special.every === 4 ? a.special.count : NaN)],
+    [/Every 4th shot is a lance that goes through everything in line for ([\d.]+) times/, a => (a.special.every === 4 ? a.special.mult : NaN)],
+    [/Every 4th burst sends (\d+) spines/, a => (a.special.every === 4 ? a.special.count : NaN)], [/Every 3rd pulse drives ice spikes into up to (\d+)/, a => (a.special.every === 3 ? a.special.count : NaN)],
+    [/Every 3rd pulse stuns for (\d+)s/, a => (a.special.every === 3 ? a.special.stun : NaN)],
+    [/Every (?:3rd|2nd) volley fires (\d+) shots/, a => a.special.count],
+    [/Every 3s, (\d+) meteors/, a => a.meteors], [/Every 3s a ring of fire hits everything in range for ([\d.]+) times its damage/, a => (a.fireRing ? 2.5 : NaN)],
+    [/up to (\d+)% extra/, a => a.spoolMax, pct], [/ and (\d+) swivel guns/, a => a.sideGuns.n], [/^Two small guns()/, a => a.sideGuns.n - 2],
+    [/does (\d+) damage a second to everything in range/, a => a.field.dps], [/The fire around it does (\d+) damage a second/, a => a.field.dps],
+    [/slows by (\d+)% and does/, a => a.field.slow, pct], [/^.*?(?:all the time|crackles).*? (\d+) damage a second/, a => a.field.dps], [/burns (\d+)% off every shield/, a => a.field.shieldBurn, pct],
+    [/enemy in line for ([\d.]+) times the damage/, a => a.lineMult], [/in a circle (\d+) wider/, (a, b) => a.flightR - b.flightR], [/Flies (\d+)% faster/, (a, b) => a.planeSpeed / b.planeSpeed - 1, pct],
+    // The tower's own shot
+    [/Breathes a beam (\d+) times a second/, a => (a.isBeam ? a.rate : NaN)], [/for (\d+) damage\. It gets up to 3 times/, a => a.dmg],
+    [/(\d+)% more damage a shot/, (a, b) => a.dmg / b.dmg - 1, pct], [/\+(\d+) damage/, (a, b) => a.dmg - b.dmg],
+    [/(\d+)% more damage to elites and bosses/, (a, b) => a.eliteBonus - b.eliteBonus, pct], [/(\d+)% more damage to flyers/, (a, b) => a.antiAirBonus - b.antiAirBonus, pct],
+    [/(\d+)% more damage to jammers and stealth/, a => a.antiDisruptor - 1, pct], [/(\d+)% more damage to armored or shielded/, a => a.armoredBonus, pct],
+    [/(\d+)% more damage to fast or weakened/, a => a.huntBonus, pct], [/(\d+)% more damage to enemies below 45% health/, a => a.executeMult - 1, pct],
+    [/([\d.]+) times damage to shields/, a => a.shieldMult], [/ignores (\d+)% of armor/i, a => a.armorPierce, pct],
+    [/(\d+)% of hits crit/, a => a.critChance, pct], [/, and (\d+)% more hits crit/, (a, b) => a.critChance - b.critChance, pct],
+    [/(?<!towers )(?:Fires|shoot) (\d+)% faster/, (a, b) => a.rate / b.rate - 1, pct],
+    [/Fires (\d+) quick shots|Shoots (\d+) quick arrows/, a => a.burst], [/\+(\d+) range/, (a, b) => a.range - b.range], [/range grows to (\d+)/, a => a.range],
+    [/Pierces (\d+) more/i, (a, b) => a.pierce - b.pierce], [/Hits (\d+) more enemies/i, (a, b) => a.pierce - b.pierce], [/go(?:es)? through (\d+) enemies/, a => a.pierce],
+    [/(\d+) quills at a time/, a => a.quills], [/Holds 2 enemies at a time with (\d+) beams/, a => a.multiShot],
+    [/Breathes (\d+) flames/, a => a.multiShot + 1], [/(\d+) (?:bolts|arrows|blades|icicles|orbs|shots|beams)(?: at a time)?(?=[ ,.])/, a => a.multiShot],
+    [/bounces? to (\d+) more enemies/, a => a.ricochet], [/bounces? (\d+) times/, a => a.ricochet], [/(?:split|break) into (\d+) splinters/, a => a.splitDarts],
+    [/burst into (\d+) bomblets|(\d+) bomblets/, a => a.clusterCount], [/(?:Bolts|Rockets|Arrows) (?:bounce .*? and )?fly (\d+)% faster|and fly (\d+)% faster/, (a, b) => a.projSpeed / b.projSpeed - 1, pct],
+    [/(?:Blasts|Splashes) are (\d+) wider/, (a, b) => a.splashRadius - b.splashRadius], [/bursts? (\d+) wide/i, a => a.splashRadius],
+    [/Lightning jumps to (\d+) more/, (a, b) => a.chainCount - b.chainCount], [/hits (\d+) enemies/, a => a.chainCount],
+    // What a hit leaves behind
+    [/Slows by (\d+)%/i, a => a.slowFactor, pct], [/, for ([\d.]+)s longer/, (a, b) => a.slowDur - b.slowDur], [/^\W*(?:Sees stealth\. )? for ([\d.]+)s\./, a => a.slowDur],
+    [/freezes? for ([\d.]+)s/i, a => a.freezeDur], [/take (\d+)% more kinetic/, a => a.brittleBonus, pct], [/stuns? for ([\d.]+)s/i, a => a.stunDur],
+    [/takes? 45% more damage()/, a => (a.weakenStrong || a.field?.weakenStrong ? 0 : NaN)], [/take 25% more damage for ([\d.]+)s/, a => a.weakenDur || a.summonWeaken], [/take 25% more damage()/, a => (a.field.weaken ? 0 : NaN)],
+    [/burns? last ([\d.]+)s longer/, (a, b) => a.burnDur - b.burnDur], [/poisons? for (\d+) a second/i, a => a.poisonDps], [/, ([\d.]+)s longer/, (a, b) => a.poisonDur - b.poisonDur],
+    [/burns? for (\d+) a second/i, a => a.burnDps || a.summonBurn],
+    [/(?:ground|road) (?:for|lasts?) ([\d.]+)s/, a => a.poolDur], [/Puddles last ([\d.]+)s/, a => a.poolDur], [/leaves 2 craters on the road for ([\d.]+)s/, a => a.poolDur], [/do(?:es)? (\d+) damage a second/, a => a.poolDps],
+    [/shields it hits do not grow back for (\d+)s/, a => (a.shieldLock ? 10 : NaN)], [/burst for (\d+) damage/, a => a.deathBlast],
+    [/Pushes (\d+) further/, (a, b) => a.knockback - b.knockback], [/(?:push|pushes) enemies (\d+) back/, a => a.knockback],
+    [/(?:plus|Takes) ([\d.]+)% of (?:an enemy’s )?full health/, a => a.pctHpDmg, pct]
+  ];
+  const wrong = [];
+  for (const def of Object.values(TOWER_DEFS)) def.paths.forEach((path, pi) => path.tiers.forEach((tier, ti) => {
+    const build = n => { const t = { defId: def.id, x: 400, y: 190, tiers: [0, 0, 0] }; t.tiers[pi] = n; rebuildTowerStats(st, t, null); return t; };
+    const before = build(ti), after = build(ti + 1);
+    let left = tier.desc;
+    for (const [wording, value, read = v => v] of RULES) {
+      const hit = left.match(wording);
+      if (!hit) continue;
+      const said = read(Number((hit.slice(1).find(g => g !== undefined) || '0').replace(/,/g, '')));
+      let is; try { is = value(after, before); } catch { is = NaN; }
+      if (!(Math.abs(is - said) < 0.006 * Math.max(1, Math.abs(said)))) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: "${hit[0]}" but the code gives ${is}`);
+      left = left.replace(wording, ' ');
+    }
+    if (/\d/.test(left)) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: unchecked number in "${left}"`);
+    if (/New ability/.test(tier.desc) !== (!!after.abilityId && !before.abilityId)) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: ability text`);
+    if (/^[^.]*\bSees stealth/i.test(tier.desc) && !after.seeStealth) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: does not see stealth`);
+    if (/ignores all armor/i.test(tier.desc) && after.armorPierce < 1) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: does not ignore all armor`);
+    if (/immune/.test(tier.desc) && !(after.ignoreImmunity || after.auraIgnoreImm)) wrong.push(`${def.short} ${pi + 1}-${ti + 1}: immunity text`);
+  }));
+  assert.deepEqual(wrong, [], `${wrong.length} texts do not match`);
 });
 
 // 3. Crosspath locks & Dual Apex License talent
 check('5-2-0 crosspath lock, T5 cap=1, and Dual Apex License cap=2', () => {
   const save = new SaveManager();
   save.resetProfile();
+  save.profile.settings.unlockAll = true; // tower XP has its own test
   const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
   st.gold = 999999;
   const t1 = { id: 1, defId: 'marksman', x: 350, y: 190, tiers: [0, 0, 0], invested: 180 };
@@ -121,6 +234,36 @@ check('5-2-0 crosspath lock, T5 cap=1, and Dual Apex License cap=2', () => {
   // With tac_dual talent -> allowed!
   save.profile.talents.tac_dual = 1;
   assert.equal(canUpgradePath(st, t2, 0, save).ok, true, 'Dual Apex License allows 2nd T5');
+});
+
+// 3b. Levelling: rounds pay XP, player levels bring towers, tower XP opens upgrades
+check('Player level unlocks towers; tower XP opens upgrades once and for all', () => {
+  const save = new SaveManager();
+  save.resetProfile();
+  assert.deepEqual(TOWER_ORDER.filter(id => save.isTowerUnlocked(id)), ['marksman', 'hedgehog', 'artillery'], 'A new player starts with three towers');
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const sim = new Simulation(st, save);
+  st.gold = 999999;
+  const spot = findSmartPlacementSpot(st, 'marksman');
+  const { tower } = placeTower(st, 'marksman', spot.x, spot.y, save);
+  assert.equal(canUpgradePath(st, tower, 0, save).xp, UPGRADE_XP[0], 'Tier 1 must ask for tower XP first');
+  assert.equal(save.openUpgrade('marksman', 0).ok, false, 'No XP, no upgrade');
+
+  for (let w = 1; w <= 10; w++) { st.wave = w; sim.awardRound(); }
+  assert.equal(st.xpEarned, 365, 'Ten rounds pay 20 + 3 per round number');
+  assert.equal(save.towerXp('marksman'), 740, 'The only kind of tower built takes the whole pool');
+  assert.ok(save.openUpgrade('marksman', 0).ok && canUpgradePath(st, tower, 0, save).ok, 'XP opens tier 1');
+  assert.equal(save.towerXp('marksman'), 740 - UPGRADE_XP[0], 'Opening a tier spends the XP');
+  assert.ok(upgradeTower(st, tower, 0, save).ok);
+  assert.equal(canUpgradePath(st, tower, 0, save).ok, false, 'Tier 2 is still closed');
+
+  for (let w = 11; w <= 40; w++) { st.wave = w; sim.awardRound(); }
+  assert.ok(save.profile.level >= 4 && save.isTowerUnlocked('sniper') && st.newTowers.includes('sniper'), 'A full match brings new towers');
+  assert.ok(st.events.some(e => e.type === 'player_level'), 'Levelling up is announced');
+  const back = deserializeState(JSON.parse(JSON.stringify(serializeState(st))), save, rebuildTowerStats, rebuildHeroStats);
+  assert.equal(back.xpEarned, st.xpEarned, 'XP earned survives saving');
+  assert.equal(new SaveManager().openTiers('marksman', 0), 1, 'Opened upgrades survive a restart');
+  save.resetProfile();
 });
 
 // 4. All 6 targeting modes work & all 8 heroes Lv 1->20 + 24 abilities execute cleanly
@@ -279,6 +422,303 @@ check('Mechanics: Relics, flame puffs, beam ramp, Sniper T5 haste, Assassin T5 r
   weak.hp = 1;
   damageEnemy(st, weak, 200, 'kinetic', as, { ignoreImmunity: true }, save);
   assert.equal(as.cd, 0, 'Assassin T5 must reset cooldown on kill');
+});
+
+// ---------- What the upgrades really do on the field ----------
+
+/** A quiet battlefield with one upgraded tower on it. Enemies are dummies that do not walk away or die. */
+function range(defId, tiers = [0, 0, 0], { map = 'sunlit_gate', at = null, save = null, hero = 'vance' } = {}) {
+  const st = createMatchState({ mapId: map, modeId: 'standard', heroId: hero, seed: 'range' }, save);
+  st.gold = 1e7; st.disableParticles = true; st.wave = 5;
+  const sim = new Simulation(st, save);
+  const add = (id, up = [0, 0, 0], spot = null) => {
+    const q = spot || findSmartPlacementSpot(st, id), r = placeTower(st, id, q.x, q.y, save);
+    assert.ok(r.ok, `${id} not placed: ${r.reason}`);
+    r.tower.tiers = [...up]; rebuildTowerStats(st, r.tower, save); evaluateSynergies(st, save);
+    return r.tower;
+  };
+  const tower = defId ? add(defId, tiers, at) : null;
+  const dummy = (over = {}, id = 'bulwark') => {
+    const near = tower ? nearestTrackPoint(st.geom, tower.x, tower.y) : { dist: 200, laneIdx: 0 };
+    const e = spawnEnemy(st, id, near.laneIdx, false, over.dist ?? near.dist);
+    Object.assign(e, { hp: 1e8, maxHp: 1e8, shield: 0, maxShield: 0, armor: 0, speed: 0, splitInto: null, regen: 0, stealth: false, resistances: {} }, over);
+    return e;
+  };
+  const run = (sec, each) => { for (let i = 0; i < sec * 60; i++) { sim.step(1 / 60); if (each) each(i); } };
+  const aim = (e) => { const grid = new SpatialGrid(WORLD.GRID_CELL); grid.rebuild(st.enemies); fireUnitWeapon(st, tower, e, getEffectiveUnitStats(st, tower, save), grid, save); };
+  st.waveActive = true; st.spawnQueue = [{ id: 'skitter', laneIdx: 0, delay: 1e9 }]; st.spawnTimer = 1e9;
+  return { st, sim, tower, add, dummy, run, aim };
+}
+const lost = e => 1e8 - e.hp;
+
+check('Gunboat needs water: right on 9 maps, refused on 3, and it is the only one tied to it', () => {
+  const dry = [];
+  for (const m of MAPS) {
+    const st = createMatchState({ mapId: m.id, modeId: 'standard', heroId: 'vance' }, null);
+    st.gold = 1e6;
+    for (const id of TOWER_ORDER) {
+      const usable = towerAvailability(st, id), q = findSmartPlacementSpot(st, id), r = canPlaceUnit(st, id, q.x, q.y);
+      assert.equal(r.ok, usable.ok, `${m.id}: ${id} at ${q.x},${q.y}: ${r.reason}`);
+      if (id !== 'gunboat') assert.ok(usable.ok, `${id} must be usable on ${m.id}`);
+    }
+    if (!towerAvailability(st, 'gunboat').ok) { dry.push(m.id); assert.equal(placeTower(st, 'gunboat', 480, 300, null).reason, 'This map has no water'); continue; }
+    const q = findSmartPlacementSpot(st, 'gunboat'), boat = placeTower(st, 'gunboat', q.x, q.y, null).tower;
+    assert.ok(isPointInWater(st.map, boat.x, boat.y, boat.radius * 0.8), `${m.id}: the boat sits on land`);
+    const land = findSmartPlacementSpot(st, 'marksman');
+    assert.equal(canPlaceUnit(st, 'gunboat', land.x, land.y).ok, false, 'A boat may not stand on land');
+    assert.equal(sellTower(st, boat, null).ok, true);
+  }
+  assert.deepEqual(dry.sort(), ['aether_circuit', 'crown_eclipse', 'obsidian_caldera']);
+  const st = createMatchState({ mapId: 'amber_bridge', modeId: 'spec_ops', heroId: 'vance' }, null);
+  assert.equal(towerAvailability(st, 'refinery').ok, false, 'Special Ops has no Pig');
+  assert.equal(canPlaceUnit(st, 'marksman', 480, 420).reason, 'Not on water');
+});
+
+check('Pilot: loops round its runway, shoots from the plane, keeps flying when jammed, survives saving', () => {
+  const { st, tower: t, run, dummy, add } = range('pilot');
+  const seen = new Set(), cx = Math.max(123, Math.min(837, t.x)), cy = Math.max(123, Math.min(477, t.y));
+  run(12, i => {
+    const f = t.flight, d = Math.hypot(f.x - cx, f.y - cy);
+    assert.ok(Number.isFinite(f.x + f.y + f.angle) && f.x >= 0 && f.x <= 960 && f.y >= 0 && f.y <= 600, 'The plane left the map');
+    if (i > 120) assert.ok(Math.abs(d - t.flightR) < 22, `Loop radius ${d.toFixed(0)} instead of ${t.flightR}`);
+    seen.add(Math.floor((Math.atan2(f.y - cy, f.x - cx) + Math.PI) / (Math.PI / 4)));
+  });
+  assert.ok(seen.size >= 8, 'It must come round the whole circle');
+  const e = dummy(); run(8);
+  assert.ok(lost(e) > 0, 'It must hit what is near the plane');
+  t.jamTimer = 5; const f0 = { ...t.flight }, hp = e.hp; run(0.2); const hp1 = e.hp; run(2);
+  assert.ok(Math.hypot(t.flight.x - f0.x, t.flight.y - f0.y) > 5 && e.hp === hp1 && hp1 <= hp, 'Jammed: flies on, does not shoot');
+
+  const back = deserializeState(JSON.parse(JSON.stringify(serializeState(st))), null, rebuildTowerStats, rebuildHeroStats);
+  const sim2 = new Simulation(back, null), g = back.towers[0];
+  assert.ok(g.flight, 'A loaded plane is in the air'); const x0 = g.flight.x, y0 = g.flight.y;
+  for (let i = 0; i < 30; i++) sim2.step(1 / 60);
+  assert.ok(Math.hypot(g.flight.x - x0, g.flight.y - y0) > 40);
+
+  const a = range('pilot', [0, 0, 5]); a.dummy({ dist: 40 });
+  a.run(8);
+  const far = a.st.enemies[0];
+  assert.ok(Math.hypot(a.tower.flight.x - far.x, a.tower.flight.y - far.y) < 190 && lost(far) > 0, 'Autopilot follows an enemy at the entrance');
+  assert.equal(a.tower.flight.wing.length, 2, 'Two geese fly beside it');
+
+  const b = range('pilot', [0, 1, 0]); b.tower.rate = 0.0001; b.tower.cd = 1e9;
+  const ground = [], air = b.dummy({}, 'wisp_air');
+  const lane = b.st.geom.lanes[0]; for (let d = 20; d < lane.total; d += 40) ground.push(b.dummy({ dist: d }));
+  air.x = ground[4].x; air.y = ground[4].y;
+  b.run(15);
+  assert.ok(ground.some(x => lost(x) >= 60) && lost(air) === 0, 'Bombs hit the ground only');
+  assert.ok(sellTower(b.st, b.tower, null).ok && b.st.towers.length === 0);
+});
+
+check('Hedgehog, Fox, Otter, Cat and Goose: volleys, rings, lances and side guns', () => {
+  let r = range('hedgehog'); r.aim(r.dummy());
+  const dirs = r.st.projectiles.map(p => Math.atan2(p.vy, p.vx)).sort((a, b) => a - b);
+  assert.equal(dirs.length, 8);
+  for (let i = 1; i < 8; i++) assert.ok(Math.abs(dirs[i] - dirs[i - 1] - Math.PI / 4) < 1e-6, 'Quills must fly in every direction');
+  r = range('hedgehog', [0, 0, 5]); const lane = r.st.geom.lanes[0], all = [];
+  for (let d = 10; d < lane.total; d += 20) all.push(r.dummy({ dist: d }));
+  r.run(6);
+  assert.ok(all.some(e => lost(e) > 0 && Math.hypot(e.x - r.tower.x, e.y - r.tower.y) > r.tower.range + 60), 'Spines cross the whole map');
+  r = range('hedgehog', [4, 0, 0]); r.tower.cd = 1e9; let e = r.dummy(); r.run(4.02);
+  assert.ok(Math.abs(lost(e) / 4 - 50) < 8, `The bonfire does ${(lost(e) / 4).toFixed(0)} a second`);
+
+  r = range('marksman', [3, 0, 0]); r.dummy(); let shots = 0; const base = r.tower.rate;
+  r.run(20); r.tower.shotCount = 0; r.run(10); shots = r.tower.shotCount / 10;
+  assert.ok(shots > base * 1.5 && shots < base * 1.66, `Wound up it fires ${shots.toFixed(2)} a second, at rest ${base.toFixed(2)}`);
+  r.st.enemies.length = 0; r.run(3); assert.equal(r.tower.spin, 0, 'It winds down again');
+  r = range('marksman', [5, 0, 0]); e = r.dummy(); for (let i = 0; i < 7; i++) r.aim(e); let n = r.st.projectiles.length; r.aim(e);
+  assert.equal(r.st.projectiles.length - n, 6 + 18, 'The 8th volley also goes all round');
+  r = range('marksman', [0, 4, 0]); e = r.dummy(); const inLine = r.dummy();
+  inLine.x = r.tower.x + (e.x - r.tower.x) * 2; inLine.y = r.tower.y + (e.y - r.tower.y) * 2;
+  for (let i = 0; i < 4; i++) r.aim(e);
+  assert.ok(Math.abs(lost(e) - r.tower.dmg * 2.5) < 1 && Math.abs(lost(inLine) - r.tower.dmg * 2.5) < 1, 'The 4th shot is a lance through everything in line');
+  assert.ok(r.st.events.some(ev => ev.type === 'special' && ev.kind === 'lance'));
+  r = range('marksman', [0, 0, 5]); r.dummy(); r.tower.cd = 1e9; r.run(3);
+  assert.ok(r.tower.guns.length === 2 && lost(r.st.enemies[0]) > 0, 'The small crossbows shoot on their own');
+  r = range('marksman', [0, 0, 4]); const slow = r.dummy(), fast = r.dummy({ speed: 100 });
+  damageEnemy(r.st, slow, 100, 'kinetic', r.tower, { huntBonus: r.tower.huntBonus }); damageEnemy(r.st, fast, 100, 'kinetic', r.tower, { huntBonus: r.tower.huntBonus });
+  assert.ok(Math.abs(lost(fast) / lost(slow) - 1.4) < 0.01);
+
+  r = range('gunboat', [0, 3, 0]); e = r.dummy(); r.aim(e); r.aim(e);
+  assert.equal(r.st.projectiles.filter(p => p.look === 'cannonball').length, 2, 'Every 2nd volley adds two cannonballs');
+  r = range('gunboat', [5, 0, 0]); r.dummy(); r.run(0.5); assert.equal(r.tower.guns.length, 4);
+  r = range('assassin', [0, 5, 0]); e = r.dummy(); for (let i = 0; i < 4; i++) r.aim(e);
+  assert.equal(r.st.projectiles.length, 7 * 4 + 14);
+  r = range('pilot', [3, 0, 0]); e = r.dummy(); for (let i = 0; i < 3; i++) r.aim(e);
+  assert.equal(r.st.projectiles.length, 2 * 3 + 12);
+  r = range('sniper', [0, 0, 3]); r.dummy(); r.run(0.4); assert.equal(r.tower.shotCount, 3, 'Three quick shots');
+  r.run(0.5); assert.equal(r.tower.shotCount, 3, 'and then a pause');
+  r = range('sniper', [5, 0, 0]); r.tower.critChance = 0; e = r.dummy(); const behind = r.dummy(); behind.x = 2 * e.x - r.tower.x; behind.y = 2 * e.y - r.tower.y; r.aim(e);
+  assert.ok(Math.abs(lost(behind) - lost(e)) < 1 && lost(behind) > r.tower.dmg - 1, `Titan-Killer goes on through: ${lost(e)} then ${lost(behind)}, its damage is ${r.tower.dmg}`);
+  const second = r.add('sniper'); r.tower.tiers = [0, 5, 0]; rebuildTowerStats(r.st, r.tower, null);
+  assert.ok(Math.abs(getEffectiveUnitStats(r.st, second, null).speedMult - 1.22) < 1e-9, 'All Owls are faster');
+  r = range('ranger', [0, 0, 3]); r.dummy(); r.run(0.5); assert.equal(r.tower.shotCount, 3);
+});
+
+check('Bear, Penguin, Lizard, Sheep and Rooster: bursts, spikes, storms, beams and meteors', () => {
+  let r = range('artillery', [0, 1, 0]); const bare = r.dummy(), plate = r.dummy({ armor: 8 }), opt = { armoredBonus: r.tower.armoredBonus, armorPierce: 1 };
+  damageEnemy(r.st, bare, 100, 'explosive', r.tower, opt); damageEnemy(r.st, plate, 100, 'explosive', r.tower, opt);
+  assert.ok(Math.abs(lost(plate) / lost(bare) - 1.45) < 0.01, 'Shaped Charge is for armor');
+  r = range('artillery', [0, 5, 0]); r.aim(r.dummy()); assert.equal(r.st.projectiles[0].pierceLeft, 4);
+  assert.ok(r.st.projectiles[0].speed > 380 * 2);
+
+  r = range('cryomancer', [4, 0, 0]); let e = r.dummy(), far = r.dummy({ dist: 10, chillTimer: 60 });
+  const gap = Math.hypot(far.x - r.tower.x, far.y - r.tower.y); assert.ok(gap > r.tower.range + 20);
+  r.aim(e); r.aim(e); assert.equal(lost(far), 0); r.aim(e); assert.ok(lost(far) > 0, 'Every 3rd pulse reaches cold enemies anywhere');
+  r = range('cryomancer', [0, 4, 0]); r.tower.cd = 1e9; e = r.dummy({ shield: 5, maxShield: 100 }); r.run(5);
+  assert.ok(lost(e) > 60 && e.slowFactor >= 0.6 && e.weakenTimer > 0 && e.shield <= 5, 'The blizzard slows, hurts, weakens and keeps shields down');
+  r = range('cryomancer', [0, 0, 5]); e = r.dummy(); far = r.dummy(); far.x = 2 * e.x - r.tower.x; far.y = 2 * e.y - r.tower.y; r.aim(e);
+  assert.ok(lost(far) > 0 && r.st.beams.length === 2 && !r.st.projectiles.length, 'Two beams through everything in line');
+
+  r = range('pyromancer', [4, 0, 0]); r.dummy(); r.run(4); assert.ok(r.st.summons.some(s => s.look === 'phoenix'), 'A phoenix flies');
+  r = range('pyromancer', [0, 4, 0]); e = r.dummy(); far = r.dummy(); far.x = r.tower.x + (e.x - r.tower.x) * 1.4; far.y = r.tower.y + (e.y - r.tower.y) * 1.4; r.aim(e);
+  assert.ok(lost(far) > 0, 'The ray goes through');
+  r = range('pyromancer', [0, 0, 5]); r.dummy(); r.run(3.1); assert.equal(r.st.strikes.length, 5, '5 meteors on their way'); r.run(1.5); assert.equal(r.st.strikes.length, 0);
+
+  r = range('tesla', [0, 2, 0]); e = r.dummy({ shield: 500, maxShield: 1000 }); r.tower.cd = 0; r.run(0.1); r.tower.cd = 1e9; const left = e.shield; r.run(8);
+  assert.ok(left < 500 && e.shield === left, 'The shield stays down for 10s'); r.run(4); assert.ok(e.shield > left);
+  r = range('tesla', [0, 5, 0]); r.tower.cd = 1e9; e = r.dummy({ shield: 500, maxShield: 500, stealth: true, disruptCd: 1, disruptTimer: 0.5, disruptRange: 400, disruptDur: 9 });
+  r.st.towers[0].jamTimer = 0; r.run(3); assert.ok(e.shield === 0 && e.revealedTimer > 0 && !(r.tower.jamTimer > 0), 'Blackout: no shield, no stealth, no jamming');
+  r = range('tesla', [0, 0, 3]); e = r.dummy({ shield: 1e6, maxShield: 1e6 }); r.tower.critChance = 0; r.aim(e);
+  assert.ok(Math.abs((1e6 - e.shield) - r.tower.dmg * 2 * 2.2) < 1, 'Shielded enemies are always crit');
+});
+
+check('Beaver, Badger, Rabbit and Deer: kits, walkers, mines, breath and rifts', () => {
+  let r = range('engineer', [3, 0, 0]); r.dummy(); r.run(24);
+  assert.deepEqual([...new Set(r.st.summons.map(s => s.look))].sort(), ['arc_bot', 'ember_bot', 'frost_bot'], 'Three kinds of turret');
+  r = range('engineer', [0, 0, 5]); r.dummy(); r.run(1); const h = r.st.summons.find(s => s.look === 'harvester'), d0 = h.dist; r.run(4);
+  assert.ok(Math.abs(h.dist - d0) > 80 && r.st.mines.some(m => m.walker), 'The harvester walks and drops mines');
+  assert.ok(r.tower.drone && Number.isFinite(r.tower.drone.x));
+  sellTower(r.st, r.tower, null); r.run(0.1); assert.equal(r.st.summons.length, 0, 'It leaves with its tower');
+
+  r = range('trapper', [0, 0, 4]); r.run(30);
+  assert.ok(r.st.mines.length >= 8 && r.st.mines.every(m => nearestTrackPoint(r.st.geom, m.x, m.y).d < 20), 'Mines lie on the road');
+  assert.ok(Math.max(...r.st.mines.map(a => Math.hypot(a.x - r.st.mines[0].x, a.y - r.st.mines[0].y))) > 40, 'and spread out');
+  const m = r.st.mines[0], gold = r.st.gold; r.st.mines.length = 0; r.st.mines.push(m); r.tower.mineTimer = 1e9; r.tower.cd = 1e9;
+  const e = r.dummy(); e.x = m.x; e.y = m.y; r.st.enemies.forEach(x => { x.stunTimer = 99; }); r.run(3);
+  assert.equal(r.st.gold - gold, 36, 'Goes off twice and pays 18 each time'); assert.equal(r.st.mines.length, 0);
+
+  r = range('summoner', [0, 0, 0]); r.run(2); const g = r.st.summons[0], start = g.dist; r.run(3); assert.ok(g.dist < start - 60, 'Golems walk up the road');
+  r = range('summoner', [2, 0, 0]); const a = r.dummy(), b = r.dummy(); r.tower.cd = 1e9; r.run(5); assert.ok(lost(a) > 0 && lost(b) > 0 && a.slowFactor > 0.3, 'One slam hits both');
+  r = range('summoner', [0, 3, 0]); r.dummy(); r.dummy(); r.tower.cd = 1e9; r.run(8); assert.ok(r.st.enemies.every(x => lost(x) > 0 && x.burnTimer > 0), 'Drakes breathe through a line and burn');
+  r = range('summoner', [0, 0, 5]); r.dummy(); r.run(12); assert.ok(r.st.pools.some(p => p.type === 'rift'), 'Rifts open');
+  r = range('summoner', [0, 0, 4]); const w = r.dummy(); r.tower.cd = 1e9; r.run(6); assert.ok(w.weakenTimer > 0, 'Its helpers weaken too');
+  r = range('warden', [3, 0, 0]); r.dummy(); r.dummy(); r.dummy(); r.aim(r.st.enemies[0]); assert.equal(r.st.pools.length, 2, 'Two craters');
+  r = range('chronomancer', [2, 0, 0]); const c = r.dummy(); r.aim(c); r.aim(c); assert.ok(!(c.stunTimer > 0)); r.aim(c); assert.ok(c.stunTimer > 0.9);
+});
+
+check('Helpers: tonic, armor and shot auras, jam protection, cleansing, taxes and gold', () => {
+  let r;
+  const beside = (id, tiers) => { r = range('marksman', [0, 0, 0], { at: { x: 355, y: 195 } }); const spot = [[40, 0], [-40, 0], [44, 10], [0, -46], [-46, -10], [-46, -30], [40, 40]].map(([x, y]) => ({ x: 355 + x, y: 195 + y })).find(q => canPlaceUnit(r.st, id, q.x, q.y).ok); return r.add(id, tiers, spot); };
+  const eff = () => getEffectiveUnitStats(r.st, r.tower, null);
+  beside('alchemist', [1, 0, 0]); r.run(3); assert.ok(Math.abs(eff().dmgMult - 1.12) < 1e-9 && Math.abs(eff().speedMult - 1.10) < 1e-9, 'The tonic works');
+  beside('alchemist', [4, 0, 0]); assert.equal(eff().armor, 0.20);
+  beside('commander', [3, 0, 0]); assert.equal(eff().pierce, r.tower.pierce + 2);
+  beside('commander', [0, 1, 0]); assert.equal(eff().projSpeed, 1.25);
+  const lion = beside('commander', [0, 0, 3]); assert.equal(getWaveIncome(r.st, lion), 30, '30 gold for the one tower in range');
+  beside('commander', [0, 4, 0]); assert.ok(jamTower(r.st, r.tower, 4, null)); assert.equal(r.tower.jamTimer, 2, 'Half as long');
+  beside('commander', [0, 5, 0]); assert.equal(jamTower(r.st, r.tower, 4, null), false); assert.equal(eff().bossBonus, 0.12);
+  beside('engineer', [0, 5, 0]); assert.equal(jamTower(r.st, r.tower, 4, null), false);
+  beside('warden', [0, 2, 0]); r.tower.jamTimer = 9; r.run(4); assert.ok(r.tower.jamTimer > 4, 'The Rhino shortens jams but does not clear them');
+  beside('medic', [0, 0, 0]); r.tower.jamTimer = 9; r.run(3.6); assert.equal(r.tower.jamTimer, 0, 'The Dog does');
+  r = range('medic', [0, 0, 5], { at: { x: 355, y: 195 } }); const far = r.add('marksman', [0, 0, 0], { x: 675, y: 205 }); far.jamTimer = 9; const s = r.dummy({ dist: 20, shield: 1000, maxShield: 1000 });
+  r.tower.cd = 1e9; r.run(4); assert.ok(far.jamTimer === 0 && s.shield < 700, 'Its light reaches the whole map');
+
+  r = range('chronomancer'); const pal = r.add('medic', [0, 0, 0]); evaluateSynergies(r.st, null);
+  if (!pal.synergies.includes('temporal_ward')) { pal.x = r.tower.x + 40; evaluateSynergies(r.st, null); }
+  r.tower.abilityId = 'chrono_freeze'; const x = r.dummy({ dist: 30 }); triggerTowerAbility(r.st, r.tower, null);
+  assert.equal(lost(x), 200, 'Steady Pulse: Time Stop also hurts'); assert.ok(r.st.chronoMedicTriggered);
+
+  r = range('refinery', [0, 2, 0]); assert.equal(getWaveIncome(r.st, r.tower), 95 + 30 + 85);
+  r.tower.tiers = [0, 5, 0]; rebuildTowerStats(r.st, r.tower, null); r.tower.bankBalance = 34000; const purse = r.st.gold; processWaveEconomy(r.st, null);
+  assert.ok(r.tower.bankBalance === 0 && r.st.gold - purse >= 35000, 'A full hoard pays out by itself');
+
+  r = range('assassin', [0, 0, 4]); const elite = r.dummy({ elite: true, reward: 10, hp: 1 }); let g = r.st.gold; damageEnemy(r.st, elite, 50, 'kinetic', r.tower);
+  assert.ok(r.st.gold - g >= 120 + 10, 'A bounty for elites'); const plain = r.dummy({ reward: 10, hp: 1 }); g = r.st.gold; damageEnemy(r.st, plain, 50, 'kinetic', r.tower); assert.ok(r.st.gold - g < 30);
+  r = range('alchemist', [0, 0, 3]); g = r.st.gold; let paid = 0;
+  for (let i = 0; i < 600; i++) { const q = r.dummy(); for (let k = 0; k < 5; k++) damageEnemy(r.st, q, 1, 'arcane', r.tower, { transmuteGold: r.tower.transmuteGold }); }
+  paid = (r.st.gold - g) / 8; assert.ok(paid > 150 && paid < 250, `One in three of 600 enemies pays once, got ${paid}`);
+});
+
+check('Powers do what they say: surges, runs, barrages and storms', () => {
+  const use = (id, tiers) => { const r = range(id, tiers); const e = r.dummy(), before = getEffectiveUnitStats(r.st, r.tower, null); assert.ok(triggerTowerAbility(r.st, r.tower, null)); return { ...r, e, before, now: () => getEffectiveUnitStats(r.st, r.tower, null) }; };
+  let r = use('marksman', [4, 0, 0]); assert.ok(Math.abs(r.now().rate / r.before.rate - 2) < 1e-9); r.run(6.1); assert.ok(Math.abs(r.now().rate / r.before.rate - 1) < 1e-9, 'and it ends after 6s');
+  r = use('hedgehog', [0, 4, 0]); assert.ok(Math.abs(r.now().rate / r.before.rate - 3) < 1e-9 && Math.abs(r.now().range / r.before.range - 1.8) < 1e-9);
+  r = use('pilot', [4, 0, 0]); assert.ok(Math.abs(r.now().rate / r.before.rate - 3) < 1e-9 && r.tower.chaseTimer === 6);
+  for (const [id, tiers, count, dmg] of [['artillery', [4, 0, 0], 6, 220], ['pilot', [0, 4, 0], 10, 420], ['gunboat', [0, 4, 0], 10, 260], ['pyromancer', [4, 0, 0], 5, 185]]) {
+    r = use(id, tiers); assert.equal(r.st.strikes.length, count, `${id} drops ${count}`); assert.ok(r.st.strikes.every(s => Math.abs(s.dmg - dmg * (r.tower.elevated ? 1.1 : 1)) < 1e-9), `${id}: ${r.st.strikes[0].dmg} instead of ${dmg}`);
+    r.tower.cd = 1e9; r.run(2); assert.ok(lost(r.e) > 0 && !r.st.strikes.length, `${id} hits`);
+  }
+  for (const id of Object.keys(ABILITY_META)) assert.ok(glyph(id).includes('<'), `${id} has no picture`);
+});
+
+check('Heroes: a signature attack from level 5, and the next reward is always known', () => {
+  for (const id of HERO_ORDER) {
+    const def = HERO_DEFS[id], fire = (level) => {
+      const r = range(null, null, { hero: id }), q = findSmartPlacementSpot(r.st, id, true);
+      const h = deployHero(r.st, q.x, q.y, null).hero; h.level = level; rebuildHeroStats(r.st, h, null);
+      const at = nearestTrackPoint(r.st.geom, h.x, h.y); r.dummy({ dist: at.dist }); r.dummy({ dist: at.dist + 20 });
+      let count = 0; r.run(12, () => { count += r.st.events.filter(e => e.type === 'signature' && e.heroId === id).length; r.st.events.length = 0; });
+      return { count, shots: h.shotCount, h };
+    };
+    assert.equal(fire(4).count, 0, `${id} must not know it at level 4`);
+    const five = fire(5);
+    assert.equal(five.count, Math.floor(five.shots / def.signature.every), `${id}: every ${def.signature.every}th attack`);
+    assert.ok(five.count > 0 && five.h.damage > 0);
+    let lv = 1, steps = 0; while (nextHeroReward(id, lv)) { const n = nextHeroReward(id, lv); assert.ok(n.level > lv && n.text.length > 8); lv = n.level; steps++; }
+    assert.ok(lv === 20 && steps === Object.keys(def.levelMilestones).filter(k => k > 1).length, `${id}: ${steps} rewards, the last at ${lv}`);
+    for (const ab of def.abilities) assert.ok(def.levelMilestones[ab.unlockLv].includes(ab.name), `${id}: ${ab.name} is not announced`);
+    assert.ok(def.lines.place && def.lines.ability && def.lines.level && def.lines.win);
+  }
+});
+
+check('Every tower at every tier 5 fights a full wave on every map without a glitch', () => {
+  let seed = 11; const real = Math.random; Math.random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  try {
+    MAPS.forEach((m, mi) => {
+      const st = createMatchState({ mapId: m.id, modeId: 'endless', heroId: HERO_ORDER[mi % 8], seed: 'soak' }, null), sim = new Simulation(st, null);
+      st.gold = 1e9; st.lives = st.maxLives = 1e6; st.disableParticles = true;
+      const q = findSmartPlacementSpot(st, st.heroId, true); deployHero(st, q.x, q.y, null); grantHeroXP(st, 60000, null);
+      TOWER_ORDER.forEach((id, i) => {
+        const s = findSmartPlacementSpot(st, id), r = placeTower(st, id, s.x, s.y, null);
+        if (!r.ok) return;
+        const main = (i + mi) % 3; for (let k = 0; k < 5; k++) upgradeTower(st, r.tower, main, null); for (let k = 0; k < 2; k++) upgradeTower(st, r.tower, (main + 1 + mi % 2) % 3, null);
+        r.tower.targetMode = TARGET_MODES[(i + mi) % 6];
+      });
+      assert.ok(st.towers.length >= 19, `${m.id}: only ${st.towers.length} towers fit`);
+      st.wave = 34; sim.startNextWave();
+      for (let i = 0; i < 60 * 25; i++) {
+        if (i % 300 === 100) for (const t of st.towers) triggerTowerAbility(st, t, null);
+        sim.step(1 / 60); st.events.length = 0;
+      }
+      for (const list of [st.enemies, st.projectiles, st.summons, st.mines, st.pools, st.towers]) for (const o of list) assert.ok(Number.isFinite(o.x) && Number.isFinite(o.y), `${m.id}: something is nowhere`);
+      assert.ok(Number.isFinite(st.gold) && Number.isFinite(st.totalDamage) && st.totalDamage > 0);
+      assert.ok(st.mines.length < 160 && st.summons.length < 60 && st.pools.length <= 48 && st.projectiles.length < 2500, `${m.id}: lists grow (${st.mines.length} ${st.summons.length} ${st.pools.length} ${st.projectiles.length})`);
+    });
+  } finally { Math.random = real; }
+});
+
+check('"Anywhere on the map" is true from the furthest corner, and saves keep every tower and helper', () => {
+  for (const [id, tiers] of [['sniper', [0, 0, 0]], ['assassin', [0, 0, 5]]]) {
+    const t = { defId: id, x: 20, y: 580, tiers }; rebuildTowerStats(createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, null), t, null);
+    assert.ok(t.range >= Math.hypot(960, 600), `${id} reaches ${t.range}`);
+  }
+  for (const id of TOWER_ORDER) {
+    const { st, tower: t, run, dummy } = range(id, [2, 0, 4]);
+    dummy(); run(6);
+    const back = deserializeState(JSON.parse(JSON.stringify(serializeState(st))), null, rebuildTowerStats, rebuildHeroStats), g = back.towers[0];
+    assert.deepEqual([g.defId, g.x, g.y, g.tiers, g.dmg, g.range, g.rate, g.targetMode], [id, t.x, t.y, [2, 0, 4], t.dmg, t.range, t.rate, t.targetMode], `${id} changed in the save`);
+    const sim = new Simulation(back, null); for (let i = 0; i < 180; i++) sim.step(1 / 60);
+    assert.ok(Number.isFinite(back.gold) && back.towers.length === 1, id);
+    const purse = back.gold; assert.ok(sellTower(back, g, null).ok && back.gold > purse && back.towers.length === 0);
+    for (let i = 0; i < 60; i++) sim.step(1 / 60);
+    assert.equal(back.summons.filter(s => s.ownerId === g.id).length, 0, `${id} leaves helpers behind`);
+  }
+  // A player from before the levels keeps what they had
+  const save = new SaveManager(); save.resetProfile();
+  assert.ok(!save.isTowerUnlocked('chronomancer'));
+  save.profile.unlockedTowers.push('chronomancer');
+  assert.ok(save.isTowerUnlocked('chronomancer'));
 });
 
 // 9. Performance Stress Test: 500 enemies + 30 towers (60 simulation ticks)
@@ -524,4 +964,4 @@ check('Floating labels: immunity and level-ups are announced once', () => {
   assert.deepEqual(st.floatingTexts.map(f => f.text), [`Level ${st.hero.level}`], 'Several levels at once need one label');
 });
 
-console.log(`SUNFORGE SYSTEMS VERIFICATION PASS (${passed} suites, 0 failures)`);
+console.log(`SUNFORGE SYSTEMS VERIFICATION ${failed ? 'FAIL' : 'PASS'} (${passed} suites, ${failed} failures)`);

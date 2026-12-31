@@ -2,12 +2,12 @@
 
 import { WORLD } from './config/balance.js';
 import { COSMETIC_SKINS, RELIC_DEFS } from './data/progression.js';
-import { TOWER_LIST } from './data/towers.js';
+import { TOWER_LIST, TOWER_DEFS } from './data/towers.js';
 import { HERO_DEFS } from './data/heroes.js';
 import { SaveManager } from './storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from './engine/GameState.js';
 import { Simulation } from './engine/Simulation.js';
-import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats, ascendTower, findSmartPlacementSpot, TARGET_MODES, ABILITY_META } from './engine/TowerSystem.js';
+import { placeTower, upgradeTower, sellTower, collectBank, clearObstacle, triggerTowerAbility, rebuildTowerStats, ascendTower, findSmartPlacementSpot, towerAvailability, TARGET_MODES, ABILITY_META } from './engine/TowerSystem.js';
 import { deployHero, buyHeroLevel, triggerHeroAbility, rebuildHeroStats } from './engine/HeroSystem.js';
 import { evaluateSynergies } from './engine/CombatSystem.js';
 import { Stage } from './render/Stage.js';
@@ -101,8 +101,8 @@ function select(kind, id) {
   selectedTowerId = kind === 'unit' ? id : null;
   selectedObsId = kind === 'obstacle' ? id : null;
   selectedEnemyId = kind === 'enemy' ? id : null;
-  if (kind) { haptics.play('snap'); hudUI.setTab('inspect'); }
-  else hudUI.refresh();
+  if (kind) haptics.play('snap');
+  hudUI.refresh();
 }
 
 function getTrailColor() {
@@ -137,7 +137,7 @@ function launchMatch(opts, restoredState = null) {
   menuUI.hide();
   hudUI.clearOverlays();
   hudUI.show();
-  hudUI.setTab('build');
+  hudUI.reset();
   sound.setDucked(false);
   sound.setMusicMode('combat');
   stage.prepare(state, quality());
@@ -161,7 +161,7 @@ const menuUI = new MenuUI(menuRoot, saveMgr, sound, {
     const restored = deserializeState(snap.data, saveMgr, rebuildTowerStats, rebuildHeroStats);
     if (!restored) return hudUI.toast('That save could not be opened.');
     launchMatch({}, restored);
-    hudUI.toast(`Back at wave ${restored.wave}`);
+    hudUI.toast(`Back at round ${restored.wave}`);
   },
   onSettingsChanged: () => { sound.applySettings(saveMgr.profile.settings); applyPhoneSettings(); hudUI.invalidateAll(); },
   onNotify: (msg) => hudUI.toast(msg)
@@ -194,18 +194,13 @@ const hudUI = new HudUI(saveMgr, {
     if (!state) return;
     const ok = saveMgr.saveMatch(serializeState(state));
     sound.click();
-    hudUI.toast(ok ? `Saved at wave ${state.wave}` : 'Could not save');
+    hudUI.toast(ok ? `Saved at round ${state.wave}` : 'Could not save');
   },
   onOpenSettings: () => {
     sound.click();
     menuUI.openSettingsModal(true);
   },
-  // Home sits near the thumb: mid-battle it opens the pause menu, which offers Save & Quit
-  onHome: () => {
-    if (!state) return;
-    sound.click();
-    if (state.gameOver) quitToMenu(); else setPaused(true);
-  },
+  onDeselect: () => { sound.click(); select(null); },
   onSaveAndQuit: () => {
     if (!state) return;
     if (!state.gameOver) saveMgr.saveMatch(serializeState(state));
@@ -221,7 +216,7 @@ const hudUI = new HudUI(saveMgr, {
     sim.continueEndless();
     endClock = 0;
     hudUI.hideEnd();
-    hudUI.toast('No last wave now');
+    hudUI.toast('No last round now');
   },
   onSelectHeroShop: () => {
     if (!state) return;
@@ -248,6 +243,11 @@ const hudUI = new HudUI(saveMgr, {
     if (res.ok) hudUI.refresh();
     else refuse(res.reason);
   },
+  onOpenUpgrade: (t, pi) => {
+    const res = saveMgr.openUpgrade(t.defId, pi);
+    if (res.ok) { sound.click(); haptics.play('ability'); hudUI.refresh(); }
+    else refuse(res.reason);
+  },
   onAscendTower: (t) => {
     const res = ascendTower(state, t, saveMgr);
     if (res.ok) { hudUI.refresh(); hudUI.toast(`Ascended to rank ${res.rank}`); }
@@ -261,7 +261,7 @@ const hudUI = new HudUI(saveMgr, {
   },
   onSellTower: (t) => {
     const res = sellTower(state, t, saveMgr);
-    if (res.ok) { selectedTowerId = null; hudUI.setTab('build'); }
+    if (res.ok) { selectedTowerId = null; hudUI.refresh(); }
     else refuse(res.reason);
   },
   onCollectBank: (t) => {
@@ -374,9 +374,9 @@ function attemptPlace(wx, wy, dropped = false) {
   if (!res.ok) { refuse(res.reason); hudUI.refresh(); return; }
   const id = placement.isHero ? res.hero.id : res.tower.id;
   placement = { ...NO_PLACEMENT };
-  // Dragging keeps the shop open for the next build; the tap flow opens the new unit's upgrades
+  // Dragging leaves the field clear for the next build; the tap flow opens the new unit's upgrades
   if (dropped) { selectedTowerId = selectedObsId = selectedEnemyId = null; hudUI.refresh(); }
-  else { selectedTowerId = id; selectedObsId = selectedEnemyId = null; hudUI.setTab('inspect'); }
+  else { selectedTowerId = id; selectedObsId = selectedEnemyId = null; hudUI.refresh(); }
 }
 
 canvas.addEventListener('pointermove', (e) => {
@@ -391,6 +391,12 @@ let fieldPointer = null;
 const releaseField = (e) => { if (fieldPointer === e.pointerId) fieldPointer = null; };
 canvas.addEventListener('pointerup', releaseField);
 canvas.addEventListener('pointercancel', releaseField);
+// The right mouse button puts a unit back, or closes the open board
+canvas.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  if (mode !== 'game' || !state || state.paused) return;
+  if (placement.active && !placement.dragging) cancelPlacement(); else if (!placement.active) select(null);
+});
 
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'game' || !state || state.paused || state.gameOver || placement.dragging) return;
@@ -446,6 +452,7 @@ window.addEventListener('keydown', (e) => {
     if (hudUI.els.relicOverlay?.innerHTML) { hudUI.hideRelicDraft(); return; }
     if (menuUI.activeModal) { menuUI.hide(); return; }
     if (placement.active) { cancelPlacement(); return; }
+    if (selectedTowerId || selectedObsId || selectedEnemyId) { select(null); return; }
     setPaused(!state.paused);
     return;
   }
@@ -470,7 +477,8 @@ window.addEventListener('keydown', (e) => {
 
   const match = TOWER_LIST.find(t => t.hotkey === k);
   if (match && saveMgr.isTowerUnlocked(match.id)) {
-    const spot = findSmartPlacementSpot(state, match.id, false);
+    const usable = towerAvailability(state, match.id), spot = usable.ok ? findSmartPlacementSpot(state, match.id, false) : null;
+    if (!spot) { hudUI.toast(usable.reason || 'No room here'); return; }
     placement = { active: true, defId: match.id, isHero: false, x: spot.x, y: spot.y, dragging: false };
     hudUI.refresh();
   }
@@ -497,12 +505,12 @@ window.__onAndroidBack = function() {
   if (hudUI.els.waveOverlay?.innerHTML) { hudUI.hideWaveIntel(); return true; }
   if (hudUI.els.relicOverlay?.innerHTML) { hudUI.hideRelicDraft(); return true; }
   if (menuUI.activeModal) {
-    if (mode === 'game') menuUI.hide();
-    else menuUI.renderMainMenu();
+    menuUI.back();
     return true;
   }
   if (mode === 'game' && state) {
     if (placement.active) { cancelPlacement(); return true; }
+    if (!state.paused && !state.gameOver && (selectedTowerId || selectedObsId || selectedEnemyId)) { select(null); return true; }
     if (state.gameOver) { quitToMenu(); return true; }
     setPaused(!state.paused);
     return true;
@@ -524,7 +532,7 @@ window.__SUNFORGE__ = {
     if (ok) state.towers.forEach(t => rebuildTowerStats(state, t, saveMgr));
     return ok;
   },
-  selectEnemy: (id) => { selectedEnemyId = id; selectedTowerId = null; selectedObsId = null; hudUI.setTab('inspect'); },
+  selectEnemy: (id) => { selectedEnemyId = id; selectedTowerId = null; selectedObsId = null; hudUI.refresh(); },
   getPlacement: () => ({ ...placement }),
   getStage: () => stage,
   getBackdrop: () => backdrop,
@@ -539,8 +547,9 @@ function stageMoments(events) {
     if (ev.type === 'boss_spawn') hudUI.announce({ kind: 'boss', title: ev.name, sub: ev.subtitle, color: ev.color });
     else if (ev.type === 'boss_phase') { hudUI.announce({ kind: 'phase', title: ev.phase, sub: ev.name, color: '#ff8a3c' }); hold = Math.max(hold, 0.05); slowDown(0.35); }
     else if (ev.type === 'boss_kill') { hudUI.announce({ kind: 'win', title: 'Boss defeated', sub: ev.name, color: '#ffd75a' }); hold = Math.max(hold, 0.09); slowDown(1.15); }
-    else if (ev.type === 'wave_start') hudUI.announce({ kind: 'wave', title: `Wave ${ev.wave}`, sub: '', color: '#7dffcf' });
+    else if (ev.type === 'wave_start') hudUI.announce({ kind: 'wave', title: `Round ${ev.wave}`, sub: '', color: '#7dffcf' });
     else if (ev.type === 'achievement') hudUI.toast(`Medal: ${ev.name}, +${ev.cores} cores`);
+    else if (ev.type === 'player_level') hudUI.announce({ kind: 'phase', title: `Level ${ev.level}`, sub: ev.towers.length ? `New: ${ev.towers.map(id => TOWER_DEFS[id].short).join(', ')}` : '', color: '#ffd75a' });
     else if (ev.type === 'relic_offer') hudUI.toast('Choose a relic');
     else if (ev.type === 'leak') hudUI.flashLeak();
   }

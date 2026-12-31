@@ -1,6 +1,7 @@
 // The player profile and the saved match, in localStorage.
 
 import { ACCOUNT_XP_PER_LEVEL } from '../config/balance.js';
+import { TOWER_LEVELS, UPGRADE_XP } from '../data/progression.js';
 
 const PROFILE_KEY = 'sunforge_bastion_profile_v1';
 const MATCH_KEY = 'sunforge_bastion_match_v1';
@@ -18,10 +19,7 @@ function getStore() {
   };
 }
 
-export const STARTER_TOWERS = [
-  'marksman', 'artillery', 'cryomancer', 'engineer', 'alchemist',
-  'commander', 'sniper', 'pyromancer', 'tesla', 'refinery'
-];
+export const STARTER_TOWERS = Object.keys(TOWER_LEVELS).filter(id => TOWER_LEVELS[id] <= 1);
 
 export const STARTER_HEROES = [
   'vance', 'lyra', 'kaelith', 'orin'
@@ -49,6 +47,8 @@ export function createDefaultProfile() {
       equipped: 'brass_classic'
     },
     mastery: {},              // towerId -> total damage dealt lifetime
+    towerXp: {},              // towerId -> XP not spent yet
+    upgrades: {},             // towerId -> tiers opened on each path, e.g. [2, 0, 1]
     medals: {},               // mapId -> { modeId: true }
     completedChallenges: {},  // 'daily:YYYY-MM-DD' / 'weekly:YYYY-Www' -> true
     stats: {
@@ -94,6 +94,11 @@ export class SaveManager {
       if (!raw) return createDefaultProfile();
       const parsed = JSON.parse(raw);
       const base = createDefaultProfile();
+      // Saves from before tower XP keep every tower they owned, and past damage turns into XP to spend
+      if (!parsed.upgrades) {
+        parsed.upgrades = {};
+        parsed.towerXp = Object.fromEntries(Object.entries(parsed.mastery || {}).map(([id, dmg]) => [id, Math.min(5000, Math.round(dmg / 40))]));
+      }
       return {
         ...base,
         ...parsed,
@@ -151,7 +156,8 @@ export class SaveManager {
   }
 
   isTowerUnlocked(id) {
-    return this.profile.settings.unlockAll || this.profile.unlockedTowers.includes(id);
+    const p = this.profile;
+    return p.settings.unlockAll || p.unlockedTowers.includes(id) || p.level >= (TOWER_LEVELS[id] || Infinity);
   }
 
   isHeroUnlocked(id) {
@@ -160,6 +166,30 @@ export class SaveManager {
 
   isMapUnlocked(id) {
     return this.profile.settings.unlockAll || this.profile.unlockedMaps.includes(id);
+  }
+
+  /** Tiers opened on one path of a tower, 0 to 5. */
+  openTiers(id, path) {
+    return this.profile.settings.unlockAll ? UPGRADE_XP.length : (this.profile.upgrades[id]?.[path] || 0);
+  }
+
+  towerXp(id) { return this.profile.towerXp[id] || 0; }
+
+  addTowerXP(id, amount) {
+    this.profile.towerXp[id] = this.towerXp(id) + Math.max(0, Math.round(amount));
+  }
+
+  /** Spends a tower's XP on the next closed tier of a path. */
+  openUpgrade(id, path) {
+    const tier = this.openTiers(id, path);
+    if (tier >= UPGRADE_XP.length) return { ok: false, reason: 'Already open' };
+    const need = UPGRADE_XP[tier] - this.towerXp(id);
+    if (need > 0) return { ok: false, reason: `Needs ${need} more XP` };
+    this.profile.towerXp[id] -= UPGRADE_XP[tier];
+    const open = this.profile.upgrades[id] || (this.profile.upgrades[id] = [0, 0, 0]);
+    open[path]++;
+    this.saveProfile();
+    return { ok: true, tier: open[path] };
   }
 
   addAccountXP(amount) {

@@ -8,6 +8,9 @@ import { posAtDist, getMaxDist, nearestTrackPoint } from './PathSystem.js';
 import { getTalentBonus, hasRelic } from './GameState.js';
 import { getHpScaleForWave } from './WaveDirector.js';
 
+/** An enemy that walks at this speed or more counts as fast. */
+export const FAST_ENEMY = 80;
+
 export class SpatialGrid {
   constructor(cellSize = WORLD.GRID_CELL) {
     this.cellSize = cellSize;
@@ -327,11 +330,13 @@ export function applyStatus(enemy, opts, saveMgr) {
     if (opts.brittleBonus) enemy.brittleBonus = Math.max(enemy.brittleBonus, opts.brittleBonus);
   }
   if (opts.burnDps > 0) {
+    enemy.burnSource = opts.source || enemy.burnSource;
     enemy.burnStacks = Math.min(STATUS_RULES.burn.maxStacks, enemy.burnStacks + 1);
     enemy.burnDps = Math.max(enemy.burnDps, opts.burnDps);
     enemy.burnTimer = Math.max(enemy.burnTimer, (opts.burnDur || 3.0) * durMult);
   }
   if (opts.poisonDps > 0) {
+    enemy.poisonSource = opts.source || enemy.poisonSource;
     enemy.poisonStacks = Math.min(STATUS_RULES.poison.maxStacks, enemy.poisonStacks + 1);
     enemy.poisonDps = Math.max(enemy.poisonDps, opts.poisonDps);
     enemy.poisonTimer = Math.max(enemy.poisonTimer, (opts.poisonDur || 3.5) * durMult);
@@ -356,6 +361,25 @@ export function applyStatus(enemy, opts, saveMgr) {
   }
 }
 
+/** Jams a tower, or slows it. Protected towers shrug it off; a protective aura halves the time. */
+export function jamTower(state, tower, dur, saveMgr, slowOnly = false) {
+  if (tower.antiJam) return false;
+  let mult = 1 - getTalentBonus(saveMgr?.profile, 'def_jam') * 0.25;
+  let half = false;
+  for (const o of state.towers) {
+    if (o.globalAntiJam) return false;
+    if (o.id === tower.id || !(o.auraNoJam || o.auraAntiJam) || Math.hypot(o.x - tower.x, o.y - tower.y) > o.range) continue;
+    if (o.auraNoJam) return false;
+    half = true;
+  }
+  const h = state.hero;
+  if (h?.auraAntiJam && Math.hypot(h.x - tower.x, h.y - tower.y) <= h.range) half = true;
+  if (half) mult *= 0.5;
+  const key = slowOnly ? 'slowTimer' : 'jamTimer';
+  tower[key] = Math.max(tower[key] || 0, dur * mult);
+  return true;
+}
+
 export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, saveMgr = null) {
   if (!enemy || enemy.dead) return 0;
 
@@ -364,7 +388,10 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
   const bossTal = getTalentBonus(saveMgr?.profile, 'off_boss');
   if (bossTal > 0 && enemy.elite) mult += bossTal * 0.12;
   if (opts.eliteBonus && enemy.elite) mult += opts.eliteBonus;
+  if (opts.bossBonus && enemy.isBoss) mult += opts.bossBonus;
   if (opts.antiAirBonus && enemy.flying) mult += opts.antiAirBonus;
+  if (opts.armoredBonus && (enemy.armor >= 4 || enemy.shield > 0)) mult += opts.armoredBonus;
+  if (opts.huntBonus && (enemy.speed >= FAST_ENEMY || enemy.weakenTimer > 0)) mult += opts.huntBonus;
   if (opts.antiDisruptor && (enemy.disruptCd > 0 || enemy.stealth)) mult *= opts.antiDisruptor;
   if (opts.executeMult && enemy.hp / Math.max(1, enemy.maxHp) < 0.45) mult *= opts.executeMult;
 
@@ -406,7 +433,7 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
   // Critical strike check
   let isCrit = false;
   const baseCrit = (opts.critChance || 0) + (getTalentBonus(saveMgr?.profile, 'off_crit') > 0 ? 0.08 : 0) + (hasRelic(state, 'relic_crit') ? 0.10 : 0);
-  if (baseCrit > 0 && Math.random() < baseCrit) {
+  if ((opts.shieldCrit && enemy.shield > 0) || (baseCrit > 0 && Math.random() < baseCrit)) {
     isCrit = true;
     mult *= source?.tiers?.[0] === 5 && source?.defId === 'assassin' ? 3.0 : 2.0;
   }
@@ -440,8 +467,9 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
 
   if (res.shieldDmg > 0) {
     enemy.shield = Math.max(0, enemy.shield - res.shieldDmg);
-    enemy.shieldHitTimer = STATUS_RULES.shield.regenDelaySec;
+    enemy.shieldHitTimer = Math.max(enemy.shieldHitTimer, STATUS_RULES.shield.regenDelaySec);
   }
+  if (opts.shieldLock) enemy.shieldHitTimer = Math.max(enemy.shieldHitTimer, 10);
   enemy.hp -= res.hullDmg;
   enemy.hitFlash = 0.09;
   if (source) enemy.lastSourceId = source.id;
@@ -460,10 +488,13 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
     }
   }
 
-  if (opts.transmuteGold > 0 && !enemy.isBoss && Math.random() < 0.35) {
-    const g = Math.round(opts.transmuteGold);
-    state.gold += g;
-    state.goldEarned += g;
+  if (opts.transmuteGold > 0 && !enemy.transmuted && !enemy.isDecoy) {
+    enemy.transmuted = true; // each enemy is tried once, and the layers inside it count as the same enemy
+    if (Math.random() < 1 / 3 || (opts.transmuteElite && enemy.elite)) {
+      state.gold += opts.transmuteGold;
+      state.goldEarned += opts.transmuteGold;
+      addFloatingText(state, enemy.x, enemy.y - 16, `+${opts.transmuteGold}`, '#ffe169', 11);
+    }
   }
 
   if (isCrit && saveMgr?.profile?.settings?.damageNumbers !== false) {
@@ -488,7 +519,7 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
     weakenDur: opts.weakenDur,
     weakenStrong: opts.weakenStrong,
     knockback: opts.knockback,
-    state
+    source, state
   }, saveMgr);
 
   if (enemy.hp <= 0 && !enemy.dead) {
@@ -539,17 +570,19 @@ export function killEnemy(state, enemy, source, saveMgr) {
     goldMult += state.hero.auraGold;
   }
 
-  const goldGain = Math.max(1, Math.round(enemy.reward * goldMult));
+  const bounty = enemy.elite && source?.eliteBounty ? source.eliteBounty : 0;
+  const goldGain = Math.max(1, Math.round(enemy.reward * goldMult)) + bounty;
+  if (bounty) addFloatingText(state, enemy.x, enemy.y - 18, `+${goldGain}`, '#ffe169', 14);
   state.gold += goldGain;
   state.goldEarned += goldGain;
   if (state.gold > state.peakGold) state.peakGold = state.gold;
 
-  // Assassin T5 Blade of the Eclipse: instant cooldown reset on kill!
+  // Ninja Cat, Hunter path tier 5: a kill readies the next strike
   if (source && source.defId === 'assassin' && source.tiers?.[0] >= 5) {
     source.cd = 0;
   }
 
-  // Alchemist T5 Viral Death Blast
+  // Potion Frog, Strong Acid path tier 5: what it defeats bursts and poisons its neighbours
   if (source && source.deathBlast) {
     addImpact(state, enemy.x, enemy.y, 58, 'arcane', '#a8f05b', true);
     for (const o of [...state.enemies]) {
@@ -596,6 +629,7 @@ export function killEnemy(state, enemy, source, saveMgr) {
       const child = spawnEnemy(state, cid, enemy.laneIdx, false, Math.max(0, from - i * 10));
       if (!child) return;
       child.revealedTimer = enemy.revealedTimer;
+      child.transmuted = enemy.transmuted;
       child.bornTimer = 0.18;
       child.footing = enemy.footing; // a wave cannot be pinned layer by layer either
       child.speed *= ECONOMY.RELEASED_LAYER_SPEED;
@@ -626,7 +660,8 @@ export function updateEnemies(state, dt, grid, saveMgr) {
     if (e.revealedTimer > 0) e.revealedTimer -= dt;
     if (e.stunImmTimer > 0) e.stunImmTimer -= dt;
     if (e.chillTimer > 0) e.chillTimer -= dt;
-    if (e.weakenTimer > 0) e.weakenTimer -= dt;
+    if (e.mutedTimer > 0) e.mutedTimer -= dt;
+    if (e.weakenTimer > 0) { e.weakenTimer -= dt; if (e.weakenTimer <= 0) e.weakenAmt = 0; }
     if (e.slowTimer > 0) e.slowTimer -= dt;
     else e.slowFactor = 0;
 
@@ -651,7 +686,7 @@ export function updateEnemies(state, dt, grid, saveMgr) {
       if (e.burnTick >= STATUS_RULES.burn.tickInterval) {
         e.burnTick = 0;
         const dmg = e.burnDps * (0.65 + e.burnStacks * 0.35) * STATUS_RULES.burn.tickInterval * dotRelic;
-        damageEnemy(state, e, dmg, 'thermal', null, {}, saveMgr);
+        damageEnemy(state, e, dmg, 'thermal', e.burnSource, { ignoreImmunity: !!e.burnSource?.ignoreImmunity }, saveMgr);
         if (e.dead) { state.enemies.splice(i, 1); continue; }
       }
     } else {
@@ -665,7 +700,7 @@ export function updateEnemies(state, dt, grid, saveMgr) {
       if (e.poisonTick >= STATUS_RULES.poison.tickInterval) {
         e.poisonTick = 0;
         const dmg = e.poisonDps * (0.65 + e.poisonStacks * 0.35) * STATUS_RULES.poison.tickInterval * dotRelic;
-        damageEnemy(state, e, dmg, 'arcane', null, { armorPierce: 0.7 }, saveMgr);
+        damageEnemy(state, e, dmg, 'arcane', e.poisonSource, { armorPierce: 0.7, ignoreImmunity: !!e.poisonSource?.ignoreImmunity }, saveMgr);
         if (e.dead) { state.enemies.splice(i, 1); continue; }
       }
     } else {
@@ -673,22 +708,15 @@ export function updateEnemies(state, dt, grid, saveMgr) {
     }
 
     // Disruptor enemies pulse jams on nearby towers!
-    if (e.disruptCd > 0) {
+    if (e.disruptCd > 0 && !(e.mutedTimer > 0)) {
       e.disruptTimer -= dt;
       if (e.disruptTimer <= 0) {
         e.disruptTimer = e.disruptCd;
-        const jamResistTalent = 1 - getTalentBonus(saveMgr?.profile, 'def_jam') * 0.25;
-        let globalAntiJam = false;
-        for (const t of state.towers) if (t.globalAntiJam) globalAntiJam = true;
-        if (!globalAntiJam) {
-          addRing(state, e.x, e.y, e.disruptRange, e.defId === 'frost_howler' ? '#9ae8ff' : '#f5b82e', 0.45);
+        const chills = e.defId === 'frost_howler';
+        if (!state.towers.some(t => t.globalAntiJam)) {
+          addRing(state, e.x, e.y, e.disruptRange, chills ? '#9ae8ff' : '#f5b82e', 0.45);
           for (const t of state.towers) {
-            if (Math.hypot(t.x - e.x, t.y - e.y) <= e.disruptRange) {
-              if (t.antiJam || t.auraProtectedJam) continue;
-              const dur = e.disruptDur * jamResistTalent * (t.auraJamMult || 1.0);
-              if (e.defId === 'frost_howler') t.slowTimer = Math.max(t.slowTimer, dur);
-              else t.jamTimer = Math.max(t.jamTimer, dur);
-            }
+            if (Math.hypot(t.x - e.x, t.y - e.y) <= e.disruptRange) jamTower(state, t, e.disruptDur, saveMgr, chills);
           }
           state.events.push({ type: 'jam' });
         }

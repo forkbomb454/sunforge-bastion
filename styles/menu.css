@@ -1,0 +1,206 @@
+/* Title screen, choosing a battle, the tower wall with its upgrades, and the heroes */
+
+/* ---------- Title screen ---------- */
+.title .rank-bar { position: relative; width: 136px; height: 26px; }
+.title .rank-bar b { position: absolute; inset: 0; display: grid; place-items: center; padding: 2px 0 0 6px; font: 14px/1 var(--display); color: #fff6df; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); direction: ltr; }
+.title-mid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; min-height: 0; width: min(1240px, 100%); margin: 0 auto; }
+.title-mid .pinned { transform: rotate(-1deg); justify-self: start; }
+.title-mid .pinned:last-child { transform: rotate(1deg); justify-self: end; }
+.title-low { display: grid; grid-template-columns: repeat(2, 104px) minmax(230px, 330px) repeat(2, 104px); justify-content: center; align-items: end; gap: 12px; }
+.title-play { display: flex; flex-direction: column; gap: 8px; }
+.title .btn-play { min-height: 84px; font-size: 42px; border-radius: 18px; }
+.title .btn-play svg { font-size: 32px; }
+.title .nav-btn { position: relative; width: 100%; }
+.ready { position: absolute; top: -8px; inset-inline-end: -7px; z-index: 1; display: grid; place-items: center; min-width: 27px; height: 27px; padding: 3px 5px 0; border: 3px solid var(--ink); border-radius: 14px; background: var(--green); color: #16300a; font: 16px/1 var(--display); }
+@media (orientation: portrait) {
+  .title-mid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: 10px; align-items: end; width: min(560px, 100%); padding-top: 12px; }
+  .title-mid .brand { grid-column: 1 / -1; grid-row: 1; justify-self: center; }
+  .title-mid .pinned { grid-row: 2; justify-self: stretch; }
+  .title-low { grid-template-columns: repeat(4, minmax(0, 1fr)); width: min(560px, 100%); margin: 0 auto; gap: 10px 8px; padding-top: 6px; }
+  .title-play { grid-column: 1 / -1; order: -1; }
+}
+@media (orientation: portrait) and (max-width: 440px) { .title .rank-bar { width: 92px; } .title .rank-bar b { font-size: 12.5px; } }
+@media (max-width: 380px) { .title .rank-bar { width: 72px; } .title .rank-bar b { font-size: 11px; } .title .menu-top { gap: 5px; } }
+@media (orientation: landscape) and (max-width: 860px) {
+  .title-low { grid-template-columns: repeat(2, 88px) minmax(200px, 280px) repeat(2, 88px); gap: 9px; }
+  .title .btn-play { min-height: 74px; }
+}
+
+/* ---------- Every board ---------- */
+.modal-header h2 { flex: 1 1 auto; }
+.modal-header > .icon-btn { margin-inline-start: -8px; }
+[dir="rtl"] .back-arrow { transform: scaleX(-1); }
+/* Difficulty sits in the title bar; upright it takes a line of its own */
+.modal-header:has(.choices) .hud-group { flex: 0 1 auto; min-width: 0; }
+.modal-header .choices { width: min(500px, 54vw); }
+.level-tag { padding-inline: 11px; }
+.xp-tag { padding-inline: 11px; background: var(--ink); color: var(--yellow); }
+.modal-footer .foot-note { color: var(--text-2); }
+
+/* Clear of the buttons along the bottom */
+.menu-toast { bottom: calc(84px + var(--safe-b)); }
+
+/* ---------- Choosing a battle ---------- */
+.maps { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; gap: 12px; margin: -5px; padding: 5px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.maps::-webkit-scrollbar { display: none; }
+.modal-body:has(> .maps) { overflow: hidden; }
+.maps .map-art { aspect-ratio: 960 / 500; }
+.maps .map-name { font-size: 18px; min-height: 34px; padding-top: 7px; }
+.maps .map-name .price { font-size: 15px; }
+.maps .dim { opacity: 0.62; }
+.maps .map-tier { font-size: 14px; }
+.map-card.selected .map-name .price { color: #2c1a0f; }
+.last-pick { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.last-pick .portrait-canvas { width: 46px; height: 46px; margin: -4px 0; }
+.last-pick strong { display: block; font: 18px/1.05 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.last-pick small { display: block; font-size: 13px; line-height: 1.15; color: var(--text-2); }
+.last-pick > span { min-width: 0; }
+
+.rules { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; flex: 1 1 auto; min-height: 0; }
+.rules > * { display: flex; flex-direction: column; gap: 9px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; margin: -5px; padding: 5px; }
+.rules > *::-webkit-scrollbar { display: none; }
+.modal-body:has(> .rules) { overflow: hidden; }
+.map-banner { position: relative; flex: 1 1 96px; min-height: 84px; max-height: 210px; border: 3px solid var(--ink); border-radius: 8px; overflow: hidden; }
+.map-banner canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rules .roster, .rules .modes, .rules .section-label, .rules .power, .rules .slot { flex: 0 0 auto; }
+.rules .mode { min-height: 76px; border-color: var(--ink); background: var(--paper-2); }
+.rules .mode .glyph { font-size: 36px; }
+.rules .mode.selected { background: var(--yellow); box-shadow: 0 0 0 3px var(--orange); }
+.rules .facts { margin: 0; gap: 3px 13px; flex-wrap: nowrap; }
+.rules .slot .card-title { display: block; font-weight: 400; color: var(--text); }
+
+/* ---------- The tower wall ---------- */
+.tower-wall { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; flex: 1 1 0; grid-auto-rows: minmax(84px, 150px); grid-auto-rows: minmax(84px, 1fr); max-height: 520px; padding: 3px 5px 0 0; }
+.tower-tile { --tone: #8a6a4a; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 0; border: 3px solid var(--ink); border-radius: 10px; background: radial-gradient(circle at 50% 36%, rgba(255, 244, 214, 0.36) 0 30px, transparent 31px), var(--tone); color: #fff6df; cursor: pointer; }
+.tower-tile.cat-ballistics { --tone: var(--fam-ballistics); }
+.tower-tile.cat-elemental { --tone: var(--fam-elemental); }
+.tower-tile.cat-tactical { --tone: var(--fam-tactical); }
+.tower-tile.cat-construct { --tone: var(--fam-construct); }
+.tower-tile .portrait-canvas { flex: 1 1 0; min-height: 0; width: 100%; pointer-events: none; }
+.tile-name { flex: 0 0 auto; width: 100%; padding: 0 2px; margin-top: -4px; font: 16px/1.15 var(--display); text-align: center; text-shadow: 0 0 3px var(--ink), 0 2px 0 var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-foot { flex: 0 0 auto; display: flex; justify-content: space-between; align-items: center; gap: 4px; width: 100%; padding: 3px 6px 1px; border-radius: 0 0 6px 6px; background: var(--ink); color: var(--yellow); font: 13.5px/1.15 var(--display); white-space: nowrap; }
+.tile-foot bdi:last-child:not(:first-child) { color: var(--text-3); }
+.tower-tile.locked .tile-foot { justify-content: center; color: #e2c9a0; }
+.tower-tile.locked { --tone: #7b6a58; }
+.tower-tile.locked .portrait-canvas { filter: grayscale(1) brightness(0.42); }
+.tower-tile:active, .up-tile:active { transform: scale(0.96); }
+
+/* ---------- One tower and its upgrades ---------- */
+.tower-page { display: grid; grid-template-columns: 246px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); grid-template-areas: "id tree" "read tree"; gap: 10px 14px; flex: 1 1 auto; min-height: 0; }
+.modal-body:has(> .tower-page) { overflow: hidden; }
+.tower-id { grid-area: id; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
+.tower-id .dossier-art { width: 92px; height: 92px; }
+.tower-id h3 { font: 21px/1 var(--display); }
+.tower-id .note { margin: 3px 0 4px; font-size: 13px; line-height: 1.22; }
+.up-read { grid-area: read; display: flex; flex-direction: column; gap: 5px; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.up-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.up-read .btn { margin-top: auto; white-space: normal; flex: 0 0 auto; }
+.up-tree { grid-area: tree; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 9px; min-height: 0; }
+.up-path { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 11px; min-height: 0; }
+.up-tile { --face: #cdb58c; position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; padding: 0; border: 3px solid var(--ink); border-radius: 9px; background: var(--face); color: #2c1a0f; cursor: pointer; }
+.up-tile .portrait-canvas { flex: 1 1 0; min-height: 0; width: 100%; pointer-events: none; }
+/* The rope from one upgrade to the next */
+.up-tile + .up-tile::before { content: ''; position: absolute; top: 50%; inset-inline-start: -14px; width: 11px; height: 9px; margin-top: -5px; background: #8a7154; border-block: 3px solid var(--ink); }
+.up-tile.open + .up-tile::before { background: var(--green); }
+.up-name { flex: 0 0 auto; display: grid; place-items: center; width: 100%; min-height: 27px; padding: 0 3px; font: 12.5px/1.02 var(--display); text-align: center; text-shadow: 0 0 2px var(--face), 0 0 3px var(--face), 0 0 4px var(--face), 0 0 5px var(--face); }
+.up-state { flex: 0 0 auto; display: grid; place-items: center; width: 100%; height: 18px; padding-top: 2px; border-radius: 0 0 5px 5px; background: var(--ink); color: #bf9f76; font: 13.5px/1 var(--display); }
+.up-tile.open { --face: #a9d37c; }
+.up-tile.open .up-state { color: #a5e06a; }
+.up-tile.next { --face: var(--paper-2); }
+.up-tile.next .up-state { color: #ffb39e; }
+.up-tile.can { --face: var(--yellow); }
+.up-tile.can .up-state { background: var(--green); color: #16300a; }
+.up-tile.closed .portrait-canvas { filter: grayscale(0.85); opacity: 0.6; }
+.up-tile.active { box-shadow: 0 0 0 4px var(--orange); }
+
+/* ---------- Heroes ---------- */
+.hero-page { display: grid; grid-template-columns: 164px minmax(0, 0.62fr) minmax(0, 1.4fr); grid-template-rows: minmax(0, 1fr); gap: 14px; flex: 1 1 0; min-height: 0; }
+.modal-body:has(> .hero-page) { overflow: hidden; }
+.hero-page .roster.eight { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(58px, 1fr); align-content: stretch; max-height: 460px; }
+.hero-page .face { min-height: 0; }
+.hero-page .face .portrait-canvas { flex: 1 1 0; min-height: 0; }
+.hero-page .face > span { flex: 0 0 auto; }
+.hero-card { --tone: #b98a4c; position: relative; min-height: 0; border: 3px solid var(--ink); border-radius: 12px; background: var(--tone); overflow: hidden; }
+.hero-card canvas { position: absolute; inset: 0 0 46px; width: 100%; height: calc(100% - 46px); background: radial-gradient(circle closest-side, rgba(255, 246, 223, 0.4) 0 88%, transparent 89%); }
+.hero-plate { position: absolute; inset: auto 0 0; padding: 7px 10px 6px; background: var(--ink); color: #fff6df; text-align: center; }
+.hero-plate h3 { font: 23px/1 var(--display); }
+.hero-plate span { font-size: 14px; font-weight: 600; line-height: 1.1; color: var(--yellow); }
+.hero-steps { display: flex; flex-direction: column; gap: 7px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.hero-steps::-webkit-scrollbar { display: none; }
+.hero-step { display: grid; grid-template-columns: 32px 34px minmax(0, 1fr); gap: 8px; align-items: center; }
+.hero-step .glyph { font-size: 34px; }
+.hero-step .note { font-size: 13px; line-height: 1.25; }
+.hero-step .lv { display: grid; place-items: center; width: 32px; height: 32px; padding-top: 2px; border: 3px solid var(--ink); border-radius: 50%; background: var(--yellow); font: 16px/1 var(--display); color: #2c1a0f; }
+
+/* ---------- Your record ---------- */
+.level-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.next-tower { display: flex; align-items: center; gap: 4px; max-width: 150px; }
+.next-tower small { font-size: 13px; font-weight: 600; line-height: 1.15; }
+
+/* ---------- Phones held upright ---------- */
+@media (orientation: portrait) {
+  .maps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .maps .map-name { font-size: 15.5px; }
+  .maps .map-art { aspect-ratio: 960 / 560; }
+  .rules { display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; margin: -5px; padding: 5px; }
+  .rules > * { flex: 0 0 auto; overflow: visible; margin: 0; padding: 0; }
+  .map-banner { flex: 0 0 auto; height: 150px; }
+  .tower-wall { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; max-height: 780px; }
+  .tile-name { font-size: clamp(11.5px, 3.3vw, 14.5px); }
+  .tile-foot { font-size: clamp(11px, 2.95vw, 12.5px); padding-inline: 4px; }
+  /* Paths stand upright: three columns, five steps down */
+  .tower-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "id" "tree" "read"; }
+  .up-tree { grid-template-rows: none; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .up-path { grid-template-columns: none; grid-template-rows: repeat(5, minmax(0, 1fr)); }
+  .up-tile + .up-tile::before { top: -14px; inset-inline-start: 50%; width: 9px; height: 11px; margin: 0; margin-inline-start: -5px; border-block: 0; border-inline: 3px solid var(--ink); }
+  .up-read { min-height: 142px; }
+  .hero-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 0.52fr) minmax(0, 1.2fr) auto; }
+  .hero-page .roster.eight { order: 3; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 70px; }
+}
+@media (orientation: portrait) {
+  .modal-header:has(.choices) { flex-wrap: wrap; }
+  .modal-header:has(.choices) .hud-group { display: contents; }
+  .modal-header .choices { order: 9; flex: 1 0 100%; width: 100%; }
+  .modal-header:has(.choices) { padding-inline: 10px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .rules .mode { min-height: 66px; }
+  .rules .mode .glyph { font-size: 32px; }
+  .map-banner { min-height: 62px; }
+  .hero-line { display: none; }
+  .rules .face { min-height: 0; }
+  .rules .face .portrait-canvas { height: 46px; }
+  .rules .slot { padding-block: 5px; }
+  .rules > * { gap: 8px; }
+}
+/* Shorter phones: text gives way before the pictures do */
+@media (orientation: portrait) and (max-height: 860px) {
+  .tower-id { grid-template-columns: 70px minmax(0, 1fr); }
+  .tower-id .dossier-art { width: 70px; height: 70px; }
+  .up-read { min-height: 112px; padding-block: 6px; }
+  .up-read .btn { min-height: 46px; font-size: 18px; }
+  .tower-page { gap: 8px; }
+  .up-tree { gap: 8px; }
+  .up-path { gap: 9px; }
+  .up-tile .portrait-canvas { margin: -4px 0 -2px; }
+  .up-name { min-height: 0; padding-block: 1px 2px; position: relative; }
+  .up-state { height: 16px; font-size: 12.5px; }
+  .map-banner { height: 116px; }
+  .hero-page .roster.eight { grid-auto-rows: 62px; }
+}
+@media (max-width: 380px) {
+  .rules .mode span { font-size: 12px; letter-spacing: -0.02em; }
+  .title .menu-top .btn { font-size: 15px; padding-inline: 6px; }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  .tower-wall { grid-auto-rows: minmax(72px, 1fr); gap: 7px; }
+  .hero-page .roster.eight { grid-auto-rows: minmax(50px, 1fr); }
+  .tile-name { font-size: 14.5px; }
+  .up-tile .portrait-canvas { margin: -4px 0 -2px; }
+  .up-name { position: relative; min-height: 0; padding-block: 1px 2px; }
+  .up-state { height: 16px; font-size: 12.5px; }
+  .rules .mode { min-height: 58px; }
+  .rules .mode .glyph { font-size: 27px; }
+  .rules .face .portrait-canvas { height: 40px; }
+  .rules .section-label { display: none; }
+}

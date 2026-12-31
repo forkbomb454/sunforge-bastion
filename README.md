@@ -1,8 +1,8 @@
 # Sunforge: Bastion Protocol
 
-A tower defense game for Android phones and the browser. It runs fully offline: all art is drawn in code and all sound is synthesised, so there is nothing to download while you play.
+A tower defense game with a crew of animals, for Android phones and computers. It runs fully offline: all art is drawn in code and all sound is synthesised, so there is nothing to download while you play.
 
-**[Play in the browser](https://forkbomb454.github.io/sunforge-bastion/)** · **[Get the Android app](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-android.apk)** (3.2.0, under 1 MB)
+**[Play in the browser](https://forkbomb454.github.io/sunforge-bastion/)** · **[Get the Android app](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-android.apk)** (3.3.0, under 1 MB) · **[Get the computer version](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-pc.html)** (one file)
 
 ![A battle in Sunlit Gate](docs/screens/battle.jpg)
 
@@ -11,14 +11,15 @@ A tower defense game for Android phones and the browser. It runs fully offline: 
 Enemies walk the road to your core. Each one that gets through costs you lives.
 
 1. **Build.** Drag a tower onto the field and let go. It floats above your finger so you can see where it lands.
-2. **Send the wave.** Kills and finished waves pay gold.
+2. **Start the round.** Kills and finished rounds pay gold.
 3. **Upgrade.** Every tower has three paths of five tiers. One path can go all the way, a second only to tier 2, and the third stays closed. A finished tower can ascend three more times.
-4. **Look ahead.** Tap the flag to see the next ten waves. Explosives and poison deal with armor, Tesla with shields, and stealth needs someone who can see it.
-5. **Use everything.** Your hero has three abilities, and every map has a device of its own, such as an avalanche or a bell.
+4. **Level up.** Finished rounds earn XP. Your own level brings new animals. Each animal's XP opens its upgrades on the Towers screen, and an opened upgrade stays open.
+5. **Look ahead.** Tap the round number to see the next ten rounds. Explosives and poison deal with armor, the Sheep with shields, and stealth needs someone who can see it.
+6. **Use everything.** Your hero has three abilities, and every map has a device of its own, such as an avalanche or a bell.
 
 Enemies come in layers. Break a shell and the faster ones inside spill out; a big enough hit goes straight through to the next layer.
 
-There are 18 towers, 8 heroes, 28 enemies, 5 bosses, 12 maps and 8 sets of rules, plus a new challenge every day and every week.
+There are 21 animals with 315 upgrades, 8 heroes, 28 enemies, 5 bosses, 12 maps and 8 sets of rules, plus a new challenge every day and every week.
 
 ![Choosing a battle](docs/screens/play.jpg)
 
@@ -30,12 +31,16 @@ If you still have version 3.0.0, uninstall it first. Later versions are signed w
 
 In the app's settings you can lock the rotation and switch the 120 Hz display off to save battery.
 
+## Playing on a computer
+
+Download the computer version and double-click it. It opens in your browser, works without internet and keeps its own save. The save belongs to that browser, so use the same one each time.
+
 ### Keyboard
 
 | Key | |
 |---|---|
-| `1` to `0`, `Q` to `I` | Pick a tower |
-| `Space` | Send the wave |
+| Number and letter on each card | Pick a tower |
+| `Space` | Start the round |
 | `F` | Change speed |
 | `Tab` | Change what the selected tower aims at |
 | `M` | Mute |
@@ -46,7 +51,8 @@ In the app's settings you can lock the rotation and switch the 120 Hz display of
 لعبة دفاع أبراج لأندرويد والمتصفح، وتشتغل بدون إنترنت.
 
 - **التثبيت:** افتح رابط التطبيق من جوالك، اضغط على الملف بعد التحميل، واسمح بالتثبيت إذا طلب منك. يحتاج أندرويد 7 أو أحدث. إذا عندك النسخة 3.0.0 احذفها أول، وهذا يمسح حفظها.
-- **اللعب:** اسحب البرج إلى الساحة وارفع إصبعك عشان تبنيه، بعدها أرسل الموجة. اضغط على أي برج أو بطل أو عدو عشان تشوف تفاصيله.
+- **اللعب:** اسحب البرج إلى الساحة وارفع إصبعك عشان تبنيه، بعدها ابدأ الجولة. اضغط على أي برج أو بطل أو عدو عشان تشوف تفاصيله.
+- **الكمبيوتر:** حمّل نسخة الكمبيوتر، ملف واحد تفتحه بالمتصفح وتشتغل بدون إنترنت.
 - **اللغة:** زر «عربي» في الشاشة الرئيسية.
 
 ## Working on it
@@ -75,6 +81,12 @@ The Android app, which needs JDK 17 or newer, `build-tools;35.0.0` and `platform
 bash tools/build_apk.sh
 ```
 
-It signs with `android/sunforge.keystore` or `$SUNFORGE_KEYSTORE`. That file is not in the repository. Keep a copy somewhere safe, because Android only accepts updates signed with the same key.
+The computer version, one HTML file:
+
+```bash
+python3 tools/build_pc.py
+```
+
+The app signs with `android/sunforge.keystore` or `$SUNFORGE_KEYSTORE`. That file is not in the repository. Keep a copy somewhere safe, because Android only accepts updates signed with the same key.
 
 [docs/ARCHITECTURE_AND_DESIGN.md](docs/ARCHITECTURE_AND_DESIGN.md) explains how the code fits together. The typefaces are Lalezar and Baloo Bhaijaan 2, both under the SIL Open Font License (see `styles/fonts/`).

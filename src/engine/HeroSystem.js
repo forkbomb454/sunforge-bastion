@@ -3,7 +3,8 @@
 import { HERO_XP_TABLE, ECONOMY } from '../config/balance.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { getTalentBonus } from './GameState.js';
-import { canPlaceUnit, getEffectiveUnitStats, selectTarget, fireUnitWeapon, spawnSummon } from './TowerSystem.js';
+import { canPlaceUnit } from './TowerSystem.js';
+import { getEffectiveUnitStats, selectTarget, fireUnitWeapon, spawnSummon, strikeLine, strongest } from './Weapons.js';
 import { damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact } from './CombatSystem.js';
 
 export function getHeroDeployCost(state, saveMgr) {
@@ -50,7 +51,7 @@ export function rebuildHeroStats(state, hero, saveMgr) {
   hero.auraSpeed = 0; hero.auraDmg = 0; hero.auraDiscount = 0; hero.auraGold = 0; hero.auraAntiJam = false;
   hero.armorPierce = 0; hero.eliteBonus = 0; hero.poisonDps = 0; hero.globalAir = false;
   hero.ignoreImmunity = false; hero.multiShot = 1; hero.pctHpDmg = 0; hero.knockback = 0;
-  hero.globalCdBonus = 0;
+  hero.globalCdBonus = 0; hero.summonPower = 1; hero.summonArmorPierce = 0;
 
   def.applyLevel(hero, hero.level);
 
@@ -150,7 +151,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
     }
     addRing(state, h.x, h.y, h.range + 40, '#f5cb3b', 0.55);
   } else if (id === 'vance_barrage') {
-    const tgt = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
+    const tgt = strongest(living)[0];
     const x = tgt ? tgt.x : 480, y = tgt ? tgt.y : 300;
     addImpact(state, x, y, 96, 'explosive', '#f28b3b');
     for (const e of living) {
@@ -161,7 +162,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
   } else if (id === 'vance_ult') {
     state.wardShield = Math.min(state.maxWard + 40, state.wardShield + 16);
     state.globalHasteTimer = 8.0;
-    for (const t of state.towers) { t.jamTimer = 0; t.slowTimer = 0; t.overclockTimer = Math.max(t.overclockTimer, h.level >= 20 ? 8.0 : 5.0); }
+    for (const t of state.towers) { t.jamTimer = 0; t.slowTimer = 0; if (h.level >= 20) t.overclockTimer = Math.max(t.overclockTimer, 8.0); }
     addRing(state, 480, 300, 340, '#f5cb3b', 0.7);
   } else if (id === 'lyra_lance') {
     const list = living.slice(0, 8);
@@ -190,7 +191,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
       }
     }
   } else if (id === 'kaelith_meteor') {
-    const targets = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield)).slice(0, 3);
+    const targets = strongest(living).slice(0, 3);
     for (let i = 0; i < 3; i++) {
       const t = targets[i % Math.max(1, targets.length)];
       const x = t ? t.x : 480 + (i - 1) * 140, y = t ? t.y : 300;
@@ -234,26 +235,26 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
     spawnSummon(state, h, 'turret_bot', 99, 2.0 * (1 + h.level * 0.09), true);
   } else if (id === 'vespera_mark') {
     for (const e of living) e.revealedTimer = Math.max(e.revealedTimer, 8.0);
-    const strong = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
+    const strong = strongest(living)[0];
     if (strong) {
       applyStatus(strong, { weakenStrong: true, weakenDur: 6.0, revealStealth: true, state }, saveMgr);
       addRing(state, strong.x, strong.y, 44, '#56f0d8', 0.5);
     }
   } else if (id === 'vespera_blink') {
-    const top6 = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield)).slice(0, 6);
+    const top6 = strongest(living).slice(0, 6);
     for (const e of top6) {
       state.beams.push({ x1: h.x, y1: h.y, x2: e.x, y2: e.y, color: '#56f0d8', width: 3, chain: false, life: 0.28 });
       damageEnemy(state, e, 240 * pow, 'arcane', h, { armorPierce: 1.0, ignoreImmunity: true }, saveMgr);
     }
   } else if (id === 'vespera_ult') {
-    const strong = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield))[0];
+    const strong = strongest(living)[0];
     if (strong) {
       strong.shield = Math.max(0, strong.shield * 0.75);
       damageEnemy(state, strong, 680 * pow, 'arcane', h, { armorPierce: 1.0, ignoreImmunity: true }, saveMgr);
       addRing(state, strong.x, strong.y, 70, '#56f0d8', 0.65);
     }
   } else if (id === 'zephyr_arc') {
-    const top10 = [...living].sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield)).slice(0, 10);
+    const top10 = strongest(living).slice(0, 10);
     for (const e of top10) {
       state.beams.push({ x1: h.x, y1: h.y, x2: e.x, y2: e.y, color: '#ffe169', width: 3, chain: true, life: 0.3 });
       damageEnemy(state, e, 165 * pow, 'voltaic', h, { shieldMult: 3.0, stunDur: 0.6 }, saveMgr);
@@ -285,6 +286,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
 export function updateHero(state, dt, grid, saveMgr) {
   const h = state.hero;
   if (!h) return;
+  if (h.signatureFlash > 0) h.signatureFlash = Math.max(0, h.signatureFlash - dt);
   if (h.recoil > 0) h.recoil = Math.max(0, h.recoil - dt * 8);
   if (h.muzzleFlash > 0) h.muzzleFlash = Math.max(0, h.muzzleFlash - dt);
   for (const k of Object.keys(h.abCd)) {
@@ -316,4 +318,60 @@ export function updateHero(state, dt, grid, saveMgr) {
 
   h.cd = 1 / Math.max(0.15, eff.rate);
   fireUnitWeapon(state, h, tgt, eff, grid, saveMgr);
+  const sig = HERO_DEFS[h.defId].signature;
+  if (h.level >= sig.unlockLv && h.shotCount % sig.every === 0) signatureAttack(state, h, tgt, eff, grid, saveMgr);
+}
+
+/** The attack every hero learns at level 5 and mixes in between ordinary shots. */
+function signatureAttack(state, h, tgt, eff, grid, saveMgr) {
+  const { x, y } = tgt, aim = Math.atan2(y - h.y, x - h.x);
+  const opts = {
+    armorPierce: h.armorPierce, critChance: h.critChance, eliteBonus: h.eliteBonus, antiAirBonus: h.antiAirBonus, shieldMult: h.shieldMult,
+    ignoreImmunity: eff.ignoreImm, canStealth: eff.canStealth, burnDps: h.burnDps, burnDur: h.burnDur, state
+  };
+  const around = (r, mult, extra) => {
+    for (const e of grid.queryRadius(x, y, r)) damageEnemy(state, e, eff.dmg * mult, h.dmgType, h, { ...opts, ...extra }, saveMgr);
+  };
+  h.signatureFlash = 0.35;
+  state.events.push({ type: 'signature', heroId: h.defId, x, y });
+
+  if (h.defId === 'vance') {
+    strikeLine(state, h.x, h.y, aim, 520, 12, eff.dmg * 2.5, h.dmgType, h, opts, saveMgr, h.accent, 7);
+  } else if (h.defId === 'lyra') {
+    addImpact(state, x, y, 70, 'cryo', h.accent);
+    around(70, 1.5, { freezeDur: 1.0, brittleBonus: h.brittleBonus });
+  } else if (h.defId === 'kaelith') {
+    const len = eff.range + 60;
+    strikeLine(state, h.x, h.y, aim, len, 14, eff.dmg * 1.5, h.dmgType, h, opts, saveMgr, h.accent, 9);
+    for (let i = 1; i <= 3 && state.pools.length < 44; i++) {
+      state.pools.push({ x: h.x + Math.cos(aim) * len * i / 3.2, y: h.y + Math.sin(aim) * len * i / 3.2, r: 34, type: 'fire', dps: 14 + h.level * 2.4, life: 3, ownerRef: h, tick: 0 });
+    }
+  } else if (h.defId === 'orin') {
+    addFx(state, 'shock', x, y, 60, h.accent, 0.6);
+    around(60, 1.5, { stunDur: 0.8 });
+    state.gold += 8; state.goldEarned += 8;
+    addFloatingText(state, x, y - 14, '+8', '#ffe169', 12);
+  } else if (h.defId === 'tinker7') {
+    let from = h, cur = tgt;
+    const seen = new Set();
+    for (let i = 0; i < 5 && cur; i++) {
+      seen.add(cur.id);
+      state.beams.push({ x1: from.x, y1: from.y, x2: cur.x, y2: cur.y, color: h.accent, width: 4, chain: true, life: 0.2 });
+      from = { x: cur.x, y: cur.y };
+      damageEnemy(state, cur, eff.dmg * 2, h.dmgType, h, opts, saveMgr);
+      cur = grid.queryRadius(from.x, from.y, 130).find(e => !seen.has(e.id) && (!e.stealth || e.revealedTimer > 0 || eff.canStealth));
+    }
+  } else if (h.defId === 'vespera') {
+    for (const e of strongest(state.enemies.filter(n => !n.dead)).slice(0, 3)) {
+      state.beams.push({ x1: h.x, y1: h.y, x2: e.x, y2: e.y, color: h.accent, width: 3, chain: false, life: 0.2 });
+      damageEnemy(state, e, eff.dmg * 1.5, h.dmgType, h, opts, saveMgr);
+    }
+  } else if (h.defId === 'zephyr') {
+    state.beams.push({ x1: x, y1: 0, x2: x, y2: y, color: h.accent, width: 6, chain: true, life: 0.25 });
+    addImpact(state, x, y, 60, 'voltaic', h.accent);
+    around(60, 2.5, {});
+  } else if (h.defId === 'malakor') {
+    addRing(state, h.x, h.y, eff.range, h.accent, 0.5);
+    for (const e of grid.queryRadius(h.x, h.y, eff.range)) applyStatus(e, { knockback: 60, state }, saveMgr);
+  }
 }

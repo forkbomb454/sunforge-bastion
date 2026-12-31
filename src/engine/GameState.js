@@ -7,6 +7,7 @@ import { HERO_DEFS } from '../data/heroes.js';
 import { TOWER_DEFS } from '../data/towers.js';
 import { RELIC_DEFS } from '../data/progression.js';
 import { buildPathGeometry } from './PathSystem.js';
+import { createTower } from './TowerSystem.js';
 
 export function getTalentBonus(profile, id) {
   return (profile && profile.talents && profile.talents[id]) || 0;
@@ -103,6 +104,7 @@ export function createMatchState(opts, saveMgr) {
     hero: null,
     enemies: [],
     projectiles: [],
+    strikes: [], // bombs, meteors and cannonballs on their way down
     beams: [],
     pools: [],
     mines: [],
@@ -130,6 +132,9 @@ export function createMatchState(opts, saveMgr) {
     obstaclesCleared: 0,
     mapMechUses: 0,
     abilitiesUsed: 0,
+    xpEarned: 0,
+    towerXpEarned: {},
+    newTowers: [],
     freeMarksmanUsed: false,
     damageByType: { kinetic: 0, explosive: 0, thermal: 0, cryo: 0, voltaic: 0, arcane: 0 },
     matchTime: 0,
@@ -209,6 +214,9 @@ export function serializeState(state) {
     obstaclesCleared: state.obstaclesCleared,
     mapMechUses: state.mapMechUses,
     abilitiesUsed: state.abilitiesUsed,
+    xpEarned: state.xpEarned,
+    towerXpEarned: { ...state.towerXpEarned },
+    newTowers: [...state.newTowers],
     freeMarksmanUsed: state.freeMarksmanUsed,
     peakGold: Math.round(state.peakGold),
     matchTime: Math.round(state.matchTime),
@@ -252,6 +260,9 @@ export function deserializeState(snapshot, saveMgr, rebuildTowerStats, rebuildHe
   state.obstaclesCleared = snapshot.obstaclesCleared || 0;
   state.mapMechUses = snapshot.mapMechUses || 0;
   state.abilitiesUsed = snapshot.abilitiesUsed || 0;
+  state.xpEarned = snapshot.xpEarned || 0;
+  state.towerXpEarned = { ...(snapshot.towerXpEarned || {}) };
+  state.newTowers = [...(snapshot.newTowers || [])];
   state.freeMarksmanUsed = !!snapshot.freeMarksmanUsed;
   state.peakGold = snapshot.peakGold || state.gold;
   state.matchTime = snapshot.matchTime || 0;
@@ -269,12 +280,8 @@ export function deserializeState(snapshot, saveMgr, rebuildTowerStats, rebuildHe
   state.towers = [];
   for (const td of (snapshot.towers || [])) {
     if (!TOWER_DEFS[td.defId]) continue;
-    const t = {
-      id: td.id,
-      defId: td.defId,
-      x: td.x,
-      y: td.y,
-      angle: td.angle || 0,
+    const t = createTower({
+      id: td.id, defId: td.defId, x: td.x, y: td.y, angle: td.angle || 0,
       tiers: td.tiers || [0, 0, 0],
       targetMode: td.targetMode || 'First',
       invested: td.invested || TOWER_DEFS[td.defId].cost,
@@ -283,11 +290,8 @@ export function deserializeState(snapshot, saveMgr, rebuildTowerStats, rebuildHe
       bankBalance: td.bankBalance || 0,
       elevated: !!td.elevated,
       ascended: td.ascended || 0,
-      cd: 0, turretTimer: 2, mineTimer: 2, summonTimer: 2, fireRingTimer: 2,
-      jamTimer: 0, slowTimer: 0, overclockTimer: 0, abilityCd: td.abilityCd || 0,
-      recoil: 0, muzzleFlash: 0, beamTargetId: 0, beamRamp: 0,
-      synergies: [], dmgBreakdown: {}
-    };
+      abilityCd: td.abilityCd || 0
+    });
     if (rebuildTowerStats) rebuildTowerStats(state, t, saveMgr);
     state.towers.push(t);
   }

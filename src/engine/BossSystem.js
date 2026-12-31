@@ -2,8 +2,7 @@
 
 import { DAMAGE_TYPES } from '../config/balance.js';
 import { BOSS_DEFS } from '../data/bosses.js';
-import { getTalentBonus } from './GameState.js';
-import { spawnEnemy, addFloatingText, addRing, addFx, triggerShake } from './CombatSystem.js';
+import { spawnEnemy, jamTower, addFloatingText, addRing, addFx, triggerShake } from './CombatSystem.js';
 
 export function updateBosses(state, dt, saveMgr) {
   for (const e of state.enemies) {
@@ -12,17 +11,16 @@ export function updateBosses(state, dt, saveMgr) {
     if (!def) continue;
 
     const hpPct = e.hp / Math.max(1, e.maxHp);
-    const jamResistTalent = 1 - getTalentBonus(saveMgr?.profile, 'def_jam') * 0.25;
     const globalAntiJam = state.towers.some(t => t.globalAntiJam);
 
     // Check Phase Transitions (0 -> 1 at 66%, 1 -> 2 at 33%)
     if (hpPct <= 0.66 && e.bossPhase < 1) {
       e.bossPhase = 1;
-      onPhaseEnter(state, e, def, 1, jamResistTalent, globalAntiJam);
+      onPhaseEnter(state, e, def, 1, globalAntiJam, saveMgr);
     }
     if (hpPct <= 0.33 && e.bossPhase < 2) {
       e.bossPhase = 2;
-      onPhaseEnter(state, e, def, 2, jamResistTalent, globalAntiJam);
+      onPhaseEnter(state, e, def, 2, globalAntiJam, saveMgr);
     }
 
     // Ongoing boss-specific signature behaviors
@@ -35,10 +33,7 @@ export function updateBosses(state, dt, saveMgr) {
           addFx(state, 'shock', e.x, e.y, def.slamRange, '#ff8a3c', 0.8);
           triggerShake(state, 4);
           for (const t of state.towers) {
-            if (t.antiJam) continue;
-            if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) {
-              t.jamTimer = Math.max(t.jamTimer, def.slamDur * jamResistTalent);
-            }
+            if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) jamTower(state, t, def.slamDur, saveMgr);
           }
           state.events.push({ type: 'boss_slam', x: e.x });
         }
@@ -79,7 +74,7 @@ export function updateBosses(state, dt, saveMgr) {
   }
 }
 
-function onPhaseEnter(state, e, def, phase, jamResistTalent, globalAntiJam) {
+function onPhaseEnter(state, e, def, phase, globalAntiJam, saveMgr) {
   const phaseInfo = def.phases[phase];
   addRing(state, e.x, e.y, 170, '#ff7043', 0.75);
   addFx(state, 'shock', e.x, e.y, 190, def.accent, 1.0);
@@ -90,9 +85,7 @@ function onPhaseEnter(state, e, def, phase, jamResistTalent, globalAntiJam) {
     if (phase === 1) {
       if (!globalAntiJam) {
         for (const t of state.towers) {
-          if (!t.antiJam && Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) {
-            t.jamTimer = Math.max(t.jamTimer, 3.2 * jamResistTalent);
-          }
+          if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) jamTower(state, t, 3.2, saveMgr);
         }
       }
       spawnEnemy(state, 'bulwark', e.laneIdx, false, Math.max(0, e.dist - 20));
@@ -113,9 +106,7 @@ function onPhaseEnter(state, e, def, phase, jamResistTalent, globalAntiJam) {
       e.speed *= 1.4;
       if (!globalAntiJam) {
         for (const t of state.towers) {
-          if (!t.antiJam && Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) {
-            t.jamTimer = Math.max(t.jamTimer, 2.5 * jamResistTalent);
-          }
+          if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) jamTower(state, t, 2.5, saveMgr);
         }
       }
     }
@@ -146,9 +137,7 @@ function onPhaseEnter(state, e, def, phase, jamResistTalent, globalAntiJam) {
       spawnEnemy(state, 'void_reaver', e.laneIdx, false, Math.max(0, e.dist - 30));
       if (!globalAntiJam) {
         for (const t of state.towers) {
-          if (!t.antiJam && Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) {
-            t.jamTimer = Math.max(t.jamTimer, 2.8 * jamResistTalent);
-          }
+          if (Math.hypot(t.x - e.x, t.y - e.y) <= def.slamRange) jamTower(state, t, 2.8, saveMgr);
         }
       }
     }

@@ -1,443 +1,344 @@
-// Drawings of the towers and heroes at every tier.
-// Each unit is three stacked sprites: a pedestal (fixed), a body and a weapon (both aim, the weapon
-// recoils), topped with a head. Tier and dominant path change the pedestal, armor, headgear and gun.
+// Puts the animals together: which animal stands for which tower, what it wears on each path, and how it moves.
+// A unit is a few cached pictures (stand, back, tail, body, weapon, head). It never tips over: it mirrors to face
+// its target, and only the weapon turns.
 
-import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, OUTLINE } from './SpriteKit.js';
+import { sprite, cutout, blit, star, glow, ink, alpha, shade, gem, OUTLINE } from './SpriteKit.js';
+import { FACES, TAILS, drawBody, drawLids, E, R, starPath, paint, mark, line, cord, both, CREAM, WHITE, GOLD, STEEL, DARK, ORANGE } from './AnimalArt.js';
+import { HATS, BACKS, GUNS, TIPS, dress } from './AnimalGear.js';
 
-const STEEL = '#aebccb', DARK = '#3b4656', BRASS = '#f0b437', GOLD = '#ffd449', WOOD = '#a8713f', CREAM = '#fff3d6';
-const SKIN = ['#f2c69a', '#c98d5f', '#8d5b3c', '#e8b48a'];
+const WOOD = '#b07a45', TAU = Math.PI * 2;
 
-// ---------- Small parts ----------
-function eyes(g, x, r = 2.5, gap = 3.6, iris = OUTLINE) {
-  for (const s of [-1, 1]) {
-    g.fillStyle = '#ffffff';
-    g.beginPath(); g.ellipse(x, s * gap, r * 0.9, r * 1.12, 0, 0, Math.PI * 2); g.fill(); ink(g, 0.9);
-    g.fillStyle = iris;
-    g.beginPath(); g.arc(x + r * 0.32, s * gap, r * 0.5, 0, Math.PI * 2); g.fill();
-  }
-}
-function visor(g, x, color) {
-  g.fillStyle = '#141a24';
-  g.beginPath(); g.roundRect(x - 1.6, -6.4, 5, 12.8, 2.4); g.fill(); ink(g, 1.1);
-  g.fillStyle = color;
-  g.beginPath(); g.roundRect(x, -5, 2.4, 10, 1.2); g.fill();
-  g.fillStyle = '#ffffff';
-  g.fillRect(x + 0.5, -4, 0.9, 3);
-}
-function hands(g, x1, x2, color) { ball(g, x1, 6.4, 3.3, color, 1.3); ball(g, x2, -5.8, 3.3, color, 1.3); }
-function barrel(g, y, len, w, color, tip = DARK) {
-  slab(g, 4, y - w / 2, len, w, Math.min(2.4, w / 2), color, 1.4);
-  slab(g, 4 + len - 4, y - w / 2 - 1, 5, w + 2, 1.6, tip, 1.3);
-}
-
-// ---------- Pedestals: silhouette changes at T1, T3, T5 and Ascended ----------
-function paintPad(g, r, top, path, asc, isHero, accent) {
-  const side = asc ? '#a86a10' : top >= 5 ? '#b57a17' : top >= 3 ? '#33465c' : top >= 1 ? '#5b6675' : '#7a5836';
-  const face = asc ? '#ffe287' : top >= 5 ? '#ffc93f' : top >= 3 ? '#6f8ba8' : top >= 1 ? '#a3aebb' : '#b98d59';
-  const R = r * 1.1, dy = 5;
-  const outline = (rad, y) => {
-    if (top >= 5 || asc) { g.save(); g.translate(0, y); star(g, 8, rad * 1.13, rad * 0.96, Math.PI / 8); g.restore(); }
-    else if (top >= 3) ngon(g, 8, rad * 1.06, Math.PI / 8, 0, y);
-    else { g.beginPath(); g.ellipse(0, y, rad, rad * 0.95, 0, 0, Math.PI * 2); }
-  };
-  g.fillStyle = 'rgba(12,20,28,0.32)';
-  g.beginPath(); g.ellipse(2.5, dy + 5, R * 1.16, R * 1.02, 0, 0, Math.PI * 2); g.fill();
-  outline(R, dy); g.fillStyle = side; g.fill(); ink(g, 2);
-  outline(R, 0);
-  const lg = g.createLinearGradient(-R, -R, R, R);
-  lg.addColorStop(0, shade(face, 0.4)); lg.addColorStop(0.55, face); lg.addColorStop(1, shade(face, -0.22));
-  g.fillStyle = lg; g.fill(); ink(g, 2);
-  // Inlay
-  g.beginPath(); g.arc(0, 0, R * 0.76, 0, Math.PI * 2);
-  g.fillStyle = isHero ? '#7c2f44' : shade(side, -0.12); g.fill();
-  ink(g, 1.3, top >= 3 || isHero ? accent : shade(side, -0.4));
-  if (top >= 1 && !isHero) {
-    // One stud per tier, in the dominant path's color
-    const pc = ['#ff8a4c', '#59d8ff', '#a6ee5c'][path];
-    for (let i = 0; i < Math.min(5, top); i++) {
-      const a = Math.PI / 2 + (i - (Math.min(5, top) - 1) / 2) * 0.44;
-      ball(g, Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9, 2.3, i === 4 ? '#ffffff' : pc, 1);
-    }
-  }
-  if (top >= 4 || asc) for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    gem(g, Math.cos(a) * R * 0.98, Math.sin(a) * R * 0.98, 3.6, asc ? '#5cf2dc' : accent);
-  }
-}
-
-// ---------- Bodies ----------
-function paintBody(g, color, accent, top, path, look) {
-  if (look.cape || top >= 4) {
-    // Banner cape streams behind veterans
-    const cc = look.cape || accent;
-    poly(g, [-4, -8.5, -19, -11.5, -15.5, -4, -20.5, 0, -15.5, 4, -19, 11.5, -4, 8.5], shade(cc, -0.15));
-    poly(g, [-6, -5, -15, -7, -12.5, 0, -15, 7, -6, 5], shade(cc, 0.12), 0);
-  }
-  if (look.pack) { slab(g, -15.5, -6.5, 9, 13, 3, look.pack, 1.6); ball(g, -11, 0, 2.2, accent, 0.9); }
-  oval(g, -1, 0, 9.4, 11.2, color);
-  // Shoulders: cloth -> plate -> spiked plate
-  const sc = top >= 5 ? GOLD : top >= 3 ? STEEL : shade(color, 0.12);
-  const sr = 4 + Math.min(3, top) * 0.35 + (path === 1 && top >= 3 ? 0.5 : 0);
-  for (const s of [-1, 1]) {
-    if (top >= 4) poly(g, [-4, s * 10, 1.5, s * (12 + sr), 3.5, s * 10], top >= 5 ? CREAM : STEEL, 1.3);
-    ball(g, 0, s * 9.6, sr, sc, 1.6);
-  }
-  g.fillStyle = accent;
-  g.beginPath(); g.roundRect(-3, -7.5, 3, 15, 1.4); g.fill();
-}
-
-// ---------- Heads ----------
-function paintHead(g, color, accent, top, look, skin) {
-  const metal = top >= 3 && top < 5 ? shade(color, 0.3) : shade(color, 0.05);
-  const hat = look.hat;
-  if (hat === 'hood' || hat === 'cowl') {
-    const hc = hat === 'cowl' ? shade(color, -0.1) : color;
-    poly(g, [-13.5, 0, -5, -8.6, 4, -7.8, 4, 7.8, -5, 8.6], hc);
-    ball(g, 0, 0, 8.4, hc);
-    g.fillStyle = '#141a24'; g.beginPath(); g.ellipse(3.8, 0, 4.2, 6, 0, 0, Math.PI * 2); g.fill();
-    for (const s of [-1, 1]) { g.fillStyle = accent; g.beginPath(); g.ellipse(5, s * 2.7, 1.6, 1.8, 0, 0, Math.PI * 2); g.fill(); }
-  } else if (hat === 'helm') {
-    ball(g, 0, 0, 8.6, metal); visor(g, 5, accent);
-    slab(g, -9.5, -1.8, 13, 3.6, 1.6, accent, 1.2);
-  } else {
-    ball(g, 0, 0, 8.2, skin); eyes(g, 5.2);
-    if (hat === 'cap') {
-      g.beginPath(); g.arc(-0.6, 0, 8.7, 0.95, Math.PI * 2 - 0.95); g.closePath();
-      g.fillStyle = color; g.fill(); ink(g, 1.6);
-      slab(g, 2, -7, 3.2, 14, 1.6, accent, 1.2); ball(g, -3, 0, 2.4, accent, 1);
-    } else if (hat === 'goggles') {
-      g.beginPath(); g.arc(-1.6, 0, 8.6, 0.85, Math.PI * 2 - 0.85); g.closePath();
-      g.fillStyle = shade(color, -0.15); g.fill(); ink(g, 1.6);
-      for (const s of [-1, 1]) { ball(g, 4.6, s * 3.7, 3.4, '#7fe9ff', 1.7); g.fillStyle = '#fff'; g.beginPath(); g.arc(3.8, s * 3.7 - 1.1, 0.9, 0, 7); g.fill(); }
-    } else if (hat === 'wide') {
-      // Wide-brim ranger/trapper/chrono hat
-      oval(g, -2.6, 0, 9.6, 11, shade(color, -0.12)); oval(g, -3.6, 0, 6, 6.6, color, 1.4);
-      g.beginPath(); g.ellipse(-3.6, 0, 6, 6.6, 0, -1.2, 1.2); ink(g, 1.8, accent);
-    } else if (hat === 'crown') {
-      star(g, 7, 8.8, 5.6); g.save(); g.translate(-1.5, 0); g.fillStyle = GOLD; star(g, 7, 9.2, 6); g.fill(); ink(g, 1.4); g.restore();
-      ball(g, -1.5, 0, 4.6, accent, 1.2);
-    } else if (hat === 'medic') {
-      g.beginPath(); g.arc(-0.8, 0, 8.7, 0.9, Math.PI * 2 - 0.9); g.closePath(); g.fillStyle = '#ffffff'; g.fill(); ink(g, 1.6);
-      g.fillStyle = '#ff5468'; g.fillRect(-6.2, -1.4, 7, 2.8); g.fillRect(-4.1, -3.5, 2.8, 7);
-    } else if (hat === 'hair') {
-      g.beginPath(); g.arc(-1.4, 0, 8.8, 1.05, Math.PI * 2 - 1.05); g.closePath(); g.fillStyle = look.hair; g.fill(); ink(g, 1.6);
-      for (const s of [-1, 0, 1]) poly(g, [-6, s * 4.4 - 2.6, -14, s * 6.4, -6, s * 4.4 + 2.6], shade(look.hair, 0.1), 1.3);
-      g.beginPath(); g.arc(-1, 0, 6.4, -0.9, 0.9); ink(g, 2, accent);
-    }
-  }
-  if (top >= 5 && hat !== 'crown') {
-    // Apex laurel
-    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
-      const a = s * (2.1 + i * 0.36);
-      oval(g, Math.cos(a) * 9.4, Math.sin(a) * 9.4, 2, 1, GOLD, 0.7, a + 1.2);
-    }
-  }
-}
-
-// ---------- Weapons: g, tiers[3], top tier, accent ----------
-const WEAPONS = {
-  marksman(g, t, top, ac) {
-    const n = t[0] >= 5 ? 4 : t[0] >= 3 ? 3 : t[0] >= 1 ? 2 : 1, w = 4 + (t[1] >= 1 ? 1.4 : 0) + (t[1] >= 3 ? 1.8 : 0) + (t[1] >= 5 ? 1.6 : 0);
-    slab(g, -3, -4.5, 11, 9, 2.5, WOOD);
-    for (let i = 0; i < n; i++) barrel(g, (i - (n - 1) / 2) * (w + 0.8), 17 + t[1] * 1.3, w, STEEL, t[1] >= 3 ? ac : DARK);
-    if (t[2] >= 1) { slab(g, 5, -9 - (t[2] > 2 ? 1.5 : 0), 10, 4, 2, DARK, 1.3); ball(g, 15, -7.4, 2.4, '#7fe9ff', 1); }
-    if (t[2] >= 4) poly(g, [15, 5, 29, 8, 15, 10], CREAM);
-    hands(g, 3, 12, '#5b4636');
-  },
-  artillery(g, t, top, ac) {
-    const n = t[0] >= 4 ? 3 : t[0] >= 2 ? 2 : 1, w = (n > 1 ? 9 : 13) + t[1] * 0.8, L = 17 + t[1] * 2;
-    for (let i = 0; i < n; i++) {
-      const y = (i - (n - 1) / 2) * (w * 0.92);
-      slab(g, -8, y - w / 2 - 1.5, 14, w + 3, 4, DARK); slab(g, 1, y - w / 2, L, w, 4, t[2] >= 3 ? '#c4512d' : '#66788c');
-      slab(g, L - 4, y - w / 2 - 2, 6.5, w + 4, 2.5, top >= 5 ? GOLD : ac); g.fillStyle = '#10151d'; g.beginPath(); g.ellipse(L + 2, y, 1.6, w * 0.36, 0, 0, 7); g.fill();
-    }
-    if (t[2] >= 1) for (const s of [-1, 1]) ball(g, -4, s * 10, 3.6, '#ff7a34', 1.3);
-  },
-  cryomancer(g, t, top) {
-    slab(g, -4, -1.8, 24, 3.6, 1.8, '#dff6ff');
-    const s = 5 + top * 0.9;
-    if (top >= 2) { gem(g, 19, -6 - top * 0.5, 3.4, '#8fe6ff'); gem(g, 19, 6 + top * 0.5, 3.4, '#8fe6ff'); }
-    if (t[2] >= 3) poly(g, [20, -4, 37, 0, 20, 4], '#c9f5ff');
-    poly(g, [20 + s, 0, 20, s, 20 - s * 1.2, 0, 20, -s], '#5fd4ff'); poly(g, [20 + s * 0.4, -s * 0.2, 20, -s * 0.8, 20 - s * 0.7, 0], '#e8fbff', 0);
-    hands(g, 2, 9, '#2f6f92');
-  },
-  engineer(g, t, top, ac) {
-    slab(g, 0, -4, 13, 8, 2.4, '#e0862b'); barrel(g, 0, 13 + t[0], 5 + (t[0] >= 3 ? 2 : 0), STEEL);
-    if (t[0] >= 2) for (const s of [-1, 1]) { slab(g, -6, s * 11 - 3, 12, 6, 2, DARK, 1.4); barrel(g, s * 11, 5, 3, STEEL, ac); }
-    if (t[1] >= 1) { g.save(); g.translate(4, 11); g.rotate(0.5); slab(g, -2, -1.8, 15 + t[1], 3.6, 1.6, STEEL); g.beginPath(); g.arc(15 + t[1], 0, 4.6, 0.6, 5.7); ink(g, 5, OUTLINE); ink(g, 2.8, STEEL); g.restore(); }
-    if (t[2] >= 2) { g.beginPath(); g.arc(9, -9, 3.6, 0.4, 5.4); ink(g, 4.6); ink(g, 2.4, '#ff5b50'); }
-    hands(g, 2, 9, '#6d4a25');
-  },
-  alchemist(g, t, top, ac) {
-    const flask = (x, y, r, c) => { slab(g, x - 1.8, y - r - 4, 3.6, 5, 1, CREAM, 1.2); ball(g, x, y, r, c, 1.6); g.fillStyle = 'rgba(255,255,255,0.75)'; g.beginPath(); g.ellipse(x - r * 0.35, y - r * 0.35, r * 0.24, r * 0.4, 0.6, 0, 7); g.fill(); };
-    if (t[1] >= 2) barrel(g, 0, 16 + t[1], 6 + t[1] * 0.4, '#5d8f49', ac);
-    flask(13, 5.5, 5 + top * 0.45, t[2] >= 3 ? GOLD : t[1] >= 3 ? '#c05bff' : '#8af04c');
-    if (top >= 2) flask(10, -7, 4.2 + top * 0.2, '#ff8bd0');
-    hands(g, 7, 6, '#38643f');
-  },
-  commander(g, t, top, ac) {
-    slab(g, -8, 8, 30, 3, 1.4, WOOD);
-    const w = 12 + top * 1.6;
-    poly(g, [9, 9, 9 + w, 9, 9 + w - 3, 2.5, 9 + w, -4, 9, -4], t[1] >= 3 ? '#28b9c9' : t[2] >= 3 ? '#ef9d22' : '#ef4c57');
-    g.save(); g.translate(9 + w * 0.42, 2.5); star(g, 5, 4.6, 2, -Math.PI / 2); g.fillStyle = CREAM; g.fill(); g.restore();
-    if (t[1] >= 1) { g.beginPath(); g.arc(4, -10, 5 + t[1] * 0.4, -1.4, 1.4); ink(g, 4.4); ink(g, 2.2, '#7fe9ff'); ball(g, 4, -10, 2, STEEL, 1); }
-    hands(g, 2, 3, '#1c5d58');
-  },
-  sniper(g, t, top, ac) {
-    slab(g, -8, -3.4, 16, 6.8, 2.2, WOOD); const L = 27 + top * 1.6;
-    barrel(g, 0, L, 3.8 + t[0] * 0.6, t[0] >= 3 ? '#6fa8d8' : STEEL, top >= 4 ? GOLD : DARK);
-    if (t[0] >= 3) for (let i = 0; i < 3; i++) slab(g, 11 + i * 6, -4.6, 2.6, 9.2, 1, '#59d8ff', 1);
-    if (t[1] >= 2) barrel(g, 5.4, L * 0.72, 3, STEEL, '#ffe14f');
-    slab(g, 3, -8.4, 12, 4.2, 2, DARK, 1.3); ball(g, 15, -6.3, 2.5, '#ff6f61', 1);
-    if (t[2] >= 2) slab(g, 4, 3.5, 5, 7.5, 1.6, BRASS);
-    hands(g, 0, 11, '#5b4636');
-  },
-  pyromancer(g, t, top, ac) {
-    for (const s of [-1, 1]) slab(g, -13, s * 4.4 - 3.2, 10, 6.4, 3, '#e8452c');
-    const w = 7 + top * 0.6; slab(g, 0, -w / 2, 15, w, 2.4, DARK);
-    if (t[1] >= 3) { poly(g, [14, -7, 26, -2, 26, 2, 14, 7], '#ffd34d'); ball(g, 18, 0, 3.6, '#fff5b8', 1); }
-    else poly(g, [13, -w * 0.45, 21 + t[0], -w * 0.8, 21 + t[0], w * 0.8, 13, w * 0.45], t[0] >= 3 ? GOLD : '#d0622a');
-    if (t[2] >= 2) { slab(g, -2, 7, 14, 8, 3, '#8b4d33'); ball(g, 12, 11, 3.8, '#ff8f32', 1.3); }
-    hands(g, 3, 9, '#5c2a1c');
-  },
-  assassin(g, t, top, ac) {
-    const L = 15 + top * 1.8;
-    for (const s of [-1, 1]) {
-      poly(g, [6, s * 7.5 - 2.4, 6 + L, s * (t[1] >= 3 ? 11 : 6.5), 6, s * 7.5 + 2.4], s > 0 || t[1] ? '#e6eef6' : shade(ac, 0.1));
-      slab(g, 3.5, s * 7.5 - 3.6, 3, 7.2, 1.2, top >= 5 ? GOLD : ac, 1.2); ball(g, 2.6, s * 7.5, 3, '#4b2f3b', 1.2);
-    }
-    if (t[1] >= 4) for (const s of [-1, 1]) poly(g, [2, s * 13, 15, s * 18, 3, s * 16.5], ac);
-  },
-  medic(g, t, top) {
-    slab(g, -2, -4, 14, 8, 2.6, '#ffffff'); barrel(g, 0, 14 + t[1], 4.6 + t[1] * 0.4, t[2] >= 3 ? '#b78bff' : '#58e6d0', '#ff5468');
-    if (t[0] >= 2) { slab(g, -2, 7, 13, 10, 3, '#ffffff'); g.fillStyle = '#ff5468'; g.fillRect(1, 11, 7, 2.2); g.fillRect(3.4, 8.6, 2.2, 7); }
-    if (t[1] >= 3) for (let i = 0; i < 3; i++) poly(g, [14, -9 + i * 1.5, 24, -10 + i * 3, 14, -6 + i * 1.5], STEEL, 1);
-    hands(g, 2, 9, '#ffffff');
-  },
-  ranger(g, t, top, ac) {
-    const R = 13 + top * 0.9;
-    g.beginPath(); g.arc(3, 0, R, -1.12, 1.12); ink(g, 6.4); ink(g, 3.8, top >= 5 ? GOLD : t[0] >= 3 ? '#59d8ff' : WOOD);
-    g.beginPath(); g.moveTo(3 + Math.cos(1.12) * R, Math.sin(1.12) * R); g.lineTo(2, 0); g.lineTo(3 + Math.cos(1.12) * R, -Math.sin(1.12) * R); ink(g, 1.1, CREAM);
-    const n = t[0] >= 4 || t[1] >= 4 ? 3 : top >= 2 ? 2 : 1;
-    for (let i = 0; i < n; i++) { const y = (i - (n - 1) / 2) * 5; slab(g, 0, y - 1, 21, 2, 0.8, CREAM, 1); poly(g, [28, y, 20, y - 3, 20, y + 3], t[1] >= 2 ? '#8be04c' : STEEL, 1.2); }
-    hands(g, 1, 12, '#3c5c2c');
-  },
-  trapper(g, t, top, ac) {
-    slab(g, -2, -7, 17, 14, 5, '#8a6242'); slab(g, 11, -8.5, 6, 17, 3, top >= 5 ? GOLD : ac);
-    const r = 5.4 + top * 0.5; g.save(); g.translate(17, 0);
-    star(g, 8, r + 4, r * 0.8); g.fillStyle = STEEL; g.fill(); ink(g, 1.4); g.restore();
-    ball(g, 17, 0, r, t[0] >= 3 ? '#e8452c' : t[1] >= 3 ? '#5fa84a' : DARK); ball(g, 17, 0, 2, '#ffe14f', 0.9);
-    hands(g, 2, 5, '#4c3523');
-  },
-  sunweaver(g, t, top, ac) {
-    const R = 9 + top * 0.8; slab(g, 0, -2.5, 10, 5, 2, BRASS);
-    if (top >= 3) { g.save(); g.translate(16, 0); star(g, 10, R + 5, R * 0.9); g.fillStyle = '#ff9d2e'; g.fill(); ink(g, 1.4); g.restore(); }
-    oval(g, 16, 0, R * 0.62, R, BRASS); oval(g, 17, 0, R * 0.42, R * 0.74, t[2] >= 3 ? '#8ff5e2' : '#fff2a0', 1.2);
-    if (t[1] >= 2) for (const s of [-1, 1]) { slab(g, 4, s * 12 - 2, 9, 4, 1.6, BRASS, 1.2); ball(g, 14, s * 12, 3, '#fff2a0', 1.1); }
-    hands(g, 3, 7, '#7a4610');
-  },
-  warden(g, t, top, ac) {
-    slab(g, -5, 5.5, 25, 4, 1.8, WOOD); const h = 15 + t[0] * 1.5;
-    slab(g, 14, 7.5 - h / 2, 11 + t[0] * 0.5, h, 3, t[0] >= 4 ? GOLD : '#77879a'); slab(g, 17, 7.5 - h / 2 - 1.2, 3.6, h + 2.4, 1.4, ac, 1.2);
-    if (t[1] >= 1) { const s = 7 + t[1] * 0.8; poly(g, [6, -9 - s, 12, -9 - s * 0.6, 12, -9 + s * 0.6, 6, -9 + s], t[1] >= 4 ? GOLD : '#5b87c9'); gem(g, 9.5, -9, 2.6, '#8fe6ff'); }
-    if (t[2] >= 2) barrel(g, -4, 16, 7, STEEL, '#ff7a34');
-    hands(g, 1, 9, '#39424f');
-  },
-  summoner(g, t, top) {
-    const c = t[1] >= 3 ? '#ff7a4c' : t[2] >= 3 ? '#b78bff' : '#4cf0d6';
-    slab(g, -3, -1.6, 16, 3.2, 1.4, WOOD); g.beginPath(); g.arc(17, 0, 7 + top * 0.6, 0.7, 5.6); ink(g, 5); ink(g, 2.8, top >= 5 ? GOLD : '#7f94a8');
-    ball(g, 17, 0, 4.6 + top * 0.6, c, 1.4); hands(g, 2, 8, '#24525a');
-  },
-  chronomancer(g, t, top) {
-    slab(g, -3, -1.8, 14, 3.6, 1.6, WOOD); const R = 8 + top * 0.7;
-    ball(g, 17, 0, R, top >= 5 ? GOLD : BRASS); ball(g, 17, 0, R * 0.74, t[2] >= 3 ? '#3a2b55' : CREAM, 1.2);
-    g.beginPath(); g.moveTo(17, 0); g.lineTo(17 + R * 0.55, 0); g.moveTo(17, 0); g.lineTo(17, -R * 0.42); ink(g, 1.8, t[2] >= 3 ? '#d6a8ff' : OUTLINE);
-    if (t[1] >= 2) for (const s of [-1, 1]) poly(g, [12, s * R, 21, s * (R + 6), 22, s * R], '#7fe9ff'); hands(g, 2, 8, '#1f5a60');
-  }
+/**
+ * face     the animal (AnimalArt)
+ * suits    cloth of each path, worn from tier 3 (belts and flags before that)
+ * trim     second colour
+ * base     hat before any path is chosen, or null
+ * hats     per path: [tier 3 and 4, tier 5]
+ * backs    per path: what it carries on its back, small at tier 3, large at tier 5
+ * hold     'aim' turns the weapon to the target, 'lift' raises it with each pulse, 'swing' brings it down
+ */
+const CAST = {
+  marksman:     { face: 'fox', suits: ['#2f6fd0', '#7a3fc0', '#1f8f6a'], trim: '#ffd34d', base: 'feather', hats: [['goggles', 'helmet'], ['kabuto', 'crown'], ['ranger', 'hood']], backs: ['quiver', 'goldwings', 'cape'], hold: 'aim' },
+  hedgehog:     { face: 'hedgehog', suits: ['#d8452f', '#e07a1c', '#2f8fc9'], trim: '#ffe27a', base: null, hats: [['band', 'kabuto'], ['firecrown', 'firecrown'], ['goggles', 'icecrown']], backs: ['blades', 'flamewings', 'icewings'], quills: ['#c9302a', '#ff7a22', '#4fb7ea'], hold: 'aim' },
+  artillery:    { face: 'bear', suits: ['#4f7a3a', '#3a5f9a', '#c4432c'], trim: '#ffb52e', base: 'band', hats: [['beret', 'captain'], ['helmet', 'helmet'], ['goggles', 'firecrown']], backs: ['rockets', 'metalwings', 'tanks'], hold: 'aim' },
+  cryomancer:   { face: 'penguin', suits: ['#3a86d8', '#6a7fe0', '#1fa6b8'], trim: '#e8fbff', base: null, hats: [['viking', 'icecrown'], ['hood', 'halo'], ['helmet', 'kabuto']], backs: ['icewings', 'cape', 'metalwings'], hold: 'lift' },
+  engineer:     { face: 'beaver', suits: ['#d9822b', '#2f8f9c', '#8a5bb8'], trim: '#ffe14f', base: 'hardhat', hats: [['hardhat', 'dish'], ['goggles', 'coil'], ['helmet', 'helmet']], backs: ['gear', 'coils', 'metalwings'], hold: 'aim' },
+  alchemist:    { face: 'frog', suits: ['#d8488a', '#7a3fc0', '#d99a1c'], trim: '#c8ff6e', base: null, hats: [['band', 'halo'], ['goggles', 'horns'], ['tophat', 'crown']], backs: ['potions', 'batwings', 'coins'], hold: 'aim' },
+  commander:    { face: 'lion', suits: ['#d8363c', '#1f8f9c', '#e09a1c'], trim: '#ffe27a', base: 'captain', hats: [['plume', 'plume'], ['headset', 'dish'], ['tophat', 'crown']], backs: ['banners', 'metalwings', 'coins'], hold: 'lift' },
+  sniper:       { face: 'owl', suits: ['#3a5f9a', '#c9a21c', '#5a7a3a'], trim: '#ff6156', base: 'beret', hats: [['helmet', 'dish'], ['headset', 'captain'], ['band', 'helmet']], backs: ['metalwings', 'pack', 'blades'], hold: 'aim' },
+  pyromancer:   { face: 'lizard', suits: ['#a82a1c', '#e09a1c', '#6b4a55'], trim: '#ffd34d', base: null, hats: [['goggles', 'firecrown'], ['sunrays', 'sunrays'], ['helmet', 'horns']], backs: ['flamewings', 'sunburst', 'rocks'], hold: 'aim' },
+  tesla:        { face: 'sheep', suits: ['#e0b01c', '#2f8fc9', '#c84fb0'], trim: '#ffe14f', base: null, hats: [['coil', 'crown'], ['dish', 'coil'], ['goggles', 'halo']], backs: ['coils', 'coils', 'coils'], wool: ['#fff2a8', '#bfefff', '#ffcdf2'], hold: 'aim' },
+  refinery:     { face: 'pig', suits: ['#c4432c', '#2f7a5a', '#4f6fc0'], trim: '#ffcf3f', base: 'eyeshade', hats: [['hardhat', 'crown'], ['tophat', 'tophat'], ['beret', 'captain']], backs: ['coins', 'coins', 'banners'], hold: 'mint' },
+  assassin:     { face: 'cat', suits: ['#c23a55', '#5a3fb0', '#1f7a7a'], trim: '#ffd34d', base: 'band', hats: [['band', 'kabuto'], ['hood', 'hood'], ['tophat', 'crown']], backs: ['blades', 'batwings', 'cape'], hold: 'aim' },
+  medic:        { face: 'dog', suits: ['#e05560', '#1fa89a', '#8a5bd0'], trim: '#ffffff', base: 'medic', hats: [['medic', 'halo'], ['headset', 'coil'], ['hood', 'sunrays']], backs: ['shieldback', 'tanks', 'goldwings'], hold: 'aim' },
+  summoner:     { face: 'rabbit', suits: ['#5a7a4a', '#d0482c', '#5a3fc0'], trim: '#5cf2dc', base: 'wizard', hats: [['wizard', 'wizard'], ['wizard', 'firecrown'], ['wizard', 'wizard']], backs: ['rocks', 'flamewings', 'portal'], hold: 'lift' },
+  ranger:       { face: 'deer', suits: ['#2f7fc0', '#3f8f3a', '#d9822b'], trim: '#ffe27a', base: null, hats: [['band', 'crown'], ['leaf', 'leaf'], ['band', 'sunrays']], backs: ['feathers', 'leafwings', 'quiver'], hold: 'aim' },
+  trapper:      { face: 'badger', suits: ['#c4432c', '#5a7a8a', '#d99a1c'], trim: '#ffb52e', base: 'ranger', hats: [['hardhat', 'horns'], ['ranger', 'viking'], ['tophat', 'crown']], backs: ['tanks', 'jaws', 'sacks'], hold: 'lift' },
+  chronomancer: { face: 'tortoise', suits: ['#1f8f8a', '#d9a01c', '#5a3fa0'], trim: '#75f2e6', base: null, hats: [['tophat', 'hourglass'], ['goggles', 'crown'], ['hood', 'horns']], backs: ['clock', 'metalwings', 'clock'], always: 'clock', hold: 'lift' },
+  sunweaver:    { face: 'rooster', suits: ['#e8762a', '#d85a9a', '#1f9a8a'], trim: '#fff099', base: null, hats: [['goggles', 'crown'], ['halo', 'halo'], ['band', 'sunrays']], backs: ['sunburst', 'goldwings', 'feathers'], hold: 'aim' },
+  warden:       { face: 'rhino', suits: ['#c4632c', '#3a62b0', '#7a4fc0'], trim: '#ffcf3f', base: null, hats: [['helmet', 'viking'], ['plume', 'plume'], ['goggles', 'horns']], backs: ['rocks', 'shieldback', 'gear'], hold: 'swing' },
+  gunboat:      { face: 'otter', suits: ['#c4432c', '#3a5f9a', '#1f8f7a'], trim: '#ffcf3f', base: 'sailor', hats: [['band', 'horns'], ['captain', 'captain'], ['tophat', 'crown']], backs: ['sails', 'sails', 'sails'], hold: 'boat' },
+  pilot:        { face: 'goose', suits: ['#d8452f', '#3a6fc0', '#4f8a3a'], trim: '#ffd34d', base: 'goggles', hats: [['goggles', 'goggles'], ['goggles', 'helmet'], ['goggles', 'captain']], backs: ['cape', 'cape', 'cape'], hold: 'plane' },
+  // Heroes borrow a weapon and grow along one path
+  vance:   { face: 'wolf', suits: ['#c4343c'], trim: '#ffcf3f', hero: [null, 'beret', 'beret', 'captain', 'captain', 'plume'], back: 'cape', gun: 'marksman', path: 0, hold: 'aim' },
+  lyra:    { face: 'leopard', suits: ['', '', '#2f86c9'], trim: '#dff8ff', hero: [null, null, 'band', 'icecrown', 'icecrown', 'icecrown'], back: 'icewings', gun: 'cryomancer', path: 2, hold: 'aim' },
+  kaelith: { face: 'firebird', suits: ['', '#b8321c'], trim: '#ffd34d', hero: [null, null, null, null, null, null], back: 'flamewings', gun: 'pyromancer', path: 1, hold: 'aim' },
+  orin:    { face: 'bull', suits: ['#c08a1c'], trim: '#fff0a0', hero: [null, null, 'helmet', 'helmet', 'crown', 'crown'], back: 'shieldback', gun: 'warden', path: 0, hold: 'swing' },
+  tinker7: { face: 'armadillo', suits: ['#3a7f9a'], trim: '#5ff5e6', hero: [null, null, 'coil', 'coil', 'coil', 'coil'], back: 'carapace', always: 'carapace', gun: 'engineer', path: 0, hold: 'aim' },
+  vespera: { face: 'bat', suits: ['', '#1f6e78'], trim: '#56f0d8', hero: [null, null, 'band', 'band', 'horns', 'horns'], back: 'batwings', always: 'batwings', gun: 'assassin', path: 1, hold: 'aim' },
+  zephyr:  { face: 'eagle', suits: ['#3a6fd0'], trim: '#ffe14f', hero: [null, null, 'band', 'goggles', 'crown', 'crown'], back: 'feathers', always: 'feathers', gun: 'ranger', path: 0, hold: 'aim' },
+  malakor: { face: 'elephant', suits: ['', '', '#6a3fc0'], trim: '#7cf5e6', hero: [null, null, 'band', 'tophat', 'hourglass', 'hourglass'], back: 'clock', gun: 'chronomancer', path: 2, hold: 'lift' }
 };
+const FALLBACK = CAST.marksman;
 
-// Machines have no crew head; the whole upper half is the device.
-const MACHINES = {
-  tesla(g, t, top, color, ac) {
-    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; slab(g, Math.cos(a) * 11 - 3, Math.sin(a) * 11 - 3, 6, 6, 2, DARK, 1.4); }
-    const c = t[1] >= 3 ? '#59d8ff' : t[2] >= 3 ? '#ff7fd8' : '#ffe14f';
-    ball(g, 0, 0, 13, color); const rings = 2 + Math.floor(top / 2);
-    for (let i = 0; i < rings; i++) { g.beginPath(); g.arc(0, 0, 12 - i * 2.5, 0, 7); ink(g, 2.4, i % 2 ? shade('#e08a35', -0.2) : '#f7a94e'); }
-    if (top >= 3) for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; poly(g, [Math.cos(a - 0.18) * 11, Math.sin(a - 0.18) * 11, Math.cos(a) * (17 + top), Math.sin(a) * (17 + top), Math.cos(a + 0.18) * 11, Math.sin(a + 0.18) * 11], top >= 5 ? GOLD : STEEL, 1.4); }
-    ball(g, 0, -1.5, 5.6 + top * 0.5, c);
-  },
-  refinery(g, t, top, color, ac) {
-    slab(g, -14, -12, 28, 25, 5, color); slab(g, -11, -15, 8, 12, 2.5, '#8f5a3a'); slab(g, -12, -17, 10, 4, 1.6, DARK);
-    if (t[0] >= 2) { slab(g, 4, -14, 7, 10, 2.5, '#8f5a3a'); slab(g, 3, -16, 9, 4, 1.6, DARK); }
-    slab(g, -9, -2, 18, 12, 3, t[1] >= 3 ? '#4f6f8f' : '#5a3a18');
-    if (t[1] >= 2) { ball(g, 0, 4, 5.4, STEEL); g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.78; g.moveTo(0, 4); g.lineTo(Math.cos(a) * 5, 4 + Math.sin(a) * 5); } ink(g, 1.6); }
-    const coins = 2 + top; for (let i = 0; i < coins; i++) oval(g, -10 + (i % 5) * 5, 13 - Math.floor(i / 5) * 3 - (i % 2), 3.5, 2.3, GOLD, 1.1);
-  }
-};
-
-const LOOKS = {
-  marksman: { hat: 'cap' }, artillery: { hat: 'goggles', small: true }, cryomancer: { hat: 'hood' }, engineer: { hat: 'goggles', pack: '#d98a2e' },
-  alchemist: { hat: 'goggles', pack: '#5fae4a' }, commander: { hat: 'cap', cape: '#e0444f' }, sniper: { hat: 'wide' }, pyromancer: { hat: 'helm' },
-  assassin: { hat: 'cowl', cape: '#c23a55' }, medic: { hat: 'medic', pack: '#ff6474' }, summoner: { hat: 'hood', cape: '#2f8f93' }, ranger: { hat: 'wide', pack: '#8a5a30' },
-  trapper: { hat: 'wide', pack: '#6b4a2c' }, chronomancer: { hat: 'hood', cape: '#2e8f9c' }, sunweaver: { hat: 'crown', cape: '#f29a2c' }, warden: { hat: 'helm' },
-  // Heroes
-  vance: { hat: 'cap', cape: '#e0444f', gun: 'marksman', path: 0 }, lyra: { hat: 'hair', hair: '#d8f4ff', cape: '#4fb8e8', gun: 'cryomancer', path: 2 },
-  kaelith: { hat: 'hair', hair: '#ff8a2c', cape: '#ff5b2e', gun: 'pyromancer', path: 1 }, orin: { hat: 'helm', cape: '#d99a1f', gun: 'warden', path: 1 },
-  tinker7: { hat: 'helm', pack: '#e0a23a', gun: 'engineer', path: 0 }, vespera: { hat: 'cowl', cape: '#275c6b', gun: 'assassin', path: 1 },
-  zephyr: { hat: 'hair', hair: '#fff0a8', cape: '#3f8fd0', gun: 'ranger', path: 0 }, malakor: { hat: 'hood', cape: '#7a4fc9', gun: 'chronomancer', path: 2 }
-};
-const HERO_EXTRA = { orin: 2.2 };
-
-function dominant(tiers) {
-  let p = 0;
-  for (let i = 1; i < 3; i++) if (tiers[i] > tiers[p]) p = i;
-  return p;
+/** The path with the most tiers, and the runner-up (or -1). */
+function rankPaths(t) {
+  let a = 0;
+  for (let i = 1; i < 3; i++) if (t[i] > t[a]) a = i;
+  let b = -1;
+  for (let i = 0; i < 3; i++) if (i !== a && t[i] > 0 && (b < 0 || t[i] > t[b])) b = i;
+  return [a, b];
 }
 
-function muzzle(g, x, color, k) {
-  g.save();
-  g.translate(x, 0);
-  g.scale(k, k);
-  blit(g, sprite(`muzzle:${color}`, 15, (q) => {
-    star(q, 7, 14, 5); q.fillStyle = alpha(color, 0.85); q.fill();
-    star(q, 7, 9, 3.5, 0.3); q.fillStyle = '#fffbe2'; q.fill();
-  }));
+// ---------- The stand: grass, then stone, steel, gold ----------
+function paintStand(g, top, path, asc, isHero, accent, suit) {
+  g.fillStyle = 'rgba(12,20,28,0.3)'; g.beginPath(); g.ellipse(1.5, 3, 19, 8.5, 0, 0, TAU); g.fill();
+  if (!top && !isHero && !asc) { paint(g, E(0, 0.5, 15, 6.5), '#c79a63', 1.6); mark(g, E(0, -0.5, 10.5, 4), '#b3854f'); return; }
+  const side = asc ? '#a86a10' : top >= 5 ? '#b57a17' : top >= 3 ? '#33465c' : isHero ? '#5d2436' : '#5b6675', face = asc ? '#ffe287' : top >= 5 ? '#ffc93f' : top >= 3 ? '#7f9cba' : isHero ? '#a8485c' : '#b3bdc9';
+  const big = top >= 5 || asc ? 1.16 : top >= 3 ? 1.08 : 1, drop = top >= 3 || asc ? 4.5 : 3;
+  const shape = (y) => { if (top >= 3 && top < 5 && !asc) { const p = new Path2D(), n = 8, r = 1.03; for (let i = 0; i < n; i++) { const a = i / n * TAU + Math.PI / n; p[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 16.5 * big * r, y + Math.sin(a) * 7.5 * big * r); } p.closePath(); return p; } return E(0, y, 16 * big, 7.2 * big); };
+  paint(g, shape(drop), side, 1.8, 0); paint(g, R(-16 * big, 0, 32 * big, drop, 0), side, 0, 0); line(g, `M${-16.2 * big},0 L${-16.2 * big},${drop} M${16.2 * big},0 L${16.2 * big},${drop}`, OUTLINE, 1.8);
+  if (top >= 5 || asc) for (const s of [-1, 1]) paint(g, E(s * 16.3 * big, drop, 3), asc ? '#5cf2dc' : suit, 1.3);
+  paint(g, shape(0), face, 1.8); line(g, E(0, 0, 11.5 * big, 4.6 * big), isHero ? accent : suit || accent, 1.9);
+  // One stud per tier along the front, in the colour of the main path
+  if (!isHero) for (let i = 0; i < Math.min(5, top); i++) { const a = Math.PI / 2 - (i - (Math.min(5, top) - 1) / 2) * 0.42; paint(g, E(Math.cos(a) * 16 * big, Math.sin(a) * 7 * big + drop * 0.5, 2.2), i === 4 ? WHITE : ['#ff8a4c', '#59d8ff', '#a6ee5c'][path], 1.1, 0); }
+}
+
+// ---------- Rigs that are more than an animal on a stand ----------
+function paintCoil(g, c) {
+  // The storm sheep sits on this
+  paint(g, 'M-13,15 L-10,8 L10,8 L13,15 Q0,19 -13,15Z', DARK);
+  for (let i = 0; i < 2 + (c.top >= 3 ? 1 : 0); i++) paint(g, E(0, 13.5 - i * 3.4, 12.5 - i * 0.7, 3.8), i % 2 ? '#d9702a' : '#f7a14e', 1.4);
+}
+function paintMint(g, c) {
+  // Coin press in front of the banker
+  const { t, top } = c, w = 13 + top * 0.7;
+  if (t[1] >= 3) { paint(g, R(-w, 1, w * 2, 16, 3), '#5d7f9f'); paint(g, E(0, 9, 5.8), STEEL, 1.5); line(g, 'M0,4.5 L0,13.5 M-4.5,9 L4.500,9', DARK, 1.8); paint(g, E(0, 9, 2), GOLD, 1.1); }
+  else if (t[2] >= 3) { paint(g, R(-w, 5, w * 2, 12, 2), WOOD); paint(g, `M${-w - 2},5 L${-w + 1},-1 L${w - 1},-1 L${w + 2},5Z`, c.suit); for (let i = 0; i < 4; i++) mark(g, `M${-w + 2 + i * w * 0.5},-0.2 l${w * 0.24},0 l0.800,4.5 l${-w * 0.27},0Z`, CREAM); }
+  else { paint(g, R(-w, 6, w * 2, 11, 3), t[0] >= 3 ? c.suit : '#8f5a3a'); paint(g, R(-w + 2.5, 9, w * 2 - 5, 5, 1.5), '#3a2417', 1.2); mark(g, R(-w + 4, 10, w * 2 - 8, 3, 1), t[0] >= 1 ? '#ff9d2e' : '#7a4a2a'); if (t[0] >= 2) both(g, () => { paint(g, R(-w - 3, -6, 6, 14, 1.5), '#8f5a3a', 1.5); paint(g, R(-w - 4, -8, 8, 3.5, 1), DARK, 1.3); }); }
+  const n = 2 + top; for (let i = 0; i < n; i++) paint(g, E(-8 + (i % 4) * 5.3, 16.5 - Math.floor(i / 4) * 2.6, 3.6, 1.9), GOLD, 1.1);
+}
+function paintHull(g, c) {
+  const { t, top, suit } = c, L = 21 + top * 1.3, hull = top >= 5 ? shade(suit, -0.1) : top >= 3 ? suit : '#a86a3a';
+  g.fillStyle = 'rgba(10,40,70,0.35)'; g.beginPath(); g.ellipse(0, 15, L + 3, 6, 0, 0, TAU); g.fill();
+  if (t[1] >= 3) { paint(g, R(-L + 3, -4, 9, 12, 1.5), STEEL); paint(g, R(-L + 4.5, -11, 5, 8, 1), suit, 1.4); mark(g, R(-L + 4.5, -9, 5, 2, 0), WHITE); }
+  paint(g, `M${-L},2 L${L + 4},0 Q${L},14 ${L - 7},16 L${-L + 5},16 Q${-L - 1},11 ${-L},2Z`, hull);
+  line(g, `M${-L + 0.5},6 Q0,8 ${L + 0.5},4.5`, top >= 5 ? GOLD : c.trim, 2.5);
+  paint(g, `M${-L - 1.5},3.5 L${-L - 1},0 L${L + 6},-2.5 L${L + 5},1.500Z`, top >= 3 ? CREAM : WOOD, 1.5);
+  for (let i = 0; i < 1 + Math.min(3, Math.floor(top / 1.5)); i++) { const x = -8 + i * 7; paint(g, E(x, 10.5, 2.4), DARK, 1.3); mark(g, E(x, 10.5, 1.1), top >= 4 ? '#ffd34d' : '#9adcf5'); }
+  if (t[2] >= 3) paint(g, `M${L + 3},-1 L${L + 10},-6 L${L + 6},3Z`, GOLD, 1.4); if (top >= 5) paint(g, starPath(5, 4.5, 2, L - 4, 8), GOLD, 1.2);
+}
+function paintCannon(g, c) {
+  const [a, b, d] = c.t, n = a >= 4 ? 3 : a >= 2 ? 2 : 1, w = 7 + b * 0.9, L = 17 + b * 1.7;
+  for (let i = 0; i < n; i++) { const y = (i - (n - 1) / 2) * w * 0.95; paint(g, E(-3, y, w * 0.62), DARK, 1.5); paint(g, `M-4,${y - w * 0.58} L${L},${y - w * 0.42} L${L},${y + w * 0.42} L-4,${y + w * 0.58}Z`, b >= 5 ? '#e9edf5' : d >= 3 ? '#c4632c' : '#56627a'); paint(g, R(L - 2, y - w * 0.56, 4, w * 1.12, 1.2), c.top >= 5 ? GOLD : DARK, 1.4); }
+  if (d >= 1) paint(g, R(0, -w * n * 0.5 - 3, 8, 3.3, 1.3), c.trim, 1.2);
+}
+function paintRunway(g, c) {
+  const { top, t } = c;
+  g.fillStyle = 'rgba(12,20,28,0.28)'; g.beginPath(); g.ellipse(1, 13, 24, 9.5, 0, 0, TAU); g.fill();
+  paint(g, 'M-21,8 L15,4 L23,14 L-14,20Z', top >= 5 ? '#4a5a78' : top >= 3 ? '#707c8c' : '#8a8f96', 1.7); line(g, 'M-14,13.3 L-8,12.6 M-3,12 L3,11.3 M8,10.8 L14,10', top >= 5 ? GOLD : WHITE, 2);
+  for (let i = 0; i < Math.min(5, top); i++) paint(g, E(-13 + i * 6.5, 19 - i * 0.9, 1.9), i === 4 ? WHITE : ['#ff8a4c', '#59d8ff', '#a6ee5c'][c.path], 1, 0);
+  // Hut and windsock
+  if (top >= 3) { paint(g, 'M-22,8 L-22,-5 Q-15,-13 -8,-5 L-8,6Z', c.suit); paint(g, 'M-19,8 L-19,-1 Q-15,-5 -11,-1 L-11,7Z', '#2b3546', 1.3, 0); if (top >= 5) paint(g, starPath(5, 4, 1.7, -15, -9), GOLD, 1.2); }
+  else { paint(g, R(-20, -2, 11, 9, 1), WOOD, 1.5); paint(g, 'M-22,-1 L-14.5,-8 L-7,-1Z', '#c4432c', 1.5); mark(g, R(-16.5, 2, 4, 5, 0.5), '#3a2417'); }
+  cord(g, 'M16,5 L16,-12', STEEL, 1.5); paint(g, `M16,-12 L25,-10.5 L25,-7 L16,-6Z`, ORANGE, 1.3); mark(g, 'M19,-11.3 L21.500,-10.9 L21.500,-6.7 L19,-6.300Z', WHITE); if (t[1] >= 3) { cord(g, 'M9,3 L9,-6', STEEL, 1.5); paint(g, 'M3,-13 Q7,-4 15,-7 Q9,-8 3,-13Z', STEEL, 1.3); }
+}
+/** The plane from above, nose towards +x. The goose's head is added upright on top. */
+function paintPlane(g, c) {
+  const { t, top, suit } = c, [a, b, d] = t, span = 21 + top * 1.3, skin = top >= 5 ? shade(suit, 0.05) : top >= 1 ? suit : '#e2b24a', wingC = top >= 5 ? GOLD : top >= 3 ? CREAM : '#f0d28a';
+  both2(g, (s) => {
+    paint(g, `M-17,${s * 1} L-24,${s * 9} L-19,${s * 10} L-11,${s * 2}Z`, wingC, 1.5);
+    if (d >= 3 && d >= a && d >= b) paint(g, `M8,${s * 3} L-10,${s * span} L-16,${s * span} L-7,${s * 3}Z`, wingC); // swept jet wings
+    else { paint(g, `M7,${s * 2} L6,${s * span} Q1,${s * (span + 3)} -3,${s * span} L-5,${s * 2}Z`, wingC); if (b >= 3) paint(g, `M1,${s * 2} L0,${s * (span - 4)} L-8,${s * (span - 4)} L-10,${s * 2}Z`, shade(wingC, -0.12)); }
+    paint(g, E(0, s * span * 0.62, 3.3), suit, 1.2); mark(g, E(0, s * span * 0.62, 1.5), WHITE);
+    for (let i = 0; i < Math.min(3, Math.ceil(a / 2) + 0); i++) { const y = s * (6.5 + i * 5); paint(g, R(3, y - 1.3, 11, 2.6, 1), DARK, 1.2); }
+    if (b >= 1) paint(g, E(-1, s * (span * 0.38), 5.5, 2.3), b >= 5 ? GOLD : RED2, 1.3);
+  });
+  paint(g, 'M20,0 C20,-6 12,-7.5 4,-7 C-8,-6.5 -18,-3.5 -24,0 C-18,3.5 -8,6.5 4,7 C12,7.5 20,6 20,0Z', skin); line(g, 'M-20,0 L-11,0', shade(skin, -0.4), 1.6); paint(g, 'M20.500,0 C20,-5 17,-6 14.5,-6.2 L14.500,6.2 C17,6 20,5 20.5,0Z', top >= 3 ? c.trim : RED2, 1.5);
+  if (top >= 5) { paint(g, 'M-14,-1.7 L-26,-3 L-24,0 L-26,3 L-14,1.700Z', '#ff7a22', 1.3); }
+}
+const RED2 = '#d8452f';
+const both2 = (g, fn) => { fn(-1); fn(1); };
+
+// ---------- Moving parts ----------
+function muzzleFlash(g, x, color, k) {
+  g.save(); g.translate(x, 0); g.scale(k, k);
+  blit(g, sprite(`muzzle:${color}`, 15, (q) => { star(q, 7, 14, 5); q.fillStyle = alpha(color, 0.85); q.fill(); star(q, 7, 9, 3.5, 0.3); q.fillStyle = '#fffbe2'; q.fill(); }));
   g.restore();
 }
 
-/** Where shots leave each weapon, in gun units. */
-const TIPS = {
-  sniper: (t, top) => 29 + top * 1.6, artillery: (t) => 22 + t[1] * 2, cryomancer: () => 20, alchemist: () => 14, medic: (t) => 16 + t[1],
-  summoner: () => 17, chronomancer: () => 17, trapper: () => 17, assassin: (t, top) => 18 + top * 1.8, sunweaver: () => 18, pyromancer: () => 24
-};
-
 /** Slow, heavy weapons visibly gather power before each shot: light swells at the tip and sparks are drawn into it. */
 function gather(g, x, color, q, top, t) {
-  g.save();
-  g.translate(x, 0);
+  g.save(); g.translate(x, 0);
   const a = g.globalAlpha, swell = q * q;
   g.globalAlpha = a * Math.min(1, q * 1.4);
   blit(g, glow(color === '#e6dcc5' ? '#ffd75a' : color), (6 + swell * (13 + top * 1.6)) / 16);
-  g.globalAlpha = a * swell;
-  blit(g, glow('#fffdf0'), (3 + swell * (5 + top * 0.8)) / 16);
+  g.globalAlpha = a * swell; blit(g, glow('#fffdf0'), (3 + swell * (5 + top * 0.8)) / 16);
   g.fillStyle = '#fffbe2';
   for (let i = 0; i < 5; i++) {
     const p = (t * 1.7 + i / 5) % 1, dir = i * 2.4 + t * 0.6, d = (1 - p) * (13 + top * 1.6);
-    g.globalAlpha = a * q * p;
-    g.beginPath(); g.arc(Math.cos(dir) * d, Math.sin(dir) * d, 1.1 + p * 1.1, 0, 7); g.fill();
+    g.globalAlpha = a * q * p; g.beginPath(); g.arc(Math.cos(dir) * d, Math.sin(dir) * d, 1.1 + p * 1.1, 0, 7); g.fill();
   }
+  g.restore();
+}
+
+/** Everything the painters need to know about one unit. */
+function describe(o) {
+  const spec = CAST[o.defId] || FALLBACK, isHero = !!o.isHero;
+  // Heroes change look at levels 1, 5, 10, 15 and 20
+  const heroTop = isHero ? Math.min(5, 1 + Math.floor((o.level || 1) / 5)) : 0;
+  const t = isHero ? [0, 1, 2].map(i => (i === spec.path ? heroTop : Math.max(0, heroTop - 3))) : [0, 1, 2].map(i => Math.max(0, Math.min(5, o.tiers?.[i] | 0)));
+  const [path, minor] = rankPaths(t), top = Math.max(...t), face = FACES[spec.face];
+  return {
+    spec, face, t, top, path, minor: isHero ? -1 : minor, isHero, suits: spec.suits, suit: spec.suits[path] || spec.suits.find(Boolean), trim: spec.trim,
+    wool: top >= 3 ? spec.wool?.[path] : null, quill: top >= 3 ? spec.quills?.[path] : null,
+    paw: ['penguin', 'owl'].includes(spec.face) ? shade(face.fur, 0.1) : { sheep: '#5b4a55', badger: '#2d2b36', tortoise: '#a5cc5c', eagle: '#ffb11f', armadillo: '#5e6d7f', hedgehog: '#ffe0b0' }[spec.face] || face.fur
+  };
+}
+
+function hatOf(c) {
+  if (c.isHero) return [c.spec.hero[c.top], c.top >= 5];
+  if (c.top < 3) return [c.spec.base, false];
+  return [c.spec.hats[c.path][c.top >= 5 ? 1 : 0], c.top >= 5];
+}
+
+const HEAD_Y = -9.5;
+const BIG = [1, 1, 1.02, 1.05, 1.1, 1.17];
+
+function paintHead(g, c) {
+  c.face.draw(g, c, c.face);
+  const [hat, big] = hatOf(c);
+  if (!hat || !HATS[hat]) return;
+  const [y, w] = c.face.hat, k = w / 9;
+  g.save(); g.translate(0, hat === 'hood' ? 0 : y + 1.5); g.scale(hat === 'hood' ? 1 : k, hat === 'hood' ? 1 : k); HATS[hat](g, c.suit, c.trim, big); g.restore();
+}
+
+/** Tall hats, antlers and hulls need a little more room in a square portrait. */
+export const portraitFit = (id) => ({ summoner: 0.88, kaelith: 0.86, tesla: 0.88, tinker7: 0.9, gunboat: 0.84, commander: 0.92, pilot: 0.9, ranger: 0.92, zephyr: 0.94, malakor: 0.92 })[id] || 1;
+
+/** Seconds are split so each animal blinks on its own beat. */
+const blinking = (time, seed) => ((time * 0.29 + seed * 0.377) % 1) < 0.035;
+
+/** Head with its blink, drawn upright. */
+function blitHead(g, c, sig, time, seed) {
+  blit(g, cutout(`head:${sig}`, 38, (q) => paintHead(q, c)));
+  if (blinking(time, seed)) blit(g, cutout(`lids:${c.spec.face}`, 14, (q) => drawLids(q, c.spec.face)));
+}
+
+/** The plane of the pilot, at 0,0. Heading turns freely; the head on top stays upright. */
+export function drawPlane(g, o) {
+  const c = describe(o), sig = `${o.defId}:${c.t.join('')}`, k = (o.r / 17) * BIG[c.top] * 0.95, a = o.heading || 0, left = Math.cos(a) < 0;
+  g.save(); g.scale(k, k);
+  g.save(); g.rotate(a);
+  blit(g, cutout(`plane:${sig}`, 36, (q) => paintPlane(q, c)));
+  if (!o.parked) { // propeller
+    g.globalAlpha *= 0.55; g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(21, 0, 1.8, 9 + Math.sin(o.time * 50) * 2, 0, 0, TAU); g.fill();
+    if ((o.muzzleFlash || 0) > 0) { g.globalAlpha = 1; muzzleFlash(g, 24, o.muzzleColor || c.trim, 0.8 + c.top * 0.08); }
+  } else line(g, 'M21,-8 L21,8', DARK, 2.4);
+  g.restore();
+  g.scale(left ? -0.8 : 0.8, 0.8); g.translate(0, -6);
+  // Scarf streams behind
+  const f = Math.sin(o.time * 9 + (o.seed || 0)) * 2;
+  g.fillStyle = c.top >= 1 ? c.trim : RED2; g.beginPath(); g.moveTo(-4, 8); g.quadraticCurveTo(-12, 6 + f, -19, 9 - f); g.lineTo(-18, 13 - f); g.quadraticCurveTo(-11, 10 + f, -3, 12); g.closePath(); g.fill(); ink(g, 1.4);
+  blitHead(g, c, sig, o.time, o.seed || 0);
   g.restore();
 }
 
 /**
- * padR keeps the pedestal near the unit's true footprint while the crew is drawn larger on small screens.
- * @param o { defId, color, accent, r, padR, angle, tiers, ascended, isHero, level, time, recoil, charge, muzzleFlash, seed, muzzleColor }
+ * padR keeps the stand near the unit's true footprint while the animal is drawn larger on small screens.
+ * @param o { defId, color, accent, r, padR, angle, tiers, ascended, isHero, level, time, recoil, charge, muzzleFlash, seed, muzzleColor, flight }
  */
 export function drawWarden(g, o) {
-  const { defId, accent, r, isHero, time } = o;
-  const color = vivid(o.color);
-  const asc = o.ascended || 0;
-  // Heroes grow through the same silhouettes as they level: 1 / 5 / 10 / 15 / 20
-  const heroTop = isHero ? Math.min(5, 1 + Math.floor((o.level || 1) / 5)) : 0;
-  const look = LOOKS[defId] || LOOKS.marksman;
-  const tiers = isHero ? [0, 1, 2].map(i => (i === look.path ? heroTop : Math.max(0, heroTop - 3))) : o.tiers;
-  const top = isHero ? heroTop : Math.max(...tiers);
-  const path = dominant(tiers);
-  const sig = `${defId}:${tiers.join('')}`;
-  const k = (r / 17) * (isHero ? 1.18 : 1);
-  const seed = o.seed || 0;
-  const charge = o.charge || 0;
+  const { defId, r } = o, time = o.time || 0, accent = o.accent || '#ffe169';
+  const c = describe(o), { spec, top, t, path, isHero } = c;
+  const asc = o.ascended || 0, seed = o.seed || 0, charge = o.charge || 0, recoil = o.recoil || 0, hold = spec.hold;
+  const sig = `${defId}:${t.join('')}`;
+  const k = (r / 17) * (isHero ? 1.08 : 1) * BIG[top] * 0.9, foot = 12.5;
+  const breathe = Math.sin(time * 2.4 + seed * 1.7);
+  const angle = o.angle || 0, dir = Math.cos(angle) < 0 ? -1 : 1, aim = Math.atan2(Math.sin(angle), Math.abs(Math.cos(angle)));
 
-  // Ascended corona / apex halo behind everything
+  // Light behind finished and ascended units
   if (asc || top >= 5) {
-    g.save();
-    g.globalAlpha *= 0.55 + Math.sin(time * 3 + seed) * 0.12;
-    blit(g, glow(asc ? '#ffd75a' : accent), (r * (asc ? 2.5 + asc * 0.22 : 2)) / 16);
-    g.restore();
+    g.save(); g.globalAlpha *= 0.55 + Math.sin(time * 3 + seed) * 0.12;
+    blit(g, glow(asc ? '#ffd75a' : accent), (r * (asc ? 2.5 + asc * 0.22 : 2)) / 16); g.restore();
   }
   if (asc) {
-    g.save();
-    g.rotate(-time * (0.6 + asc * 0.25));
+    g.save(); g.rotate(-time * (0.6 + asc * 0.25));
     blit(g, sprite(`corona:${asc}`, 40, (q) => {
       star(q, 8 + asc * 2, 27 + asc * 3, 19, 0); q.fillStyle = '#ffc62e'; q.fill(); ink(q, 1.8, '#9c5a08');
       star(q, 8 + asc * 2, 22 + asc * 2, 17, 0.2); q.fillStyle = '#fff0a6'; q.fill();
-    }), r / 17);
+    }), r / 17); g.restore();
+  }
+
+  if (hold === 'plane') {
+    g.save(); g.scale(k, k); blit(g, cutout(`runway:${sig}`, 30, (q) => paintRunway(q, c))); g.restore();
+    if (!o.flight) { g.save(); g.translate(0, -2 * k); drawPlane(g, { ...o, heading: -0.35, parked: true, time }); g.restore(); }
+    return;
+  }
+
+  if (hold !== 'boat') {
+    g.save(); g.translate(0, foot * k); blit(g, cutout(`stand:${isHero ? 'h' : ''}${top}:${path}:${asc ? 1 : 0}:${c.suit}`, 26, (q) => paintStand(q, top, path, asc, isHero, accent, c.suit)), Math.max((o.padR || r) / 17, k * 0.86)); g.restore();
+  } else {
+    // Ripples and a slow roll on the water
+    g.save(); g.strokeStyle = 'rgba(255,255,255,0.75)'; g.lineWidth = 1.6;
+    for (let i = 0; i < 2; i++) { const p = (time * 0.4 + i / 2 + seed * 0.13) % 1; g.globalAlpha = (1 - p) * 0.7; g.beginPath(); g.ellipse(0, 14 * k, (22 + p * 11) * k, (5.5 + p * 4) * k, 0, 0, TAU); g.stroke(); }
     g.restore();
   }
 
-  blit(g, sprite(`pad:${isHero ? 'h' : ''}${top}:${path}:${asc ? 1 : 0}:${accent}`, 34, (q) => paintPad(q, 17, top, path, asc, isHero, accent)), (o.padR || r) / 17);
-
-  const machine = !isHero && MACHINES[defId];
-  const breathe = Math.sin(time * 2.4 + seed * 1.7);
-  const recoil = o.recoil || 0;
   g.save();
-  g.translate(0, machine ? -3 : -2.5 + breathe * 0.35);
+  g.scale(dir * k, k);
+  const boat = hold === 'boat';
+  if (boat) { g.translate(0, Math.sin(time * 1.8 + seed) * 1.2 - 1); g.rotate(Math.sin(time * 1.3 + seed) * 0.035); }
+  // Lean back with the shot, lift with a pulse, breathe in between
+  const still = hold === 'lift' || hold === 'mint' || hold === 'swing', lean = still ? 0 : -recoil * 1.7;
+  g.translate(lean * Math.cos(aim), foot + (still ? -recoil * 2.2 : lean * Math.sin(aim) * 0.5));
+  g.scale(1 + recoil * (still ? -0.03 : 0.035) - breathe * 0.008, 1 - recoil * (still ? -0.07 : 0.045) + breathe * 0.016);
+  g.translate(0, -foot);
 
-  if (machine) {
-    const pump = 1 + breathe * 0.012 + recoil * 0.09;
-    g.save(); g.scale(k * pump, k * (2 - pump) * 1.0);
-    blit(g, sprite(`mach:${sig}`, 34, (q) => machine(q, tiers, top, color, accent)));
-    g.restore();
-    if (defId === 'tesla') {
-      const c = tiers[1] >= 3 ? '#59d8ff' : tiers[2] >= 3 ? '#ff7fd8' : '#ffe14f';
-      g.save(); g.globalAlpha *= 0.6 + recoil * 0.4; blit(g, glow(c), (9 + top + recoil * 9 + charge * charge * 6 + breathe) * k / 16);
-      g.strokeStyle = '#fffbd6'; g.lineWidth = 1.5; g.lineJoin = 'round';
-      for (let i = 0; i < 2 + (top >= 3 ? 2 : 0); i++) {
-        const a = Math.floor(time * 11 + i * 3.7 + seed) * 2.4 + i;
-        g.beginPath(); g.moveTo(Math.cos(a) * 4 * k, Math.sin(a) * 4 * k);
-        g.lineTo(Math.cos(a + 0.35) * 9 * k, Math.sin(a + 0.35) * 9 * k); g.lineTo(Math.cos(a - 0.1) * 15 * k, Math.sin(a - 0.1) * 15 * k); g.stroke();
-      }
-      g.restore();
-    } else {
-      // Refinery smoke + furnace throb
-      for (let i = 0; i < 3; i++) {
-        const p = (time * 0.45 + i / 3 + seed * 0.13) % 1;
-        g.fillStyle = `rgba(245,240,228,${(1 - p) * 0.42})`;
-        g.beginPath(); g.arc((-7 + Math.sin(p * 5 + i) * 3) * k, (-17 - p * 17) * k, (2 + p * 5) * k, 0, 7); g.fill();
-      }
+  // Behind the animal
+  const worn = top >= 3 ? (isHero ? spec.back : spec.backs[path]) : null, backs = worn && worn !== spec.always ? [worn, spec.always].filter(Boolean) : [spec.always].filter(Boolean);
+  for (const back of boat ? [] : backs) {
+    const flap = /wings|feathers/.test(back) ? 1 + Math.sin(time * 3.1 + seed) * 0.035 + recoil * 0.05 : 1;
+    g.save(); g.scale(flap, 1); blit(g, cutout(`back:${sig}:${back}`, 46, (q) => { const s = top >= 4 ? 1 : 0.86; q.scale(s, s); BACKS[back](q, c.suit, c.trim, top >= 5); }));
+    if (back === 'clock') { // the hands really turn
+      const s = top >= 4 ? 1 : 0.86, rr = (top >= 5 ? 26 : 20) * s; g.lineCap = 'round'; g.strokeStyle = top >= 5 ? '#75f2e6' : OUTLINE;
+      for (const [w, l, v] of [[2.6, 0.5, 0.12], [1.8, 0.78, 1]]) { const q = time * v + seed; g.lineWidth = w; g.beginPath(); g.moveTo(0, -4 * s); g.lineTo(Math.cos(q) * rr * l, -4 * s + Math.sin(q) * rr * l); g.stroke(); }
     }
-  } else {
-    const swing = defId === 'warden' || defId === 'orin';
-    g.rotate(o.angle || 0);
-    g.scale(k, k * (1 + breathe * 0.012));
-    const kick = -recoil * (defId === 'artillery' ? 6.5 : 4.2);
-    // Whole crew leans back with the shot
-    g.translate(kick * 0.28, 0);
-    blit(g, sprite(`body:${sig}`, 30, (q) => {
-      if (look.small) q.scale(0.9, 0.9);
-      paintBody(q, color, accent, top, path, look);
-      if (HERO_EXTRA[defId]) { q.lineWidth = HERO_EXTRA[defId]; q.strokeStyle = GOLD; q.beginPath(); q.arc(-1, 0, 7, 0, 7); q.stroke(); }
-    }));
-    g.save();
-    if (swing) g.rotate(charge * charge * charge * 0.55 - recoil * 0.75); else g.translate(kick, 0); // hammers are raised before they fall
-    const gunId = isHero ? look.gun : defId, gun = WEAPONS[gunId] || WEAPONS.marksman, tip = TIPS[gunId] ? TIPS[gunId](tiers, top) : 25 + top * 1.4;
-    blit(g, sprite(`gun:${sig}`, 48, (q) => gun(q, tiers, top, accent)));
-    if (charge > 0.2 && !swing) gather(g, tip, o.muzzleColor || accent, (charge - 0.2) / 0.8, top, time + seed * 0.37);
-    if ((o.muzzleFlash || 0) > 0 && !swing) muzzle(g, tip, o.muzzleColor || accent, 0.65 + top * 0.09);
-    if (defId === 'pyromancer' || defId === 'kaelith') blit2(g, 22, glow('#ff9a3c'), 6 + Math.sin(time * 17 + seed) * 1.6);
-    if (defId === 'sunweaver') blit2(g, 17, glow('#fff0a0'), 9 + breathe * 1.6 + recoil * 6);
-    if (defId === 'cryomancer' || defId === 'lyra') blit2(g, 20, glow('#8fe6ff'), 9 + breathe * 2 + recoil * 8);
-    if (defId === 'summoner') blit2(g, 17, glow('#4cf0d6'), 9 + breathe * 2 + recoil * 6);
     g.restore();
+  }
+  if (boat) {
+    blit(g, cutout(`hull:${sig}`, 46, (q) => { if (top >= 3) { q.save(); q.translate(-6, 0); BACKS.sails(q, c.suit, c.trim, top >= 5); q.restore(); } }));
+  }
+  const tail = TAILS[spec.face];
+  if (tail && !boat && hold !== 'mint') {
+    g.save(); g.translate(tail[0], tail[1]); g.rotate(Math.sin(time * 2.9 + seed * 2) * 0.13 + recoil * 0.12);
+    blit(g, cutout(`tail:${spec.face}:${top >= 5 ? 1 : 0}`, 26, (q) => tail[2](q, c.face, c))); g.restore();
+  }
+  blit(g, cutout(`body:${sig}`, 26, (q) => {
+    if (defId === 'tesla') { paintCoil(q, c); q.translate(0, -7); }
+    drawBody(q, spec.face, c);
+    if (spec.face === 'tortoise') { paint(q, E(0, 6, 10, 9), '#6f8f3a'); paint(q, E(0, 6, 7.2, 6.6), '#f2dfa0', 1.3); line(q, 'M-7,6 L7,6 M0,-0.5 L0,12.5', '#b99a4a', 1.2); }
+    dress(q, c, { bear: 1.14, rhino: 1.14, bull: 1.14, elephant: 1.14, pig: 1.14, sheep: 1.05 }[spec.face] || 1);
+  }));
+
+  const gunId = spec.gun || defId, gun = GUNS[gunId];
+  const drawGun = () => {
     g.save();
-    if (look.small) { g.translate(-7, 0); g.scale(0.86, 0.86); } else g.translate(-0.8, 0);
-    blit(g, sprite(`head:${sig}`, 20, (q) => paintHead(q, color, accent, top, look, SKIN[defId.length % SKIN.length])));
+    if (boat) { g.translate(12 + top * 0.5, 3); g.rotate(aim); g.translate(-recoil * 4.5, 0); blit(g, cutout(`gun:${sig}`, 34, (q) => paintCannon(q, c))); }
+    else {
+      // Aiming up, the weapon comes out beside the head instead of hiding behind it
+      const rise = hold === 'aim' ? Math.max(0, -Math.sin(aim) - 0.4) / 0.6 : 0;
+      g.translate(3 + rise * 9, (defId === 'tesla' ? -1.5 : 5) - rise * 6);
+      if (hold === 'swing') g.rotate(-charge * charge * charge * 0.55 + recoil * 1.15);
+      else if (hold === 'lift') { g.translate(1.5, -recoil * 3.5); g.rotate(breathe * 0.03 - recoil * 0.12); }
+      else { g.rotate(aim); g.translate(-recoil * 3.8, 0); }
+      blit(g, cutout(`gun:${sig}`, 52, (q) => gun(q, c)));
+    }
+    if (hold === 'aim' || boat) {
+      const tip = boat ? 19 + t[1] * 1.7 : TIPS[gunId]?.(t, top) ?? 20;
+      if (charge > 0.2) gather(g, tip, o.muzzleColor || accent, (charge - 0.2) / 0.8, top, time + seed * 0.37);
+      if ((o.muzzleFlash || 0) > 0) muzzleFlash(g, tip, o.muzzleColor || accent, 0.6 + top * 0.08);
+    }
+    g.restore();
+  };
+  const up = hold === 'aim' && aim < -0.55, mint = hold === 'mint';
+  if (up) drawGun();
+  g.save();
+  // The face follows the target a little: across, and up or down
+  const look = hold === 'aim' || boat ? aim : 0;
+  g.translate((boat ? -5 : defId === 'tesla' ? 0 : 0.5) + Math.cos(look) * 0.7 + lean * 0.35, HEAD_Y + (defId === 'tesla' ? -7 : boat ? -1.5 : 0) + Math.sin(look) * 1.5 + breathe * 0.35);
+  g.rotate(look * 0.07 + Math.sin(time * 1.1 + seed) * 0.022);
+  blitHead(g, c, sig, time, seed);
+  g.restore();
+  if (boat) blit(g, cutout(`bow:${sig}`, 40, (q) => paintHull(q, c)));
+  if (mint) {
+    blit(g, cutout(`mint:${sig}`, 26, (q) => paintMint(q, c)));
+    // A fresh coin flips out of the press
+    const p = (time * 0.55 + seed * 0.21) % 1;
+    if (p < 0.6) { const q = p / 0.6; g.save(); g.translate(9 + q * 7, 6 - Math.sin(q * Math.PI) * 15); g.scale(Math.cos(q * 14), 1); blit(g, sprite('mintcoin', 6, (s) => { paint(s, E(0, 0, 4.3), GOLD, 1.3); mark(s, starPath(5, 2.2, 1, 0, 0), '#b5701a'); })); g.restore(); }
+  } else if (!up && gun) drawGun();
+  // Storm wool crackles
+  if (defId === 'tesla') {
+    g.save(); g.strokeStyle = t[1] >= 3 ? '#9af4ff' : t[2] >= 3 ? '#ffb0ea' : '#fff27a'; g.lineWidth = 1.7; g.lineJoin = 'round';
+    for (let i = 0; i < 2 + (top >= 3 ? 1 : 0); i++) { const a = Math.floor(time * 9 + i * 3.7 + seed) * 2.4 + i, x = Math.cos(a) * 12, y = -9 + Math.sin(a) * 12; g.beginPath(); g.moveTo(x, y); g.lineTo(x * 1.25 + 2, y * 1.2); g.lineTo(x * 1.35 - 1, y * 1.35); g.lineTo(x * 1.7, y * 1.55); g.stroke(); }
     g.restore();
   }
   g.restore();
 
-  // Elemental orbiters mark T4+ casters and all heroes from level 10
+  // Elemental orbiters mark strong casters and heroes from level 10
   const orbit = { cryomancer: '#aef0ff', lyra: '#d6f7ff', summoner: '#62f5df', chronomancer: '#75f2e6', malakor: '#c9a0ff', zephyr: '#ffe169' }[defId];
-  if (orbit && top >= (isHero ? 3 : 2)) {
-    const n = Math.min(4, top - (isHero ? 1 : 0));
-    const gs = sprite(`orb:${orbit}`, 6, (q) => gem(q, 0, 0, 4.4, orbit));
-    for (let i = 0; i < n; i++) {
-      const a = time * 1.7 + (Math.PI * 2 * i) / n;
-      g.save(); g.translate(Math.cos(a) * r * 1.42, Math.sin(a) * r * 1.2 - 4); blit(g, gs); g.restore();
-    }
+  if (orbit && !o.portrait && top >= (isHero ? 3 : 4)) {
+    const n = Math.min(4, top - 1), gs = sprite(`orb:${orbit}`, 6, (q) => gem(q, 0, 0, 4.4, orbit));
+    for (let i = 0; i < n; i++) { const a = time * 1.7 + (TAU * i) / n; g.save(); g.translate(Math.cos(a) * r * 1.6, Math.sin(a) * r * 0.6 + 4 * k); blit(g, gs, r / 27); g.restore(); }
   }
-}
-
-function blit2(g, x, s, rad) {
-  g.save(); g.translate(x, 0); g.globalAlpha *= 0.75; blit(g, s, rad / 16); g.restore();
 }

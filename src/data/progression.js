@@ -20,8 +20,8 @@ export const TALENT_DEFS = [
   { id: 'def_ward',    branch: 'defensive', name: 'Aegis Ward Shield', maxRank: 3, cost: 20, costStep: 15, desc: '+15 ward per rank. Ward is lost before lives and refills.' },
   { id: 'def_lives',   branch: 'defensive', name: 'Reinforced Core',   maxRank: 2, cost: 25, costStep: 20, desc: '+20 starting lives per rank.' },
   { id: 'def_jam',     branch: 'defensive', name: 'Insulated Relays',  maxRank: 2, cost: 25, costStep: 20, desc: '-25% enemy jam and freeze duration on towers per rank.' },
-  { id: 'def_spikes',  branch: 'defensive', name: 'Exit Razor-Mines',  maxRank: 1, cost: 35, costStep: 0,  desc: 'Starts every match with a pile of 35-damage mines at each exit.' },
-  { id: 'def_regen',   branch: 'defensive', name: 'Core Reconstruction', maxRank: 1, cost: 45, costStep: 0, desc: 'Restores +2 lives after every cleared wave (not Survival).' },
+  { id: 'def_spikes',  branch: 'defensive', name: 'Exit Razor-Mines',  maxRank: 1, cost: 35, costStep: 0,  desc: 'Starts every match with a 45-damage mine at each exit that goes off 4 times.' },
+  { id: 'def_regen',   branch: 'defensive', name: 'Core Reconstruction', maxRank: 1, cost: 45, costStep: 0, desc: 'Restores +2 lives after every cleared round (not Survival).' },
   // Economic (5)
   { id: 'eco_gold',    branch: 'economic',  name: 'Bastion Stipend',   maxRank: 3, cost: 20, costStep: 15, desc: '+85 starting gold per rank.' },
   { id: 'eco_bounty',  branch: 'economic',  name: 'Salvage Rights',    maxRank: 2, cost: 25, costStep: 20, desc: '+6% kill gold per rank.' },
@@ -42,23 +42,23 @@ export const TALENT_DEFS = [
   { id: 'her_aura',    branch: 'hero',      name: 'Inspiring Banner',  maxRank: 1, cost: 45, costStep: 0,  desc: 'Hero boosts attack speed of adjacent towers by +8%.' },
   // Tactical (5)
   { id: 'tac_speed',   branch: 'tactical',  name: 'Clockwork Oiling',  maxRank: 3, cost: 20, costStep: 15, desc: '+4% attack speed per rank.' },
-  { id: 'tac_first',   branch: 'tactical',  name: 'First Volley',      maxRank: 1, cost: 30, costStep: 0,  desc: 'Your first Marksman in every match is free.' },
+  { id: 'tac_first',   branch: 'tactical',  name: 'First Volley',      maxRank: 1, cost: 30, costStep: 0,  desc: 'Your first Crossbow Fox in every match is free.' },
   { id: 'tac_elev',    branch: 'tactical',  name: 'High Ground Edge',  maxRank: 2, cost: 25, costStep: 20, desc: '+10% bonus damage on Elevated Pads per rank.' },
   { id: 'tac_cores',   branch: 'tactical',  name: 'Core Prospector',   maxRank: 2, cost: 30, costStep: 20, desc: '+15% Star-Cores earned from victories and bosses per rank.' },
   { id: 'tac_dual',    branch: 'tactical',  name: 'Dual Apex License', maxRank: 1, cost: 65, costStep: 0,  desc: 'You may own 2 of each tier 5 tower instead of one.' }
 ];
 
+/** Player level at which each tower joins the shop. */
+export const TOWER_LEVELS = {
+  marksman: 1, hedgehog: 1, artillery: 1, cryomancer: 2, sniper: 3, engineer: 4, pyromancer: 5,
+  refinery: 6, tesla: 7, gunboat: 8, alchemist: 9, commander: 10, pilot: 11, ranger: 12, trapper: 13,
+  assassin: 14, medic: 15, warden: 16, sunweaver: 17, summoner: 18, chronomancer: 19
+};
+
+/** Tower XP that opens tiers 1 to 5 of a path. Opened once, an upgrade stays open in every later match. */
+export const UPGRADE_XP = [20, 60, 250, 900, 3000];
+
 export const UNLOCK_SHOP = {
-  towers: [
-    { id: 'assassin',     cost: 45, name: 'Shadowblade Assassin' },
-    { id: 'medic',        cost: 45, name: 'Aegis Field Medic' },
-    { id: 'summoner',     cost: 60, name: 'Rift Summoner' },
-    { id: 'ranger',       cost: 40, name: 'Horizon Ranger' },
-    { id: 'trapper',      cost: 45, name: 'Ironjaw Trapper' },
-    { id: 'chronomancer', cost: 70, name: 'Aether Chronomancer' },
-    { id: 'sunweaver',    cost: 55, name: 'Helios Sunweaver' },
-    { id: 'warden',       cost: 50, name: 'Bulwark Seismic Warden' }
-  ],
   heroes: [
     { id: 'tinker7',  cost: 65, name: 'Tinker-7' },
     { id: 'vespera',  cost: 65, name: 'Vespera Nightveil' },
@@ -85,12 +85,12 @@ export const COSMETIC_SKINS = [
 
 export const ACHIEVEMENT_DEFS = [
   { id: 'first_blood',    name: 'First Volley',        cores: 10, desc: 'Defeat your first 25 Hollow enemies.' },
-  { id: 'wave_10',        name: 'Line Holds Firm',     cores: 15, desc: 'Reach wave 10 in any match.' },
-  { id: 'wave_20',        name: 'Colossus Witness',    cores: 20, desc: 'Reach wave 20 and face Kragmor.' },
-  { id: 'wave_40',        name: 'Bastion Victor',      cores: 30, desc: 'Win a match of 40 waves or more.' },
-  { id: 'wave_60',        name: 'Sovereign Slayer',    cores: 40, desc: 'Reach wave 60.' },
-  { id: 'wave_80',        name: 'Aether Breaker',      cores: 50, desc: 'Reach wave 80.' },
-  { id: 'wave_100',       name: 'Eclipse Conqueror',   cores: 75, desc: 'Reach wave 100 and meet Solaris Eclipse.' },
+  { id: 'wave_10',        name: 'Line Holds Firm',     cores: 15, desc: 'Reach round 10 in any match.' },
+  { id: 'wave_20',        name: 'Colossus Witness',    cores: 20, desc: 'Reach round 20 and face Kragmor.' },
+  { id: 'wave_40',        name: 'Bastion Victor',      cores: 30, desc: 'Win a match of 40 rounds or more.' },
+  { id: 'wave_60',        name: 'Sovereign Slayer',    cores: 40, desc: 'Reach round 60.' },
+  { id: 'wave_80',        name: 'Aether Breaker',      cores: 50, desc: 'Reach round 80.' },
+  { id: 'wave_100',       name: 'Eclipse Conqueror',   cores: 75, desc: 'Reach round 100 and meet Solaris Eclipse.' },
   { id: 'first_t5',       name: 'Apex Forged',         cores: 25, desc: 'Upgrade any tower to tier 5.' },
   { id: 'triple_t5',      name: 'Council of Titans',   cores: 40, desc: 'Have 3 tier 5 towers at the same time.' },
   { id: 'hero_lv10',      name: 'Ultimate Awakened',   cores: 20, desc: 'Take a hero to level 10.' },
@@ -109,17 +109,17 @@ export const ACHIEVEMENT_DEFS = [
   // 4 Secret Achievements!
   { id: 'secret_demo',    name: 'Demolition Crew',     cores: 30, secret: true, desc: 'Clear 2 obstacles in one match.' },
   { id: 'secret_untouch', name: 'Untouchable Core',    cores: 50, secret: true, desc: 'Win without losing a life.' },
-  { id: 'secret_gilded',  name: 'Gilded Overkill',     cores: 40, secret: true, desc: 'Hold more than 15,000 gold during a wave.' },
-  { id: 'secret_chrono',  name: 'Chrono Paradox',      cores: 45, secret: true, desc: 'Use Chrono-Freeze with a Field Medic paired to the Chronomancer.' }
+  { id: 'secret_gilded',  name: 'Gilded Overkill',     cores: 40, secret: true, desc: 'Hold more than 15,000 gold during a round.' },
+  { id: 'secret_chrono',  name: 'Chrono Paradox',      cores: 45, secret: true, desc: 'Use Time Stop with a Medic Dog close to the Clock Tortoise.' }
 ];
 
 export const RELIC_DEFS = [
   { id: 'relic_catalyst',   name: 'Cryo-Thermal Catalyst', color: '#f28b3b', desc: '+25% thermal and cryo damage.' },
   { id: 'relic_voltaic',    name: 'Arc Overcharger',       color: '#f5cb3b', desc: '+2 chain lightning jumps and +25% voltaic damage.' },
   { id: 'relic_munitions',  name: 'Serrated Munitions',    color: '#e6dcc5', desc: '+15% kinetic/explosive damage and +15% armor pierce.' },
-  { id: 'relic_bounty',     name: 'Guild Signet',          color: '#ffe169', desc: '+18% kill gold and +65 gold per cleared wave.' },
+  { id: 'relic_bounty',     name: 'Guild Signet',          color: '#ffe169', desc: '+18% kill gold and +65 gold per cleared round.' },
   { id: 'relic_architect',  name: 'Master Blueprints',     color: '#5ad1f5', desc: 'Tower upgrades cost 12% less.' },
-  { id: 'relic_ward',       name: 'Aegis Core Battery',    color: '#3fd4c2', desc: '+25 instant ward and +5 ward per wave.' },
+  { id: 'relic_ward',       name: 'Aegis Core Battery',    color: '#3fd4c2', desc: '+25 instant ward and +5 ward per round.' },
   { id: 'relic_venom',      name: 'Corrosive Alembics',    color: '#a8f05b', desc: '+30% burn and poison damage and +20% status duration.' },
   { id: 'relic_haste',      name: 'Chrono Ratchet',        color: '#75f2e6', desc: '-18% cooldown on every ability.' },
   { id: 'relic_crit',       name: 'Eagle Telemetry',       color: '#ffcf70', desc: '+10% global crit chance and tier 3+ towers see stealth.' },

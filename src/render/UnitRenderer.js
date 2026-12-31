@@ -5,10 +5,10 @@ import { HERO_DEFS } from '../data/heroes.js';
 import { ENEMY_DEFS } from '../data/enemies.js';
 import { BOSS_DEFS } from '../data/bosses.js';
 import { DAMAGE_META } from '../config/balance.js';
-import { drawWarden } from './TowerArt.js';
+import { drawWarden, drawPlane, portraitFit } from './TowerArt.js';
 import { drawFoe, visualRadius } from './EnemyArt.js';
 import { drawBoss } from './BossArt.js';
-import { sprite, blit, ball, oval, slab, poly, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
+import { sprite, blit, drawSharp, ball, oval, slab, poly, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
 
 const padK = (unitK) => 1 + (unitK - 1) * 0.3;
 
@@ -18,10 +18,11 @@ export function paintPortrait(canvas, id, isHero = false, tiers = [0, 0, 0], asc
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
   const def = isHero ? HERO_DEFS[id] : TOWER_DEFS[id];
-  if (!def) return;
+  const top = isHero ? 0 : Math.max(...tiers), size = Math.min(w, h);
   ctx.save();
-  ctx.translate(w / 2, h / 2 + 1);
-  drawWarden(ctx, { defId: id, color: def.color, accent: def.accent, r: Math.min(w, h) * 0.32, angle: -0.35, tiers, ascended, isHero, level: 10, time: 0.5 });
+  // Finished towers carry more, so they step back a little to fit the frame
+  ctx.translate(w * (isHero || top >= 3 ? 0.485 : 0.475), h * 0.57);
+  drawSharp(() => drawWarden(ctx, { defId: id, accent: def?.accent, r: size * portraitFit(id) * (top >= 5 ? 0.255 : top >= 3 ? 0.29 : 0.33), angle: -0.2, tiers, ascended, isHero, level: isHero ? tiers[0] || 10 : 1, time: 0.5, portrait: true }));
   ctx.restore();
 }
 
@@ -106,9 +107,18 @@ function castShadow(ctx, y, rx, ry) {
   ctx.save(); ctx.translate(0, y); ctx.scale(rx / 13, ry / 13); blit(ctx, shadow()); ctx.restore();
 }
 
+/** What a special helper wears on top of the plain robot. */
+const KIT = {
+  frost_bot: (g) => { for (const x of [-5, 0, 5]) poly(g, [x - 2.6, -8, x, x ? -14 : -17, x + 2.6, -8], '#d9f6ff', 1.3); },
+  arc_bot: (g) => { slab(g, -1.4, -15, 2.8, 7, 1, '#aebccb', 1.2); ball(g, 0, -15.4, 3.2, '#ffe14f', 1.3); },
+  ember_bot: (g) => { poly(g, [-5, -8, -5.5, -14, -2, -11, 0, -17, 2, -11, 5.5, -14, 5, -8], '#ff7a22', 1.3); poly(g, [-2, -8, 0, -13, 2, -8], '#fff0a0', 0); },
+  harvester: (g) => { for (const x of [-9, -3, 3]) poly(g, [x, 7, x + 3, 14, x + 6, 7], '#dfe7ee', 1.3); slab(g, -11, 4, 22, 5, 1.6, '#f2b830', 1.5); }
+};
+
 function drawSummon(ctx, s, time) {
   const R = s.isTitan ? 17 : 10;
   const bob = Math.sin(time * 5 + s.id) * 1.4;
+  if (s.look === 'phoenix') { blit(ctx, glow('#ff8a2e'), R * 2.6 / 16); ctx.scale(1.35, 1.35); }
   castShadow(ctx, s.flying ? R + 10 : R * 0.7, R * 1.05, R * 0.55);
   // Fades in its last two seconds so the player sees it running out
   if (s.life < 2) ctx.globalAlpha *= 0.45 + 0.55 * Math.abs(Math.sin(time * 9));
@@ -129,6 +139,7 @@ function drawSummon(ctx, s, time) {
       for (const d of [-1, 1]) { g.fillStyle = '#fff6c4'; g.beginPath(); g.arc(d * 2.6, -2.2, 1.5, 0, 7); g.fill(); }
       if (s.type === 'turret_bot') slab(g, 3, -13, 11, 4.6, 2, '#aebccb', 1.4); else ball(g, 0, 4, 2.4, '#fff6c4', 1);
     }));
+    if (s.look && s.look !== 'phoenix') blit(ctx, sprite(`kit:${s.look}`, 18, KIT[s.look] || (() => {})));
   }
 }
 
@@ -222,7 +233,7 @@ export function renderUnits(ctx, state, selectedId, view) {
   const { time, unitK, textK } = view;
 
   for (const m of [...state.towers, ...(state.hero ? [state.hero] : [])]) {
-    if (m.id === selectedId) rangeDisc(ctx, m.x, m.y, m.range, m === state.hero ? '255,120,140' : '255,255,255', time);
+    if (m.id === selectedId) rangeDisc(ctx, (m.flight || m).x, (m.flight || m).y, m.range, m === state.hero ? '255,120,140' : '255,255,255', time);
   }
 
   // Ground forces walk under towers' barrels; flyers pass above everything
@@ -240,24 +251,50 @@ export function renderUnits(ctx, state, selectedId, view) {
     const g = growth(u, rank, time);
     ctx.save();
     ctx.translate(u.x, u.y);
+    if (u.tonicTimer > 0 || u.surgeTimer > 0 || u.signatureFlash > 0) { ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(time * 9) * 0.15; blit(ctx, glow(u.signatureFlash > 0 ? '#ffffff' : u.surgeTimer > 0 ? '#ff8a5a' : '#a8f05b'), u.radius * 2.4 / 16); ctx.restore(); }
     if (u.overclockTimer > 0) { ctx.save(); ctx.globalAlpha = 0.6 + Math.sin(time * 12) * 0.2; blit(ctx, glow('#ffb52e'), u.radius * 2.3 / 16); ctx.restore(); }
     ctx.save();
     ctx.scale(g, 2 - g);
     if (u.jamTimer > 0) ctx.translate(Math.sin(time * 50) * 0.9, 0);
     drawWarden(ctx, {
       defId: u.defId, color: def.color, accent: def.accent, r: u.radius * unitK, padR: u.radius * padK(unitK), angle: u.angle, tiers: u.tiers || [0, 0, 0], ascended: u.ascended || 0,
-      isHero, level: u.level, time, recoil: u.recoil, charge: chargeOf(u, hunting, time), muzzleFlash: u.muzzleFlash, seed: u.id % 17, muzzleColor: DAMAGE_META[u.dmgType]?.color
+      isHero, level: u.level, time, recoil: u.recoil, charge: chargeOf(u, hunting, time), muzzleFlash: u.muzzleFlash, seed: u.id % 17, muzzleColor: DAMAGE_META[u.dmgType]?.color, flight: u.flight
     });
     ctx.restore();
+
+    if (u.guns?.length) for (const gun of u.guns) {
+      ctx.save(); ctx.translate(gun.dx * unitK, gun.dy * unitK * 0.55 + 4); ctx.rotate(gun.angle);
+      blit(ctx, sprite('swivel', 13, (g) => { slab(g, 0, -2.6, 11.5, 5.2, 1.4, '#59677e', 1.5); slab(g, 9.6, -3.4, 2.6, 6.8, 1, '#ffcf3f', 1.1); ball(g, 0, 0, 4.4, '#8a5a34', 1.5); }), unitK); ctx.restore();
+    }
 
     if (isHero) tag(ctx, `${u.level}`, u.radius + 11 + (textK - 1) * 6, '#ffe58a', u.accent, textK);
     else if (u.jamTimer > 0) {
       for (let i = 0; i < 3; i++) { const a = Math.floor(time * 14 + i * 3) * 1.9; ctx.strokeStyle = '#ffe14f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.lineTo(Math.cos(a + 0.4) * 14, Math.sin(a + 0.4) * 14); ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21); ctx.stroke(); }
-      tag(ctx, 'Jammed', -u.radius - 9, '#ffc23e', '#ffc23e', textK);
-    } else if (u.ascended > 0) tag(ctx, 'I'.repeat(u.ascended), -u.radius - 11, '#ffe169', '#ffe169', textK);
-    else if (u.isBank && u.bankBalance > 0) tag(ctx, `${Math.round(u.bankBalance)}`, -u.radius - 11, '#ffe58a', '#f2b830', textK);
+      tag(ctx, 'Jammed', -u.radius * unitK * 1.75 - 6, '#ffc23e', '#ffc23e', textK);
+    } else if (u.ascended > 0) tag(ctx, 'I'.repeat(u.ascended), -u.radius * unitK * 1.9 - 6, '#ffe169', '#ffe169', textK);
+    else if (u.isBank && u.bankBalance > 0) tag(ctx, `${Math.round(u.bankBalance)}`, -u.radius * unitK * 1.75 - 6, '#ffe58a', '#f2b830', textK);
     ctx.restore();
   }
 
   for (const e of state.enemies) if (!e.dead && e.flying) drawEnemy(ctx, e, time, e.id === selectedId, unitK);
+
+  // Planes fly over everything
+  for (const u of state.towers) {
+    if (u.drone) {
+      ctx.save(); ctx.translate(u.drone.x, u.drone.y); castShadow(ctx, 20 * unitK, 9 * unitK, 4.5 * unitK); ctx.translate(0, Math.sin(time * 4) * 2);
+      blit(ctx, sprite('scout', 15, (g) => { for (const d of [-1, 1]) slab(g, d * 9 - 2, -1.6, 4, 3.2, 1, '#59677e', 1.2); slab(g, -7, -4.6, 14, 9.2, 4, '#4f6fa8', 1.7); ball(g, 0, 0.6, 3.1, '#ff6a5a', 1.2); }), unitK);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)'; for (const d of [-1, 1]) { ctx.beginPath(); ctx.ellipse(d * 9 * unitK, -4 * unitK, 6.5 * unitK * Math.abs(Math.cos(time * 40)) + 1, 1.5, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    }
+    const f = u.flight;
+    if (!f) continue;
+    for (const w of f.wing || []) {
+      ctx.save(); ctx.translate(w.x + 5 * unitK, w.y + 18 * unitK); ctx.globalAlpha = 0.6; castShadow(ctx, 0, 13 * unitK, 6 * unitK); ctx.restore();
+      ctx.save(); ctx.translate(w.x, w.y); drawPlane(ctx, { defId: u.defId, tiers: [0, 0, 0], r: (u.radius || 18) * unitK * 0.62, heading: w.angle || 0, time, seed: 3 }); ctx.restore();
+    }
+    ctx.save(); ctx.translate(f.x + 7 * unitK, f.y + 20 * unitK); ctx.globalAlpha = 0.8; castShadow(ctx, 0, 20 * unitK, 9 * unitK); ctx.restore();
+    ctx.save(); ctx.translate(f.x, f.y);
+    drawPlane(ctx, { defId: u.defId, tiers: u.tiers, r: (u.radius || 18) * unitK, heading: f.angle || 0, time, seed: u.id % 17, muzzleFlash: u.muzzleFlash, muzzleColor: DAMAGE_META[u.dmgType]?.color });
+    ctx.restore();
+  }
 }

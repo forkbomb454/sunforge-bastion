@@ -75,10 +75,10 @@ LAYOUT = """() => {
   const name = (e) => e.dataset.testid || e.id || e.className;
   for (const e of document.querySelectorAll('#hudRoot button, #hudRoot .readout, #hudRoot .boss-card')) {
     const r = box(e);
-    if (!r || e.closest('.sidebar-scroll, .ability-dock, .choices')) continue;
+    if (!r || e.closest('.sidebar-scroll, .ability-dock, .choices, .unit-panel')) continue;
     if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`off screen: ${name(e)}`);
   }
-  const bar = [...document.querySelectorAll('.hud-topbar > *:not(.hud-stats), .hud-stats > *')].map((e) => [name(e), box(e)]).filter((x) => x[1]);
+  const bar = [...document.querySelectorAll('.side-top > *, .hud-stats > *')].map((e) => [name(e), box(e)]).filter((x) => x[1]);
   bar.forEach(([a, p], i) => bar.slice(i + 1).forEach(([b, q]) => {
     if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(`${a} covers ${b}`);
   }));
@@ -189,7 +189,7 @@ def desktop(URL, errors):
         assert rank() == 0 and cores() == before, f"Reset must give every core back: rank {rank()}, cores {before} -> {cores()}"
         page.click('[data-testid="btn-modal-close"]')
 
-        # Test Hero Hall & Codex (verify 18 towers + 28 enemy portraits)
+        # Test Hero Hall & Codex (verify 21 towers + 28 enemy portraits)
         page.click('[data-testid="btn-heroes"]')
         page.wait_for_selector('[data-testid="modal-heroes"]')
         page.screenshot(path=f"{OUT}/02_desktop_heroes.png")
@@ -198,7 +198,7 @@ def desktop(URL, errors):
         page.click('[data-testid="btn-codex"]')
         page.wait_for_selector('[data-testid="modal-codex"]')
         tower_ports = page.locator('[data-codex-port]').count()
-        assert tower_ports == 18, f"Expected 18 codex tower portraits, got {tower_ports}"
+        assert tower_ports == 21, f"Expected 21 codex tower portraits, got {tower_ports}"
         page.click('[data-ct="enemies"]')
         page.wait_for_timeout(100)
         enemy_ports = page.locator('[data-enemy-port]').count()
@@ -219,19 +219,22 @@ def desktop(URL, errors):
         page.wait_for_selector('#gameCanvas')
         page.wait_for_timeout(400)
 
-        # Quick Mute Toggle
-        mute_btn = page.locator('[data-testid="btn-mute"]')
-        assert mute_btn.is_visible(), "Quick Mute button missing"
-        mute_btn.click()
-        page.wait_for_timeout(80)
-        assert mute_btn.get_attribute("data-state") == "muted" and mute_btn.get_attribute("aria-pressed") == "true", "Expected muted state"
-        mute_btn.click()
-        page.wait_for_timeout(80)
-        assert mute_btn.get_attribute("data-state") == "on" and mute_btn.get_attribute("aria-pressed") == "false", "Expected unmuted state"
+        # Sound switch in the pause menu
+        page.click('[data-testid="btn-pause"]')
+        for pressed in ("true", "false"):
+            page.click('[data-testid="btn-mute"]')
+            assert page.get_attribute('[data-testid="btn-mute"]', "aria-pressed") == pressed, f"Expected muted={pressed}"
+            assert page.evaluate("() => String(window.__SUNFORGE__.getProfile().settings.muted)") == pressed, "The sound switch must reach the settings"
+        plain(page, "pause menu")
+        page.click('[data-testid="btn-guide"]')
+        page.wait_for_selector('[data-testid="guide-board"]')
+        plain(page, "guide")
+        page.click('[data-testid="btn-close-reader"]')
+        page.click("#pzResume")
 
-        # The shop holds all 18 towers and the hero
+        # The shop holds all 21 towers and the hero
         cards = page.locator('[data-testid^="shop-tower-"]').count()
-        assert cards == 18, f"Expected 18 towers in the shop, got {cards}"
+        assert cards == 21, f"Expected 21 towers in the shop, got {cards}"
         plain(page, "shop")
         assert page.locator('[data-testid="shop-tower-sunweaver"]').is_visible(), "Sunweaver card missing"
         assert page.locator('[data-testid="shop-tower-warden"]').is_visible(), "Warden card missing"
@@ -253,7 +256,9 @@ def desktop(URL, errors):
 
         # Upgrade Path 0 Tier 1 & switch targeting mode to Strongest
         page.click('[data-testid="upg-path-0"]')
-        page.click('[data-testid="tgt-Strongest"]')
+        page.click('[data-testid="tgt-next"]')
+        page.click('[data-testid="tgt-next"]')
+        assert page.evaluate("() => window.__SUNFORGE__.getState().towers.at(-1).targetMode") == "Strongest", "The aim arrows must step through the choices"
         page.wait_for_timeout(150)
 
         # Grant gold & place Cryomancer + Pyromancer + Warden + Artillery (hold off Sunweaver to screenshot Live Synergy Preview!)
@@ -270,7 +275,6 @@ def desktop(URL, errors):
         assert all(placed), f"Some test towers failed to place: {placed}"
 
         # Live Synergy Preview Screenshot: hover Sunweaver near Cryomancer (520, 380) at (550, 430)
-        page.click('[data-testid="tab-build"]')
         page.wait_for_selector('[data-testid="shop-tower-sunweaver"]')
         page.click('[data-testid="shop-tower-sunweaver"]')
         page.wait_for_selector('[data-testid="btn-drop"]')
@@ -321,9 +325,10 @@ def desktop(URL, errors):
 
         # Activate Map Mechanic, set speed 3x, send Wave 1
         page.click('[data-testid="btn-map-mech"]')
+        page.click('[data-testid="btn-send-wave"]')
         page.click('[data-testid="btn-speed"]')  # 2x
         page.click('[data-testid="btn-speed"]')  # 3x
-        page.click('[data-testid="btn-send-wave"]')
+        assert page.evaluate("() => window.__SUNFORGE__.getState().speed") == 3, "The play button must set the speed during a round"
         page.wait_for_timeout(1200)
 
         # Live Enemy Inspector (pause right on selection so Wave 1 Ash isn't 1-shot before screenshot)
@@ -344,7 +349,8 @@ def desktop(URL, errors):
 
         # Continue combat for beams/flames/particles, then screenshot DPS tab
         page.wait_for_timeout(1400)
-        page.click('[data-testid="tab-stats"]')
+        page.click('[data-testid="btn-pause"]')
+        page.click('[data-testid="btn-stats"]')
         page.wait_for_selector('[data-testid="dps-meter"]')
         page.wait_for_timeout(100)
         page.screenshot(path=f"{OUT}/04_desktop_combat.png")
@@ -367,8 +373,8 @@ def desktop(URL, errors):
         assert st["relics"] == 1, f"Expected 1 relic: {st}"
         assert st["dmg"] > 0, f"Expected positive combat damage: {st}"
 
-        # Pause & Save Match, reload, verify Continue restores towers, ascended rank & relics
-        page.click('[data-testid="btn-pause"]')
+        # Save from the pause menu, reload, verify Continue restores towers, ascended rank & relics
+        page.click('[data-testid="btn-close-reader"]')
         page.wait_for_selector('[data-testid="pause-menu"]')
         page.click('[data-testid="btn-save-match"]')
         page.reload(wait_until="networkidle")
@@ -402,9 +408,9 @@ def desktop(URL, errors):
             ];
         }""")
         assert all(amber_placed), f"Amber bridge towers failed: {amber_placed}"
-        page.click('[data-testid="btn-speed"]')
-        page.click('[data-testid="btn-speed"]')
         page.click('[data-testid="btn-send-wave"]')
+        page.click('[data-testid="btn-speed"]')
+        page.click('[data-testid="btn-speed"]')
         page.wait_for_timeout(900)
         page.screenshot(path=f"{OUT}/10_biome_amber_bridge.png")
 
@@ -432,8 +438,8 @@ def desktop(URL, errors):
             const r3 = ts.placeTower(s, 'artillery', 480, 175, sm);
             if (r3.ok) { for (let i = 0; i < 3; i++) ts.upgradeTower(s, r3.tower, 0, sm); }
         }""")
-        page.click('[data-testid="btn-speed"]')
         page.click('[data-testid="btn-send-wave"]')
+        page.click('[data-testid="btn-speed"]')
         page.wait_for_timeout(2200)
         page.screenshot(path=f"{OUT}/11_boss_hero_models.png")
         ctx.close()
@@ -499,11 +505,15 @@ def phone(URL, errors, side):
         page.wait_for_selector('[data-testid="shop-tower-marksman"]')
         page.wait_for_timeout(300)
         assert page.evaluate("() => window.__SUNFORGE__.getBackdrop().state === null"), "The menu battle must stop during a match"
-        home = page.locator("#btnHome").bounding_box()
-        assert (home["x"] if side == "land" else home["y"]) >= 38, f"Home button sits under the punch-hole: {home}"
+        edge = page.locator("[data-testid=btn-map-mech]" if side == "land" else "#hudLives").first.bounding_box()
+        assert (edge["x"] if side == "land" else edge["y"]) >= 38, f"Controls sit under the punch-hole: {edge}"
         guard = [float(v) for v in calls("guardEdges")[-1][0].split(",")]
         shop = page.locator("#sidebarBody").bounding_box()
         assert abs(guard[0] - shop["x"]) < 2 and abs(guard[1] - shop["y"]) < 2, f"Edge guard {guard} does not match the shop {shop}"
+
+        if side == "port":
+            over = page.evaluate("() => { const s = document.querySelector('#sidebarBody'); return s.scrollHeight - s.clientHeight; }")
+            assert over <= 0, f"Upright, the whole shop must fit, or a quick drag scrolls it instead: {over} px too tall"
 
         # Drag a tower from the shop: it floats above the finger, and letting go builds it once
         spot = page.evaluate("() => { const q = window.__SUNFORGE__.findSmartSpot('marksman'); return [q.x, q.y]; }")
@@ -533,13 +543,23 @@ def phone(URL, errors, side):
         page.tap('[data-testid="btn-drop"]')
         page.wait_for_selector('[data-testid="tower-inspector"]')
         page.evaluate("() => { window.__SUNFORGE__.getState().gold = 5000; }")
+        page.tap('[data-testid="btn-close-panel"]')
+        page.wait_for_timeout(250)
         c = page.locator("#gameCanvas").bounding_box()
         page.touchscreen.tap(c["x"] + spot[0] / 960 * c["width"], c["y"] + spot[1] / 600 * c["height"])
-        page.wait_for_selector('[data-testid="upg-path-0"]:not([disabled])')
-        page.tap('[data-testid="upg-path-0"]')
+        # A new player's tower first needs XP; opening the upgrade spends it, and only then gold buys the tier
+        page.wait_for_selector('[data-testid="upg-path-0"][disabled]')
+        page.evaluate("() => { window.__SUNFORGE__.getProfile().towerXp.marksman = 25; }")
+        page.tap('[data-testid="upg-path-0"][data-act="open"]')
+        page.tap('[data-testid="upg-path-0"][data-act="upgrade"]')
         page.wait_for_function("() => window.__SUNFORGE__.getState().towers[0].tiers[0] === 1")
+        assert page.evaluate("() => window.__SUNFORGE__.getProfile().towerXp.marksman") == 5, "Opening tier 1 costs 20 XP"
         assert not (bad := page.evaluate(THUMBS, "#hudRoot")), f"Inspector buttons too small: {bad}"
-        page.tap('[data-testid="tab-build"]')
+        page.tap('[data-testid="btn-details"]')
+        page.wait_for_timeout(120)
+        assert not (bad := page.evaluate(THUMBS, "#hudRoot")), f"Details buttons too small: {bad}"
+        assert page.evaluate("() => window.__onAndroidBack()") is True and not state("s.paused"), "Back must close the upgrades first"
+        page.wait_for_selector("#unitPanel:not(.open)", state="hidden")
         page.wait_for_timeout(120)
         assert not (bad := page.evaluate(THUMBS, "#hudRoot")), f"Shop buttons too small: {bad}"
 
@@ -683,7 +703,7 @@ def battles(URL, errors, side, first):
             page.screenshot(path=f"{OUT}/20_{side}_{n + 1:02d}_{MAP_IDS[n]}.png")
             assert not (bad := page.evaluate(LAYOUT)), f"{where} layout: {bad}"
             assert not (bad := page.evaluate(AFTERMATH)), f"{where}: {bad}"
-            page.click("#btnHome")
+            page.click('[data-testid="btn-pause"]')
             page.click("#pzQuit")
             page.wait_for_selector('[data-testid="btn-play"]')
         browser.close()

@@ -7,18 +7,18 @@ import { HERO_ORDER } from './heroes.js';
 export const GAME_MODES = [
   {
     id: 'standard', name: 'Standard', badge: 'STD',
-    targetWave: 40, startGold: 720, lives: 120, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 1.0,
-    starCores: 25, desc: 'Hold out for 40 waves. Bosses come on waves 20 and 40.'
+    targetWave: 40, startGold: 650, lives: 150, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 1.0,
+    starCores: 25, desc: 'Hold out for 40 rounds. Bosses come on rounds 20 and 40.'
   },
   {
     id: 'hard', name: 'Hard', badge: 'HRD',
-    targetWave: 60, startGold: 640, lives: 75, costMult: 1.12, hpMult: 1.25, speedMult: 1.12, rewardMult: 0.90,
-    starCores: 45, desc: '60 waves of tougher enemies. Towers cost 12% more and kills pay less.'
+    targetWave: 60, startGold: 650, lives: 100, costMult: 1.12, hpMult: 1.25, speedMult: 1.12, rewardMult: 0.90,
+    starCores: 45, desc: '60 rounds of tougher enemies. Towers cost 12% more and kills pay less.'
   },
   {
     id: 'endless', name: 'Endless', badge: '∞',
     targetWave: 9999, startGold: 850, lives: 150, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 1.05,
-    starCores: 60, desc: 'No last wave. See how far you get past 100.'
+    starCores: 60, desc: 'No last round. See how far you get past 100.'
   },
   {
     id: 'boss_rush', name: 'Boss Rush', badge: 'BR',
@@ -33,7 +33,7 @@ export const GAME_MODES = [
   {
     id: 'randomized', name: 'Randomized', badge: 'RND',
     targetWave: 40, startGold: 820, lives: 110, costMult: 1.0, hpMult: 1.08, speedMult: 1.04, rewardMult: 1.1,
-    randomized: true, starCores: 48, desc: 'Every wave is drawn at random, and upgrade prices shift by up to 15%.'
+    randomized: true, starCores: 48, desc: 'Every round is drawn at random, and upgrade prices shift by up to 15%.'
   },
   {
     id: 'survival', name: 'Survival', badge: 'SRV',
@@ -44,7 +44,7 @@ export const GAME_MODES = [
     id: 'spec_ops', name: 'Special Ops', badge: 'OPS',
     targetWave: 40, startGold: 1100, lives: 80, costMult: 1.0, hpMult: 1.22, speedMult: 1.10, rewardMult: 1.15,
     stealthBoost: true, shieldBoost: true, noRefinery: true, starCores: 62,
-    desc: 'More stealth and shields than usual, and no Refinery.'
+    desc: 'More stealth and shields than usual, and no Banker Pig.'
   }
 ];
 

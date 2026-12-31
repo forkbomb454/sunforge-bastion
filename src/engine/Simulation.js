@@ -1,11 +1,12 @@
 // Advances a match one fixed step at a time. Also map devices, achievements and rewards.
 
 import { WORLD, ECONOMY } from '../config/balance.js';
-import { ACHIEVEMENT_DEFS } from '../data/progression.js';
+import { ACHIEVEMENT_DEFS, TOWER_LEVELS } from '../data/progression.js';
 import { getTalentBonus, hasRelic, offerRelicDraft } from './GameState.js';
 import { buildWaveQueue } from './WaveDirector.js';
 import { SpatialGrid, spawnEnemy, updateEnemies, damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact, triggerShake, evaluateSynergies } from './CombatSystem.js';
-import { updateTowers, updateProjectiles, updatePools, updateMines, updateSummons, updateIngots, processWaveEconomy } from './TowerSystem.js';
+import { updateTowers, updateIngots, processWaveEconomy } from './TowerSystem.js';
+import { updateProjectiles, updateStrikes, updatePools, updateMines, updateSummons } from './Weapons.js';
 import { updateHero, grantHeroXP } from './HeroSystem.js';
 import { updateBosses } from './BossSystem.js';
 
@@ -183,6 +184,7 @@ export class Simulation {
     updateTowers(s, dt, this.grid, this.saveMgr);
     updateHero(s, dt, this.grid, this.saveMgr);
     updateProjectiles(s, dt, this.grid, this.saveMgr);
+    updateStrikes(s, dt, this.grid, this.saveMgr);
     updatePools(s, dt, this.grid, this.saveMgr);
     updateMines(s, dt, this.grid, this.saveMgr);
     updateSummons(s, dt, this.grid, this.saveMgr);
@@ -195,6 +197,7 @@ export class Simulation {
     if (s.waveActive && s.spawnQueue.length === 0 && s.enemies.length === 0 && !s.gameOver) {
       s.waveActive = false;
       processWaveEconomy(s, this.saveMgr);
+      this.awardRound();
       grantHeroXP(s, 75 + s.wave * 18, this.saveMgr);
       evaluateSynergies(s, this.saveMgr);
       if (s.wave === 3 || (s.wave >= 10 && s.wave % 10 === 0)) {
@@ -234,7 +237,7 @@ export class Simulation {
     const s = this.state;
     if (s.gameOver) {
       if (s.screenShake > 0) s.screenShake = Math.max(0, s.screenShake - dt * 14);
-      s.projectiles.length = 0; // nothing hangs in mid-air behind the result
+      s.projectiles.length = s.strikes.length = 0; // nothing hangs in mid-air behind the result
     }
     for (let i = s.beams.length - 1; i >= 0; i--) {
       s.beams[i].life -= dt;
@@ -265,6 +268,34 @@ export class Simulation {
         if (pt.life <= 0) s.particles.splice(i, 1);
       }
     }
+  }
+
+  /** Every cleared round pays player XP, and tower XP shared by what was spent on each kind of tower. */
+  awardRound() {
+    const s = this.state, mgr = this.saveMgr;
+    if (!mgr?.addTowerXP) return;
+    const spent = {};
+    let total = 0;
+    for (const t of s.towers) { const v = Math.max(1, t.invested || 0); spent[t.defId] = (spent[t.defId] || 0) + v; total += v; }
+    const pool = 30 + s.wave * 8;
+    for (const [id, v] of Object.entries(spent)) {
+      const xp = Math.round(pool * v / total);
+      mgr.addTowerXP(id, xp);
+      s.towerXpEarned[id] = (s.towerXpEarned[id] || 0) + xp;
+    }
+    this.awardXP(20 + s.wave * 3);
+  }
+
+  awardXP(amount) {
+    const s = this.state, p = this.saveMgr.profile, before = p.level;
+    this.saveMgr.addAccountXP(amount); // also saves the tower XP above
+    s.xpEarned += amount;
+    if (p.level === before) return;
+    const towers = Object.keys(TOWER_LEVELS).filter(id => TOWER_LEVELS[id] > before && TOWER_LEVELS[id] <= p.level && !p.unlockedTowers.includes(id));
+    p.unlockedTowers.push(...towers);
+    this.saveMgr.saveProfile();
+    s.newTowers.push(...towers);
+    s.events.push({ type: 'player_level', level: p.level, towers });
   }
 
   checkAchievements() {
@@ -325,7 +356,7 @@ export class Simulation {
     if (!this.saveMgr) return;
     const s = this.state;
     const coreTalent = 1 + getTalentBonus(this.saveMgr.profile, 'tac_cores') * 0.15;
-    let xpGain = s.wave * 22 + Math.round(s.kills * 0.35);
+    let xpGain = s.victory ? 400 : 0; // on top of what each round already paid
     let cores = s.victory ? Math.round(s.mode.starCores * coreTalent) : Math.floor(s.wave * 0.6);
 
     if (s.victory && s.challengeKey && !this.saveMgr.profile.completedChallenges[s.challengeKey]) {
@@ -335,7 +366,7 @@ export class Simulation {
     }
 
     this.saveMgr.addStarCores(cores);
-    this.saveMgr.addAccountXP(xpGain);
+    if (xpGain) this.awardXP(xpGain);
     this.saveMgr.recordMatch({
       victory: s.victory,
       mapId: s.mapId,
@@ -350,7 +381,7 @@ export class Simulation {
       bossesDefeated: s.bossesDefeated
     });
     this.checkAchievements();
-    s.endRewards = { xp: xpGain, starCores: cores };
+    s.endRewards = { xp: s.xpEarned, starCores: cores };
     if (s.victory) this.saveMgr.clearSavedMatch();
   }
 

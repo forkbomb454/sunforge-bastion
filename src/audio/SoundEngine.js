@@ -164,6 +164,9 @@ export class SoundEngine {
       case 'crack': this.play('crack', 0.34, { rate: ev.mat === 'cryo' ? 1.3 : 0.9 + ev.stage * 0.12, x: ev.x, gap: 55 }); break;
       case 'impact': this.play(ev.kind === 'cryo' ? 'ice' : ev.kind === 'arcane' ? 'splat' : ev.kind === 'voltaic' ? 'zap' : 'boom', ev.kind === 'boom' ? 0.36 : 0.26, { rate: Math.max(0.75, Math.min(1.5, 1.7 - ev.r * 0.009)) + Math.random() * 0.1, x: ev.x, gap: 95, key: `hit:${ev.kind}` }); break;
       case 'explosion': this.play('boom', 0.6, { x: ev.x }); break;
+      case 'special': this.play('slam', 0.26, { x: ev.x, rate: 1.25, gap: 160 }); break;
+      case 'signature': this.play('ability', 0.3, { x: ev.x, rate: 1.2, gap: 220 }); break;
+      case 'tonic': this.play('splat', 0.22, { x: ev.x, rate: 1.35, gap: 200 }); break;
       case 'jam': this.play('jam', 0.34, { x: ev.x, gap: 300 }); break;
       case 'place': this.play('place', 0.7, { x: ev.x }); break;
       case 'upgrade': this.play('upgrade', 0.55, { rate: 0.9 + (ev.tier || 1) * 0.055 }); if (ev.tier >= 5) this.play('ascend', 0.42, { rate: 1.12 }); break;

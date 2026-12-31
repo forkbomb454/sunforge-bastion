@@ -81,7 +81,7 @@ export const MAPS = [
       { id: 'qs_boulder2', x: 485, y: 485, r: 24, cost: 175, salvageGold: 130, label: 'Basalt Slab' }
     ],
     trees: [{ x: 75, y: 65, r: 20 }, { x: 890, y: 65, r: 22 }, { x: 75, y: 545, r: 22 }],
-    mechanic: { id: 'quarry_gate', name: 'Switch Gate', cd: 10, desc: 'Throws the track switch and briefly stuns enemies near it.' }
+    mechanic: { id: 'quarry_gate', name: 'Switch Gate', cd: 10, desc: 'Throws the track switch to the next lane and stuns every enemy for 1s.' }
   },
   {
     id: 'frost_canyon', name: 'Frostspine Canyon', tier: 'Intermediate', biome: 'alpine', weather: 'snow',
@@ -116,7 +116,7 @@ export const MAPS = [
       { id: 'cp_gear2', x: 875, y: 215, r: 24, cost: 190, salvageGold: 155, label: 'Brass Crate' }
     ],
     trees: [{ x: 72, y: 80, r: 20 }, { x: 895, y: 80, r: 20 }, { x: 75, y: 525, r: 20 }],
-    mechanic: { id: 'steam_vent', name: 'Steam Surge', cd: 30, desc: 'Vents hot steam that strips shields and burns whatever is near.' }
+    mechanic: { id: 'steam_vent', name: 'Steam Surge', cd: 30, desc: 'Vents hot steam that takes 60% off every shield and burns every enemy.' }
   },
 
   // ================= ADVANCED (3) =================
@@ -224,7 +224,7 @@ export const MAPS = [
       { id: 'ce_ob2', x: 855, y: 295, r: 22, cost: 280, salvageGold: 240, label: 'Moon Pillar' }
     ],
     trees: [],
-    mechanic: { id: 'eclipse_rewind', name: 'Chrono Pulse', cd: 40, desc: 'Sends enemies back the way they came and makes towers 30% faster for 5s. Bosses are not moved.' }
+    mechanic: { id: 'eclipse_rewind', name: 'Chrono Pulse', cd: 40, desc: 'Sends enemies back the way they came and makes towers 50% faster for 5s. Bosses are not moved.' }
   }
 ];
 

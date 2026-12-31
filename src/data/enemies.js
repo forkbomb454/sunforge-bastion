@@ -24,7 +24,7 @@ export const ENEMY_DEFS = {
     id: 'glimmer', name: 'Ward Mote', tier: 1, tag: 'shielded',
     hp: 6, speed: 70, armor: 0, shield: 24, reward: 3, lives: 2, radius: 11,
     splitInto: ['dartling'], color: '#318ba8', accent: '#a8f0ff', resistances: {},
-    desc: 'Mostly shield, and the shield grows back. Tesla makes short work of it.'
+    desc: 'Mostly shield, and the shield grows back. The Storm Sheep makes short work of it.'
   },
   mossling: {
     id: 'mossling', name: 'Blight Spore', tier: 1, tag: 'regen',
@@ -88,13 +88,13 @@ export const ENEMY_DEFS = {
     id: 'emp_saboteur', name: 'EMP Saboteur', tier: 3, tag: 'disruptor',
     hp: 118, speed: 72, armor: 4, shield: 70, reward: 14, lives: 4, radius: 13, disruptCd: 5.2, disruptDur: 2.8, disruptRange: 135,
     splitInto: ['dartling', 'dartling'], color: '#4b5a86', accent: '#f5b82e', resistances: { voltaic: 0.5 },
-    desc: 'Jams towers near it. A Field Medic clears the jam.'
+    desc: 'Jams towers near it. The Medic Dog clears the jam.'
   },
   frost_howler: {
     id: 'frost_howler', name: 'Frost-Howler', tier: 3, tag: 'disruptor',
     hp: 119, speed: 66, armor: 3, shield: 40, reward: 16, lives: 4, radius: 14, disruptCd: 6.0, disruptDur: 2.4, disruptRange: 120,
     splitInto: ['glimmer'], color: '#3f8fd4', accent: '#a8e6ff', resistances: { cryo: 0.25 },
-    desc: 'Its cold breath jams towers nearby. Cold damage hardly hurts it.'
+    desc: 'Its cold breath slows towers nearby. Cold damage hardly hurts it.'
   },
   siphon_priest: {
     id: 'siphon_priest', name: 'Siphon Priest', tier: 3, tag: 'disruptor',
@@ -177,7 +177,7 @@ export const ENEMY_DEFS = {
     hp: 2600, speed: 64, armor: 18, shield: 1100, reward: 240, lives: 30, radius: 26, stealth: true, flying: true,
     splitInto: ['aether_valkyrie', 'phase_blink', 'phase_blink'],
     color: '#6a3cc0', accent: '#42f5d4', resistances: { thermal: 0.5, cryo: 0.5 },
-    desc: 'Hidden, flying and heavily shielded. Bring Tesla and someone who sees stealth.'
+    desc: 'Hidden, flying and heavily shielded. Bring the Storm Sheep and someone who sees stealth.'
   }
 };
 
