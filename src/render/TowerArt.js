@@ -2,8 +2,9 @@
 // A unit is a few cached pictures (stand, back, tail, body, weapon, head). It never tips over: it mirrors to face
 // its target, and only the weapon turns.
 
-import { sprite, cutout, blit, star, glow, ink, alpha, shade, gem, OUTLINE } from './SpriteKit.js';
+import { sprite, cutout, blit, star, glow, ink, shade, gem, OUTLINE } from './SpriteKit.js';
 import { FACES, TAILS, drawBody, drawLids, E, R, starPath, paint, mark, line, cord, both, CREAM, WHITE, GOLD, STEEL, DARK, ORANGE } from './AnimalArt.js';
+import { muzzlePicture } from './AttackArt.js';
 import { HATS, BACKS, GUNS, TIPS, dress } from './AnimalGear.js';
 
 const WOOD = '#b07a45', TAU = Math.PI * 2;
@@ -131,10 +132,13 @@ const RED2 = '#d8452f';
 const both2 = (g, fn) => { fn(-1); fn(1); };
 
 // ---------- Moving parts ----------
-function muzzleFlash(g, x, color, k) {
-  g.save(); g.translate(x, 0); g.scale(k, k);
-  blit(g, sprite(`muzzle:${color}`, 15, (q) => { star(q, 7, 14, 5); q.fillStyle = alpha(color, 0.85); q.fill(); star(q, 7, 9, 3.5, 0.3); q.fillStyle = '#fffbe2'; q.fill(); }));
-  g.restore();
+/** The animal's own flash at the tip of its weapon. left: 1 at the shot, 0 when it is over. */
+function muzzleFlash(g, x, style, k, left) {
+  const pic = style && muzzlePicture(style);
+  if (!pic) return;
+  g.save(); g.translate(x, 0); g.globalAlpha *= 0.55 + left * 0.45;
+  if (style.asc) blit(g, sprite('muz:crown', 15, (q) => { star(q, 10, 14, 6); q.fillStyle = '#ffd75a'; q.fill(); }), k * 1.1);
+  blit(g, pic, k * (1.12 - left * 0.3)); g.restore();
 }
 
 /** Slow, heavy weapons visibly gather power before each shot: light swells at the tip and sparks are drawn into it. */
@@ -203,7 +207,7 @@ export function drawPlane(g, o) {
   blit(g, cutout(`plane:${sig}`, 36, (q) => paintPlane(q, c)));
   if (!o.parked) { // propeller
     g.globalAlpha *= 0.55; g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(21, 0, 1.8, 9 + Math.sin(o.time * 50) * 2, 0, 0, TAU); g.fill();
-    if ((o.muzzleFlash || 0) > 0) { g.globalAlpha = 1; muzzleFlash(g, 24, o.muzzleColor || c.trim, 0.8 + c.top * 0.08); }
+    if ((o.muzzleFlash || 0) > 0) { g.globalAlpha = 1; muzzleFlash(g, 24, o.style, 0.86 + c.top * 0.05, o.muzzleFlash / 0.09); }
   } else line(g, 'M21,-8 L21,8', DARK, 2.4);
   g.restore();
   g.scale(left ? -0.8 : 0.8, 0.8); g.translate(0, -6);
@@ -216,7 +220,7 @@ export function drawPlane(g, o) {
 
 /**
  * padR keeps the stand near the unit's true footprint while the animal is drawn larger on small screens.
- * @param o { defId, color, accent, r, padR, angle, tiers, ascended, isHero, level, time, recoil, charge, muzzleFlash, seed, muzzleColor, flight }
+ * @param o { defId, color, accent, r, padR, angle, tiers, ascended, isHero, level, time, recoil, charge, muzzleFlash, seed, style, flight }
  */
 export function drawWarden(g, o) {
   const { defId, r } = o, time = o.time || 0, accent = o.accent || '#ffe169';
@@ -306,8 +310,8 @@ export function drawWarden(g, o) {
     }
     if (hold === 'aim' || boat) {
       const tip = boat ? 19 + t[1] * 1.7 : TIPS[gunId]?.(t, top) ?? 20;
-      if (charge > 0.2) gather(g, tip, o.muzzleColor || accent, (charge - 0.2) / 0.8, top, time + seed * 0.37);
-      if ((o.muzzleFlash || 0) > 0) muzzleFlash(g, tip, o.muzzleColor || accent, 0.6 + top * 0.08);
+      if (charge > 0.2) gather(g, tip, o.style?.c || accent, (charge - 0.2) / 0.8, top, time + seed * 0.37);
+      if ((o.muzzleFlash || 0) > 0) muzzleFlash(g, tip, o.style, 0.66 + top * 0.05, o.muzzleFlash / 0.09);
     }
     g.restore();
   };
