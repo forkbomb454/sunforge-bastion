@@ -17,9 +17,10 @@ import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy, jamTower } fro
 import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, sellTower, getSellRefund, canAscendTower, ascendTower, findSmartPlacementSpot, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon, towerAvailability, getWaveIncome, processWaveEconomy, ABILITY_META } from '../src/engine/TowerSystem.js';
 import { deployHero, grantHeroXP, triggerHeroAbility, rebuildHeroStats } from '../src/engine/HeroSystem.js';
 import { getActiveBossHUD } from '../src/engine/BossSystem.js';
-import { isPointInWater, nearestTrackPoint } from '../src/engine/PathSystem.js';
+import { isPointInWater, nearestTrackPoint, posAtDist } from '../src/engine/PathSystem.js';
 import { buildWaveQueue, getWavePreview } from '../src/engine/WaveDirector.js';
 import { SCENES } from '../src/render/Backdrop.js';
+import { LANDMARKS } from '../src/render/Scenery.js';
 import { RECIPES, renderRecipe } from '../src/audio/synth.js';
 import { glyph } from '../src/ui/Glyphs.js';
 import { Haptics, HAPTIC_CUES } from '../src/ui/Haptics.js';
@@ -339,6 +340,76 @@ check('All 12 maps, mechanics, obstacles & all 8 modes + Daily/Weekly', () => {
     assert.ok(pv.length >= 1, `${md.id} preview empty`);
   }
   assert.ok(getDailyChallenge().mapId && getWeeklyChallenge().mapId);
+});
+
+// ---------- Featured maps ----------
+const FEATURED = MAPS.filter(m => m.featured);
+/** As many units as fit side by side, tried on a fine grid with the game's own rules. */
+function fitUnits(st, id, near = Infinity) {
+  let n = 0;
+  st.gold = 1e9;
+  for (let y = 24; y <= 576; y += 8) for (let x = 24; x <= 936; x += 8) if (nearestTrackPoint(st.geom, x, y).d < near && canPlaceUnit(st, id, x, y).ok && placeTower(st, id, x, y, null).ok) n++;
+  return n;
+}
+
+check('Featured maps: six settings, honest building room, clear pads, boats and road lengths', () => {
+  assert.deepEqual(FEATURED.map(m => m.tier).sort(), ['Advanced', 'Beginner', 'Beginner', 'Expert', 'Intermediate', 'Intermediate']);
+  assert.equal(new Set(FEATURED.map(m => m.biome)).size, 6, 'Each featured map has a setting of its own');
+  // Road length the rounds are balanced on (version 3.3.0). A lane may differ by 10%.
+  const LENGTHS = { sunlit_gate: [3114], amber_bridge: [3044], frost_canyon: [2799], clockwork_plaza: [2769], obsidian_caldera: [3224], tri_bastion: [1199, 1009, 1174] };
+  for (const m of FEATURED) {
+    const fresh = () => createMatchState({ mapId: m.id, modeId: 'standard', heroId: 'vance' }, null), st = fresh(), half = m.trackWidth / 2;
+    st.geom.lanes.forEach((l, i) => {
+      assert.ok(Math.abs(l.total / LENGTHS[m.id][i] - 1) <= 0.1, `${m.id} lane ${i} is ${Math.round(l.total)} long, was ${LENGTHS[m.id][i]}`);
+      assert.ok([-24, 985].includes(l.start.x) && [-24, 985].includes(l.end.x), `${m.id}: the road must start and end outside the field`);
+      for (let k = 1; k < l.segs.length; k++) { const a = l.segs[k - 1], b = l.segs[k], c = (a.dx * b.dx + a.dy * b.dy) / (a.len * b.len); assert.ok(c > Math.cos(0.36), `${m.id}: a bend at ${b.a.x},${b.a.y} is not smooth`); }
+      for (let d = 30; d < l.total - 30; d += 10) { const p = posAtDist(st.geom, i, d); assert.ok(p.x > -24 && p.x < 985 && p.y - half > 128 && p.y < 600 - half - 20, `${m.id}: the road leaves the field or runs under the boss bar at ${p.x},${p.y}`); }
+    });
+    assert.ok(fitUnits(st, 'marksman', 135) >= 40, `${m.id}: too few spots near the road`);
+    if (m.water && !m.water.lava) assert.ok(fitUnits(fresh(), 'gunboat') >= 4, `${m.id}: the water must hold 4 boats`);
+    for (const p of m.elevatedPads) {
+      const r = canPlaceUnit(fresh(), 'artillery', p.x, p.y);
+      assert.ok(r.ok && r.elevated, `${m.id}: high ground at ${p.x},${p.y} is not usable: ${r.reason}`);
+      const q = nearestTrackPoint(st.geom, p.x, p.y).d;
+      assert.ok(q >= half + p.r && q < 110, `${m.id}: high ground at ${p.x},${p.y} is ${Math.round(q)} from the road`);
+    }
+    const things = [...m.obstacles, ...m.trees];
+    for (const o of things) {
+      assert.ok(nearestTrackPoint(st.geom, o.x, o.y).d >= half + o.r - (o.kind ? 4 : 1), `${m.id}: ${o.label || 'a tree'} at ${o.x},${o.y} stands on the road`);
+      assert.ok(m.elevatedPads.every(p => Math.hypot(p.x - o.x, p.y - o.y) >= p.r + o.r), `${m.id}: ${o.label || 'a tree'} at ${o.x},${o.y} covers high ground`);
+      if (o.kind) assert.ok(LANDMARKS.includes(o.kind) && o.label, `${m.id}: unknown landmark ${o.kind}`);
+    }
+    for (const o of m.obstacles) assert.ok(!isPointInWater(m, o.x, o.y, -o.r) && m.trees.every(t => Math.hypot(t.x - o.x, t.y - o.y) > t.r + o.r), `${m.id}: ${o.id} is not clear of water and trees`);
+  }
+});
+
+check('Featured maps: walkers keep to the road, pushed-back walkers and flyers behave, units on a moved road still load', () => {
+  for (const m of FEATURED) {
+    const save = new SaveManager(); save.resetProfile(); save.profile.settings.unlockAll = true;
+    let st = createMatchState({ mapId: m.id, modeId: 'standard', heroId: 'vance', seed: 'road' }, save), sim = new Simulation(st, save);
+    st.lives = st.maxLives = 1e6;
+    st.geom.lanes.forEach((l, i) => { for (let k = 0; k < 8; k++) spawnEnemy(st, k % 4 === 3 ? 'wisp_air' : 'skitter', i, false, 30 + k * l.total / 10); });
+    for (const e of st.enemies) { e.hp = e.maxHp = 1e8; if (!e.flying) e.speed = 150; }
+    st.waveActive = true; st.spawnQueue = [{ id: 'skitter', laneIdx: 0, delay: 1e9 }]; st.spawnTimer = 1e9;
+    for (let i = 0; i < 900; i++) {
+      if (i % 150 === 75) for (const e of st.enemies) if (!e.dead) e.dist = Math.max(0, e.dist - 95); // a gust
+      sim.step(1 / 60);
+      for (const e of st.enemies) {
+        if (e.dead) continue;
+        assert.ok(Number.isFinite(e.x) && Number.isFinite(e.y), `${m.id}: ${e.defId} lost its place`);
+        if (!e.flying) assert.ok(nearestTrackPoint(st.geom, e.x, e.y).d < m.trackWidth / 2, `${m.id}: a walker left the road at ${Math.round(e.x)},${Math.round(e.y)}`);
+      }
+    }
+    // A match saved before the road moved can have units standing on it
+    st = createMatchState({ mapId: m.id, modeId: 'standard', heroId: 'vance', seed: 'moved' }, save); st.gold = 1e7;
+    for (const id of ['marksman', 'cryomancer', 'artillery', 'sniper', 'refinery']) { const q = findSmartPlacementSpot(st, id); assert.ok(placeTower(st, id, q.x, q.y, save).ok); }
+    const snap = JSON.parse(JSON.stringify(serializeState(st)));
+    snap.towers.forEach((t, i) => Object.assign(t, posAtDist(st.geom, 0, 300 + i * 150)));
+    st = deserializeState(snap, save, rebuildTowerStats, rebuildHeroStats); sim = new Simulation(st, save);
+    assert.equal(st.towers.length, 5, `${m.id}: a saved tower was lost`);
+    sim.startNextWave(); for (let i = 0; i < 1200; i++) sim.step(1 / 60);
+    for (const t of [...st.towers]) assert.ok(sellTower(st, t, save).ok, `${m.id}: a tower on the road cannot be sold`);
+  }
 });
 
 // 7. Damage types, armor, shield, voltaic bonus, poison suppression, synergies, Save/Load
