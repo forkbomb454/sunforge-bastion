@@ -14,7 +14,7 @@
 | Config | `src/config/{balance,i18n}.js` | Damage type matrix, flat armor/shield math, status stacking and push-back rules, economy/XP tables, offline bilingual (`EN / عربي`) labels and dialog dictionary |
 | Data | `src/data/{towers,heroes,enemies,bosses,maps,modes,progression}.js` | 18 towers (270 upgrades, 10 synergies), 12 Bastion Relics, 8 heroes (Lv 1–20), 28 enemies with their inner layers, 5 multi-phase bosses, 12 maps, 8 modes + Daily/Weekly, 30 talents, 26 achievements |
 | Storage | `src/storage/SaveManager.js` | Versioned `localStorage` persistence, profile XP/level, Star-Cores, unlocks, talents, match history, settings, mid-match JSON save/load (incl. Relics, open Relic offers & Ascendancy) |
-| Engine | `src/engine/{GameState,PathSystem,WaveDirector,CombatSystem,TowerSystem,HeroSystem,BossSystem,Simulation}.js` | Pure deterministic simulation at 60 steps/s: layered enemies with overkill carry-over, Ascendancy, smart placement, Relics. It only *describes* effects (`fx`, `particles`, `events`); drawing, sound and vibration read them |
+| Engine | `src/engine/{GameState,PathSystem,WaveDirector,CombatSystem,TowerSystem,HeroSystem,BossSystem,Simulation}.js` | Simulation without any drawing code, 60 fixed steps per second: layered enemies with overkill carry-over, Ascendancy, smart placement, Relics. It only *describes* effects (`fx`, `particles`, `events`); drawing, sound and vibration read them |
 | Render | `src/render/Stage.js` | One battlefield view: sharp backing store with a pixel budget, interpolation between simulation steps, camera shake without edge smearing, automatic detail governor |
 | | `src/render/{SpriteKit,TowerArt,EnemyArt,BossArt}.js` | Code-drawn sprites baked once per look at 2.5 px/unit and reused: 18 crews × tiers × paths, heroes, 28 enemies, 5 bosses with 3 phases |
 | | `src/render/{TerrainRenderer,UnitRenderer,EffectsRenderer}.js` | 12 baked biomes with living light, weather, water, lava and machinery; units with recoil, charge-up and layer bursts; elemental impacts, trails, beams, damage numbers, placement preview |
@@ -47,7 +47,8 @@ The app calls `__onAndroidPause` (saves and pauses), `__onAndroidResume` and `__
 - **Layers**: `splitInto` lists what a shell releases. Released layers move 12% faster and carry 22% more health than the same enemy arriving alone; overkill damage carries through the stack. `getLayerTotals(id)` sums a whole stack, and the systems test pins those totals so new layers never change the balance by accident.
 - **One blast, one hit**: abilities and death blasts strike the enemies present at that moment, not the layers they set free (overkill still carries over).
 - **Push-back** spends an enemy's *footing* (170 units), which returns at half its walking pace. Strong shoves land in full, but no crew can pin a wave at the gate for ever.
-- **Hit-stop and slow motion** scale accumulated time in the main loop; the simulation always advances in fixed steps, so results stay deterministic.
+- **Hit-stop and slow motion** scale accumulated time in the main loop; the simulation always advances in fixed steps, so the screen's frame rate never changes how a battle plays out.
+- **Floating labels** never print over each other: a new one takes the nearest free place and keeps it. Damage landing close together adds up into one growing number, and when that number reaches a smaller one, the smaller one goes.
 - **Accessibility**: reduced-motion preference switches off shake, slow motion and the moving menu; *Graphics & Effects* offers three levels and a governor lowers detail by itself when frames run long.
 
 ## 5. Development Phase Log
@@ -56,7 +57,7 @@ The app calls `__onAndroidPause` (saves and pauses), `__onAndroidResume` and `__
 - **Phase 9 (v3.1.0)**: layered enemies, new art and living maps, effects, sound, vibration, drag-to-place, phone layouts, 120 Hz, menu battle, safer saves — done.
 
 ### Verification (v3.1.0)
-- `node tests/verify_systems.mjs` — 16 suites. Besides content, upgrades, bosses, maps and saves it covers layer totals, overkill, push-back, mid-wave saves, sound recipes, vibration patterns, finger offset and the menu battles. Stress test: 500 enemies + 30 towers, limit 12 ms per tick.
-- `python3 tests/verify_browser_qa.py` — headless Chromium, 8 sections: the full desktop flow, Android 844×390 / 390×844, a OnePlus 15R sized phone (933×424 / 424×933 with punch-hole) driven by real touches through a stand-in for the app bridge, and battles on all 12 maps in both orientations that watch for blank or flickering frames, broken numbers, effects that never fade, overlapping controls and console errors.
+- `node tests/verify_systems.mjs` — 17 suites. Besides content, upgrades, bosses, maps and saves it covers layer totals, overkill, push-back, mid-wave saves, sound recipes, vibration patterns, finger offset and the menu battles. Stress test: 500 enemies + 30 towers, limit 12 ms per tick.
+- `python3 tests/verify_browser_qa.py` — headless Chromium, 8 sections: the full desktop flow, Android 844×390 / 390×844, a OnePlus 15R sized phone (933×424 / 424×933 with punch-hole) driven by real touches through a stand-in for the app bridge, and battles on all 12 maps in both orientations that watch for blank or flickering frames, labels printed over each other, broken numbers, effects that never fade, overlapping controls and console errors.
 - `bash tools/build_apk.sh` — builds and signs the APK and prints the signature check (v2 and v3 must be `true`).
 - Not covered by these checks: how it sounds and feels in the hand, and frame times on a physical phone.

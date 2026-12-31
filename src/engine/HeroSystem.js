@@ -103,10 +103,10 @@ export function grantHeroXP(state, amount, saveMgr) {
     rebuildHeroStats(state, h, saveMgr);
     addRing(state, h.x, h.y, 58, '#ffe169', 0.55);
     addFx(state, 'level', h.x, h.y, 42, '#ffe169', 0.9);
-    addFloatingText(state, h.x, h.y - 26, `LEVEL ${h.level}!`, '#ffe169', 15);
     state.events.push({ type: 'hero_level', level: h.level });
     leveled = true;
   }
+  if (leveled) addFloatingText(state, h.x, h.y - 26, `LEVEL ${h.level}!`, '#ffe169', 15);
   return leveled;
 }
 

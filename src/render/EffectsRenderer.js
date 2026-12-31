@@ -321,6 +321,43 @@ export function renderEffects(ctx, state, trailColor, view) {
 }
 
 // ---------- Overlay layer: tint, placement preview and combat text ----------
+/** Each label's place relative to its own track. Chosen once, so nothing ever hops; null means it made room for a bigger number. */
+const places = new WeakMap();
+
+/** Lays out the floating labels so that no two readable ones ever print over each other. */
+function layoutLabels(ctx, state, k) {
+  const top = 18 * k, solid = [], out = [], fresh = [];
+  const rank = f => f.dmg ?? 1e15; // words outrank numbers, big numbers outrank small ones
+  const free = (b, y) => solid.every(o => Math.abs(o.x - b.x) >= (o.w + b.w) / 2 || Math.abs(o.y - y) >= (o.h + b.h) / 2);
+  const show = (b, y) => { b.y = y; out.push(b); if (b.alpha > 0.4) solid.push(b); };
+
+  for (const f of [...state.floatingTexts].sort((a, b) => rank(b) - rank(a))) {
+    const place = places.get(f);
+    if (place === null) continue;
+    const t = 1 - f.life / f.maxLife, pop = t < 0.18 ? 0.7 + (t / 0.18) * 0.45 : 1.15 - Math.min(0.15, (t - 0.18) * 0.6);
+    const font = `900 ${(f.size * k * pop).toFixed(1)}px ${FONT}`;
+    ctx.font = font;
+    const half = ctx.measureText(f.text).width / 2 + 4;
+    const b = { f, font, alpha: Math.min(1, (1 - t) * 2.4), x: Math.max(half, Math.min(WORLD.WIDTH - half, f.x)), y: 0, w: (half * 2.3) / pop, h: f.size * k * 1.05 };
+    if (place === undefined) { fresh.push(b); continue; }
+    const y = Math.max(top, f.y + place);
+    if (f.dmg !== undefined && b.alpha > 0.4 && !free(b, y)) places.set(f, null);
+    else show(b, y);
+  }
+
+  // New labels take the nearest free height, low enough to finish rising before the top edge
+  for (const b of fresh) {
+    const f = b.f, highest = top - f.vy * f.life, wish = Math.max(highest, f.y), spots = [wish];
+    for (const o of solid) for (const side of [-1, 1]) spots.push(o.y + side * ((o.h + b.h) / 2 + 0.5));
+    const y = spots.filter(v => v >= highest && v <= WORLD.HEIGHT - b.h / 2 && free(b, v)).sort((p, q) => Math.abs(p - wish) - Math.abs(q - wish))[0];
+    const lost = y === undefined || Math.abs(y - wish) > 90;
+    if (lost && f.dmg !== undefined) { places.set(f, null); continue; }
+    places.set(f, (y ?? wish) - f.y);
+    show(b, y ?? wish);
+  }
+  return out;
+}
+
 export function renderOverlay(ctx, state, placement, view) {
   if (state.chronoFreezeTimer > 0) {
     ctx.save(); const a = Math.min(1, state.chronoFreezeTimer);
@@ -330,13 +367,10 @@ export function renderOverlay(ctx, state, placement, view) {
   if (placement?.active && placement.x >= 0 && placement.y >= 0) renderPlacement(ctx, state, placement, view);
 
   ctx.save(); ctx.textAlign = 'center'; ctx.lineJoin = 'round';
-  for (const f of state.floatingTexts) {
-    const t = 1 - f.life / f.maxLife, pop = t < 0.18 ? 0.7 + (t / 0.18) * 0.45 : 1.15 - Math.min(0.15, (t - 0.18) * 0.6);
-    ctx.globalAlpha = Math.min(1, (1 - t) * 2.4);
-    ctx.font = `900 ${(f.size * view.textK * pop).toFixed(1)}px ${FONT}`;
-    // Keep messages fully on the battlefield
-    const half = ctx.measureText(f.text).width / 2 + 4, x = Math.max(half, Math.min(WORLD.WIDTH - half, f.x)), y = Math.max(18 * view.textK, f.y);
-    ctx.lineWidth = 3.4 * view.textK; ctx.strokeStyle = OUTLINE; ctx.strokeText(f.text, x, y);
+  ctx.lineWidth = 3.4 * view.textK; ctx.strokeStyle = OUTLINE;
+  for (const { f, font, alpha, x, y } of layoutLabels(ctx, state, view.textK)) {
+    ctx.globalAlpha = alpha; ctx.font = font;
+    ctx.strokeText(f.text, x, y);
     ctx.fillStyle = f.color; ctx.fillText(f.text, x, y);
   }
   ctx.restore();

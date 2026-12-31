@@ -432,7 +432,9 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
   });
 
   if (res.immune || res.total <= 0) {
-    if (res.immune && Math.random() < 0.25) addFloatingText(state, enemy.x, enemy.y - 12, 'IMMUNE', '#9bb0c4', 10);
+    // Said once per spot: standing in flames would otherwise repeat it with every tick
+    const said = f => f.text === 'IMMUNE' && Math.abs(f.x - enemy.x) < 110 && Math.abs(f.y - enemy.y) < 60;
+    if (res.immune && Math.random() < 0.25 && !state.floatingTexts.some(said)) addFloatingText(state, enemy.x, enemy.y - 12, 'IMMUNE', '#9bb0c4', 10);
     return 0;
   }
 

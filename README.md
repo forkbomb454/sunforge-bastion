@@ -71,7 +71,7 @@ The Hollow Swarm marches along the road to your **Sunforge Core**. Every enemy t
 
 ## Development & Verification Commands
 ```bash
-# Simulation, balance, layers, saves, sounds, vibration + 500-enemy stress test (16 suites)
+# Simulation, balance, layers, saves, sounds, vibration + 500-enemy stress test (17 suites)
 node tests/verify_systems.mjs
 
 # Headless Chromium: desktop flow, phone touch and app-bridge tests, battles on all 12 maps in both orientations

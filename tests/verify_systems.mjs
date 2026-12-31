@@ -506,4 +506,22 @@ check('v3.1 Finger offset reaches every spot & all six menu battles are complete
   }
 });
 
+// 17. Labels on the battlefield are announced once instead of being printed over themselves
+check('v3.1 Floating labels: immunity and level-ups are announced once', () => {
+  const save = new SaveManager();
+  save.resetProfile();
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const brute = spawnEnemy(st, 'ember_brute', 0, false, 200), hull = brute.hp;
+  for (let i = 0; i < 200; i++) damageEnemy(st, brute, 20, 'thermal', null, {}, save);
+  assert.equal(brute.hp, hull, 'Ember Brute must be immune to fire');
+  assert.equal(st.floatingTexts.filter(f => f.text === 'IMMUNE').length, 1, 'Sustained fire must say IMMUNE exactly once');
+
+  st.gold = 9999;
+  const spot = findSmartPlacementSpot(st, 'vance', true);
+  assert.ok(deployHero(st, spot.x, spot.y, save).ok);
+  st.floatingTexts.length = 0;
+  assert.ok(grantHeroXP(st, 5000, save) && st.hero.level > 3, 'A big XP gift should lift several levels');
+  assert.deepEqual(st.floatingTexts.map(f => f.text), [`LEVEL ${st.hero.level}!`], 'Several levels at once need one label');
+});
+
 console.log(`SUNFORGE SYSTEMS VERIFICATION PASS (${passed} suites, 0 failures)`);

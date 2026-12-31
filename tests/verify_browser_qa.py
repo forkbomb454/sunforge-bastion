@@ -580,6 +580,18 @@ BATTLE = """async ([battleSeconds, bossWave]) => {
   const tiny = document.createElement('canvas'); tiny.width = 48; tiny.height = 30;
   const g = tiny.getContext('2d', { willReadFrequently: true });
   let last = null, frames = 0, steps = 0, late = false;
+  // Every readable label drawn in a frame, to prove that none is printed over another
+  const pen = canvas.getContext('2d'), fillText = pen.fillText, stage = G.getStage(), draw = stage.draw;
+  let labels = [];
+  pen.fillText = function (text, x, y) {
+    if (this.globalAlpha > 0.4 && this.font.startsWith('900')) labels.push({ text, x, y, w: this.measureText(text).width, h: parseFloat(this.font.slice(4)) * 0.74 });
+    return fillText.apply(this, arguments);
+  };
+  stage.draw = function () {
+    labels = [];
+    draw.apply(this, arguments);
+    labels.forEach((l, i) => { for (const o of labels.slice(0, i)) if (Math.abs(l.x - o.x) < (l.w + o.w) / 2 - 2 && Math.abs(l.y - o.y) < (l.h + o.h) / 2 - 2) bad.add(`"${l.text}" printed over "${o.text}"`); });
+  };
   const goal = battleSeconds * 60, giveUp = performance.now() + 25000;
   while (steps < goal) {
     if (performance.now() > giveUp) { bad.add(`only ${Math.round(steps / 60)}s of battle in 25s: far too slow`); break; }
@@ -604,7 +616,8 @@ BATTLE = """async ([battleSeconds, bossWave]) => {
     for (const e of s.enemies) if (e.isBoss) bosses.add(e.defId);
     if (!late && steps >= goal * 0.5) { late = true; s.enemies.length = s.spawnQueue.length = 0; s.waveActive = false; s.wave = bossWave - 1; }
   }
-  return { frames, seconds: Math.round(steps / 60), wave: s.wave, bosses: [...bosses], bad: [...bad] };
+  stage.draw = draw; delete pen.fillText;
+  return { frames, seconds: Math.round(steps / 60), wave: s.wave, bosses: [...bosses], bad: [...bad].slice(0, 12) };
 }"""
 
 # Once the field is empty every effect must fade out by itself and the canvas must be in its default state.
