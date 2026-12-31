@@ -8,17 +8,18 @@ import { HERO_DEFS, HERO_ORDER, nextHeroReward } from '../src/data/heroes.js';
 import { ENEMY_DEFS, ENEMY_LIST, getLayerTotals } from '../src/data/enemies.js';
 import { BOSS_DEFS, BOSS_ORDER } from '../src/data/bosses.js';
 import { MAPS } from '../src/data/maps.js';
+import { ROUNDS } from '../src/data/rounds.js';
 import { GAME_MODES, getDailyChallenge, getWeeklyChallenge } from '../src/data/modes.js';
 import { TALENT_BRANCHES, TALENT_DEFS, TOWER_LEVELS, UPGRADE_XP, UNLOCK_SHOP, ACHIEVEMENT_DEFS, RELIC_DEFS } from '../src/data/progression.js';
 import { SaveManager } from '../src/storage/SaveManager.js';
 import { createMatchState, serializeState, deserializeState, offerRelicDraft, pickRelic } from '../src/engine/GameState.js';
 import { Simulation } from '../src/engine/Simulation.js';
-import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy, jamTower } from '../src/engine/CombatSystem.js';
+import { SpatialGrid, spawnEnemy, evaluateSynergies, damageEnemy, applyStatus, jamTower } from '../src/engine/CombatSystem.js';
 import { TARGET_MODES, canPlaceUnit, placeTower, canUpgradePath, upgradeTower, sellTower, getSellRefund, canAscendTower, ascendTower, findSmartPlacementSpot, clearObstacle, rebuildTowerStats, triggerTowerAbility, getEffectiveUnitStats, fireUnitWeapon, towerAvailability, getWaveIncome, processWaveEconomy, ABILITY_META } from '../src/engine/TowerSystem.js';
 import { deployHero, grantHeroXP, triggerHeroAbility, rebuildHeroStats } from '../src/engine/HeroSystem.js';
 import { getActiveBossHUD } from '../src/engine/BossSystem.js';
 import { isPointInWater, nearestTrackPoint, posAtDist } from '../src/engine/PathSystem.js';
-import { buildWaveQueue, getWavePreview } from '../src/engine/WaveDirector.js';
+import { buildWaveQueue, getWavePreview, getRound, getRoundHint, getHpScaleForWave, getBossHpScale } from '../src/engine/WaveDirector.js';
 import { SCENES } from '../src/render/Backdrop.js';
 import { LANDMARKS } from '../src/render/Scenery.js';
 import { RECIPES, renderRecipe } from '../src/audio/synth.js';
@@ -1033,6 +1034,81 @@ check('Floating labels: immunity and level-ups are announced once', () => {
   st.floatingTexts.length = 0;
   assert.ok(grantHeroXP(st, 5000, save) && st.hero.level > 3, 'A big XP gift should lift several levels');
   assert.deepEqual(st.floatingTexts.map(f => f.text), [`Level ${st.hero.level}`], 'Several levels at once need one label');
+});
+
+// 18. Rounds
+check('Rounds: each new enemy is taught before it is mixed, and every hint is plain', () => {
+  const save = new SaveManager(); save.resetProfile();
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  assert.equal(ROUNDS.length, 60);
+  const met = new Set();
+  let sinceRest = 0;
+  for (let n = 1; n <= 60; n++) {
+    const { kind, groups } = getRound(n), hint = getRoundHint(n), queue = buildWaveQueue(n, st);
+    const fresh = [...new Set(groups.map(g => g[0]))].filter(id => !met.has(id));
+    assert.ok(fresh.length <= 1, `round ${n} brings ${fresh.join(' and ')} at once`);
+    if (fresh.length) {
+      assert.equal(queue[0].id, fresh[0], `round ${n}: the new enemy must come first`);
+      const alone = groups.filter(g => g[0] !== fresh[0]).map(g => g[3]);
+      assert.ok(Math.min(...alone, 99) >= 5, `round ${n}: the new enemy needs a moment on its own`);
+      assert.ok(['first', 'landmark', 'boss'].includes(kind) && hint, `round ${n} needs a hint`);
+      if (n > 1) assert.ok(hint.includes((ENEMY_DEFS[fresh[0]] || BOSS_DEFS[fresh[0]]).name.split(' ')[0]), `round ${n}: the hint must name the newcomer`);
+      met.add(fresh[0]);
+    } else assert.equal(hint, '', `round ${n} brings nothing new, so it needs no hint`);
+    if (hint) assert.ok(/^[A-Z][^!]+\.$/.test(hint) && hint.length <= 140 && !/wave|\p{Extended_Pictographic}|—/iu.test(hint), `round ${n}: ${hint}`);
+    assert.equal(kind === 'boss', n % 20 === 0);
+    if (n % 20 === 19) assert.equal(kind, 'landmark', 'The hardest round comes before the boss');
+    sinceRest = kind === 'first' || kind === 'rest' ? 0 : sinceRest + 1;
+    assert.ok(sinceRest <= 4, `round ${n}: no pause for too long`);
+  }
+  for (const { id } of ENEMY_LIST) assert.ok(met.has(id), `${id} never shows up in rounds 1 to 60`);
+  assert.equal(getRoundHint(61), '');
+  st.wave = 23;
+  assert.ok(getWavePreview(st, 1)[0].hint.startsWith('Brass Hornets') && getWavePreview(st, 1)[0].tags.includes('Air'), 'A few new flyers must not be hidden by a crowd');
+});
+
+check('Rounds: the same for everyone, sensible in every mode, on every road and far into Endless', () => {
+  const save = new SaveManager(); save.resetProfile(); save.profile.settings.unlockAll = true;
+  const make = (mapId, modeId, seed = 'a') => createMatchState({ mapId, modeId, heroId: 'vance', seed }, save);
+  const one = make('sunlit_gate', 'standard', 'a'), two = make('sunlit_gate', 'standard', 'b');
+  for (let n = 1; n <= 60; n++) assert.deepEqual(buildWaveQueue(n, one), buildWaveQueue(n, two), `round ${n} depends on the seed`);
+  const wild = [1, 2, 3, 4, 5].map(k => JSON.stringify(buildWaveQueue(12, make('sunlit_gate', 'randomized', 'r' + k))));
+  assert.ok(new Set(wild).size > 1, 'Randomized must stay random');
+
+  for (const map of MAPS) for (const mode of GAME_MODES) {
+    const st = make(map.id, mode.id), last = mode.id === 'endless' ? 240 : mode.targetWave;
+    const used = new Set();
+    for (let n = 1; n <= last; n++) {
+      if (map.dynamicGate) st.activeGateLane = (n - 1) % map.paths.length;
+      const queue = buildWaveQueue(n, st), secs = queue.reduce((sum, q) => sum + q.delay, 0), where = `${map.id} ${mode.id} round ${n}`;
+      assert.ok(queue.length >= 5 && queue.length <= 420, `${where}: ${queue.length} enemies`);
+      assert.ok(secs >= 4 && secs <= 60, `${where}: ${secs.toFixed(0)}s of arrivals`);
+      for (const q of queue) {
+        assert.ok(q.delay >= 0 && (q.isBoss ? BOSS_DEFS : ENEMY_DEFS)[q.id] && q.laneIdx >= 0 && q.laneIdx < map.paths.length, `${where}: ${JSON.stringify(q)}`);
+        if (map.dynamicGate) assert.equal(q.laneIdx, st.activeGateLane, `${where}: a closed road is used`);
+        used.add(q.laneIdx);
+      }
+      assert.equal(queue.some(q => q.isBoss), mode.bossRush || n % 20 === 0, where);
+    }
+    assert.equal(used.size, map.paths.length, `${map.id} ${mode.id} leaves a road empty`);
+  }
+
+  // After 60 the same kind of round comes back every twenty and always asks for more, and no number breaks
+  const st = make('sunlit_gate', 'endless');
+  const strength = n => buildWaveQueue(n, st).filter(q => !q.isBoss).reduce((sum, q) => sum + getLayerTotals(q.id).hp, 0) * getHpScaleForWave(n, st.mode);
+  for (let n = 81; n <= 240; n++) assert.ok(strength(n) > strength(n - 20) && Number.isFinite(strength(n)), `round ${n} is no harder than round ${n - 20}`);
+  for (let n = 2; n <= 240; n++) assert.ok(getHpScaleForWave(n, st.mode) > getHpScaleForWave(n - 1, st.mode) && getBossHpScale(n, st.mode) > getBossHpScale(n - 1, st.mode));
+});
+
+check('Ice cannot hold a round in place for good, and a longer freeze still lands', () => {
+  const save = new SaveManager(); save.resetProfile();
+  const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
+  const sim = new Simulation(st, save), e = spawnEnemy(st, 'iron_guard', 0, false, 100);
+  e.hp = e.maxHp = 1e9; st.waveActive = true;
+  for (let i = 0; i < 60 * 20; i++) { if (i % 20 === 0) applyStatus(e, { freezeDur: 1.1, state: st }, save); sim.step(1 / 60); }
+  assert.ok(e.dist > 300, `20 seconds of freezing left it at ${e.dist.toFixed(0)}`);
+  applyStatus(e, { freezeDur: 1.1, state: st }, save); applyStatus(e, { freezeDur: 3, state: st }, save);
+  assert.ok(e.freezeTimer >= 3, 'An ability must not be wasted on a thawing enemy');
 });
 
 console.log(`SUNFORGE SYSTEMS VERIFICATION ${failed ? 'FAIL' : 'PASS'} (${passed} suites, ${failed} failures)`);

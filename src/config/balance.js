@@ -76,10 +76,10 @@ export const ECONOMY = {
 };
 
 // How many times its listed health an enemy has, as [round, times]. Straight lines in between.
-export const ENEMY_HEALTH = [[1, 1], [5, 1.8], [10, 4], [15, 7.5], [20, 12], [30, 25], [40, 42], [50, 90], [60, 175]];
+export const ENEMY_HEALTH = [[1, 1], [5, 1.8], [10, 4], [15, 7.5], [20, 12], [30, 25], [40, 42], [50, 100], [60, 210]];
 export const BOSS_HEALTH = [[1, 1], [20, 1.9], [40, 3.2], [60, 7], [80, 10], [100, 13]];
 // Boss Rush sends all five within a few minutes, so there the later ones have less than their listed health.
-export const BOSS_RUSH_HEALTH = [[1, 0.6], [2, 0.4], [3, 0.55], [4, 0.6], [5, 0.6]];
+export const BOSS_RUSH_HEALTH = [[1, 0.55], [2, 0.35], [3, 0.5], [4, 0.4], [5, 0.45]];
 export const LATE_GROWTH = 0.055; // both keep growing by this share every round after their last point
 
 export const HERO_XP_TABLE = [
