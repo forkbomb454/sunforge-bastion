@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Hero Deployment, 20-Level XP/Gold Progression & 24 Active/Ultimate Abilities
+// Heroes: placing, levelling and their abilities.
 
 import { HERO_XP_TABLE, ECONOMY } from '../config/balance.js';
 import { HERO_DEFS } from '../data/heroes.js';
@@ -64,7 +64,7 @@ export function deployHero(state, x, y, saveMgr) {
   const check = canPlaceUnit(state, state.heroId, x, y, true);
   if (!check.ok) return { ok: false, reason: check.reason };
   const cost = getHeroDeployCost(state, saveMgr);
-  if (state.gold < cost) return { ok: false, reason: `Need ${cost}g` };
+  if (state.gold < cost) return { ok: false, reason: `You need ${cost} gold` };
   state.gold -= cost;
 
   const startLv = 1 + getTalentBonus(saveMgr?.profile, 'her_start');
@@ -106,15 +106,15 @@ export function grantHeroXP(state, amount, saveMgr) {
     state.events.push({ type: 'hero_level', level: h.level });
     leveled = true;
   }
-  if (leveled) addFloatingText(state, h.x, h.y - 26, `LEVEL ${h.level}!`, '#ffe169', 15);
+  if (leveled) addFloatingText(state, h.x, h.y - 26, `Level ${h.level}`, '#ffe169', 15);
   return leveled;
 }
 
 export function buyHeroLevel(state, saveMgr) {
   const h = state.hero;
-  if (!h || h.level >= 20) return { ok: false, reason: 'Max Level' };
+  if (!h || h.level >= 20) return { ok: false, reason: 'Already level 20' };
   const cost = getHeroGoldLevelCost(state, h, saveMgr);
-  if (state.gold < cost) return { ok: false, reason: `Need ${cost}g` };
+  if (state.gold < cost) return { ok: false, reason: `You need ${cost} gold` };
   state.gold -= cost;
   h.invested += cost;
   h.level++;
@@ -210,7 +210,7 @@ export function triggerHeroAbility(state, abilityId, saveMgr) {
   } else if (id === 'orin_mint') {
     const gain = Math.round(140 + h.level * 28);
     state.gold += gain; state.goldEarned += gain;
-    addFloatingText(state, h.x, h.y - 26, `+${gain}g WAR BOND`, '#ffe169', 15);
+    addFloatingText(state, h.x, h.y - 26, `+${gain}`, '#ffe169', 15);
   } else if (id === 'orin_triage') {
     state.wardShield = Math.min(state.maxWard + 30, state.wardShield + 12);
     if (!state.mode.noHeal) state.lives = Math.min(state.maxLives + 25, state.lives + 3);

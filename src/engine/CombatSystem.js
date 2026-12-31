@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Spatial Hash Grid, Status Rules, Synergies, Damage & Enemy Spawning
+// Enemies, damage, status effects and synergies.
 
 import { WORLD, STATUS_RULES, ECONOMY, computeDamageBreakdown, getMasteryRank } from '../config/balance.js';
 import { ENEMY_DEFS } from '../data/enemies.js';
@@ -433,8 +433,8 @@ export function damageEnemy(state, enemy, rawDmg, dmgType, source, opts = {}, sa
 
   if (res.immune || res.total <= 0) {
     // Said once per spot: standing in flames would otherwise repeat it with every tick
-    const said = f => f.text === 'IMMUNE' && Math.abs(f.x - enemy.x) < 110 && Math.abs(f.y - enemy.y) < 60;
-    if (res.immune && Math.random() < 0.25 && !state.floatingTexts.some(said)) addFloatingText(state, enemy.x, enemy.y - 12, 'IMMUNE', '#9bb0c4', 10);
+    const said = f => f.text === 'Immune' && Math.abs(f.x - enemy.x) < 110 && Math.abs(f.y - enemy.y) < 60;
+    if (res.immune && Math.random() < 0.25 && !state.floatingTexts.some(said)) addFloatingText(state, enemy.x, enemy.y - 12, 'Immune', '#9bb0c4', 10);
     return 0;
   }
 
@@ -580,7 +580,7 @@ export function killEnemy(state, enemy, source, saveMgr) {
     addRing(state, enemy.x, enemy.y, 150, '#f5cb3b', 0.8);
     addFx(state, 'nova', enemy.x, enemy.y, 130, enemy.accent, 1.5);
     triggerShake(state, 9);
-    addFloatingText(state, enemy.x, enemy.y - 20, `BOSS DEFEATED +${goldGain}g +${cores}★`, '#ffe169', 15);
+    addFloatingText(state, enemy.x, enemy.y - 20, `+${goldGain} gold, +${cores} cores`, '#ffe169', 15);
     state.events.push({ type: 'boss_kill', bossId: enemy.defId, name: enemy.name, mat: 'boss' });
   } else {
     state.events.push({ type: 'kill', tag: enemy.tag, mat, size: enemy.radius, x: enemy.x });

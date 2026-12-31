@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — 12 Original Maps (Multi-Path, Obstacles, Elevated/Water Pads, Interactive Mechanics)
+// The 12 maps.
 
 export const MAPS = [
   // ================= BEGINNER (3) =================
@@ -19,7 +19,7 @@ export const MAPS = [
       { id: 'sg_rock2', x: 590, y: 190, r: 22, cost: 140, salvageGold: 110, label: 'Old Cairn' }
     ].filter(o => !o.hidden),
     trees: [{ x: 65, y: 65, r: 22 }, { x: 445, y: 68, r: 22 }, { x: 900, y: 78, r: 24 }, { x: 905, y: 375, r: 24 }, { x: 58, y: 535, r: 24 }],
-    mechanic: { id: 'sun_bell', name: 'Sun Bell', icon: '🔔', cd: 28, desc: 'Strikes the gate bell: +20% fire rate & reveals Stealth for 6s.' }
+    mechanic: { id: 'sun_bell', name: 'Sun Bell', cd: 28, desc: 'Rings the gate bell. Towers fire 20% faster and see stealth for 6s.' }
   },
   {
     id: 'amber_bridge', name: 'Amber Riverbank', tier: 'Beginner', biome: 'river', weather: 'pollen',
@@ -37,7 +37,7 @@ export const MAPS = [
       { id: 'ab_stone', x: 745, y: 170, r: 22, cost: 150, salvageGold: 110, label: 'River Stone' }
     ],
     trees: [{ x: 68, y: 60, r: 22 }, { x: 910, y: 65, r: 24 }, { x: 70, y: 540, r: 24 }, { x: 915, y: 410, r: 20 }],
-    mechanic: { id: 'waterwheel', name: 'Mill Sluice', icon: '💧', cd: 26, desc: 'Flushes the river: slows enemies 45% & awards +65 gold.' }
+    mechanic: { id: 'waterwheel', name: 'Mill Sluice', cd: 26, desc: 'Opens the sluice. Enemies slow by 45% and you collect 65 gold.' }
   },
   {
     id: 'whisper_orchard', name: 'Whispering Orchard', tier: 'Beginner', biome: 'autumn', weather: 'leaves',
@@ -55,7 +55,7 @@ export const MAPS = [
       { id: 'wo_stump', x: 680, y: 430, r: 22, cost: 130, salvageGold: 95, label: 'Ancient Stump' }
     ],
     trees: [{ x: 75, y: 120, r: 26 }, { x: 70, y: 500, r: 24 }, { x: 605, y: 72, r: 24 }, { x: 785, y: 540, r: 22 }],
-    mechanic: { id: 'harvest_gust', name: 'Amber Gust', icon: '🍃', cd: 25, desc: 'Pushes non-boss foes backwards along the orchard road.' }
+    mechanic: { id: 'harvest_gust', name: 'Amber Gust', cd: 25, desc: 'A gust blows enemies back down the orchard road. Bosses stand firm.' }
   },
 
   // ================= INTERMEDIATE (3) =================
@@ -81,7 +81,7 @@ export const MAPS = [
       { id: 'qs_boulder2', x: 485, y: 485, r: 24, cost: 175, salvageGold: 130, label: 'Basalt Slab' }
     ],
     trees: [{ x: 75, y: 65, r: 20 }, { x: 890, y: 65, r: 22 }, { x: 75, y: 545, r: 22 }],
-    mechanic: { id: 'quarry_gate', name: 'Switch Gate', icon: '🚧', cd: 10, desc: 'Flips active quarry track switch & stuns nearby foes briefly.' }
+    mechanic: { id: 'quarry_gate', name: 'Switch Gate', cd: 10, desc: 'Throws the track switch and briefly stuns enemies near it.' }
   },
   {
     id: 'frost_canyon', name: 'Frostspine Canyon', tier: 'Intermediate', biome: 'alpine', weather: 'snow',
@@ -99,7 +99,7 @@ export const MAPS = [
       { id: 'fc_ice2', x: 540, y: 460, r: 22, cost: 180, salvageGold: 125, label: 'Frost Cairn' }
     ],
     trees: [{ x: 72, y: 62, r: 22 }, { x: 905, y: 78, r: 24 }, { x: 905, y: 385, r: 22 }],
-    mechanic: { id: 'avalanche', name: 'Avalanche', icon: '❄️', cd: 34, desc: 'Chills/freezes every non-boss enemy across the canyon for 3.2s!' }
+    mechanic: { id: 'avalanche', name: 'Avalanche', cd: 34, desc: 'Buries the canyon in snow. Everything but bosses freezes for 3.2s.' }
   },
   {
     id: 'clockwork_plaza', name: 'Clockwork Plaza', tier: 'Intermediate', biome: 'brass', weather: 'sparks',
@@ -116,7 +116,7 @@ export const MAPS = [
       { id: 'cp_gear2', x: 875, y: 215, r: 24, cost: 190, salvageGold: 155, label: 'Brass Crate' }
     ],
     trees: [{ x: 72, y: 80, r: 20 }, { x: 895, y: 80, r: 20 }, { x: 75, y: 525, r: 20 }],
-    mechanic: { id: 'steam_vent', name: 'Steam Surge', icon: '⚙️', cd: 30, desc: 'Blasts superheated steam stripping shields & dealing Thermal AoE.' }
+    mechanic: { id: 'steam_vent', name: 'Steam Surge', cd: 30, desc: 'Vents hot steam that strips shields and burns whatever is near.' }
   },
 
   // ================= ADVANCED (3) =================
@@ -135,7 +135,7 @@ export const MAPS = [
       { id: 'vb_root2', x: 165, y: 385, r: 24, cost: 210, salvageGold: 150, label: 'Sunken Root' }
     ],
     trees: [{ x: 75, y: 55, r: 22 }, { x: 880, y: 75, r: 24 }, { x: 890, y: 470, r: 24 }],
-    mechanic: { id: 'spore_cloud', name: 'Acid Mist', icon: '☣️', cd: 32, desc: 'Poisons all enemies (2 stacks) melting armor & regeneration.' }
+    mechanic: { id: 'spore_cloud', name: 'Acid Mist', cd: 32, desc: 'Poisons every enemy with 2 stacks, melting armor and stopping healing.' }
   },
   {
     id: 'sunken_ruins', name: 'Sunken Observatory', tier: 'Advanced', biome: 'ruins', weather: 'pollen',
@@ -152,7 +152,7 @@ export const MAPS = [
       { id: 'sr_pillar2', x: 528, y: 370, r: 22, cost: 220, salvageGold: 180, label: 'Gold Obelisk' }
     ],
     trees: [{ x: 70, y: 95, r: 24 }, { x: 70, y: 310, r: 22 }, { x: 895, y: 500, r: 26 }],
-    mechanic: { id: 'solar_lens', name: 'Solar Lens', icon: '☀️', cd: 36, desc: 'Focuses a sunbeam on the strongest enemy for massive Arcane damage!' }
+    mechanic: { id: 'solar_lens', name: 'Solar Lens', cd: 36, desc: 'Turns a sunbeam on the strongest enemy for heavy arcane damage.' }
   },
   {
     id: 'obsidian_caldera', name: 'Obsidian Caldera', tier: 'Advanced', biome: 'volcano', weather: 'embers',
@@ -170,7 +170,7 @@ export const MAPS = [
       { id: 'oc_vent2', x: 855, y: 260, r: 24, cost: 240, salvageGold: 185, label: 'Obsidian Shard' }
     ],
     trees: [{ x: 85, y: 78, r: 22 }, { x: 885, y: 80, r: 22 }],
-    mechanic: { id: 'eruption', name: 'Caldera Vent', icon: '🌋', cd: 38, desc: 'Ignites every ground enemy with heavy Thermal burn stacks!' }
+    mechanic: { id: 'eruption', name: 'Caldera Vent', cd: 38, desc: 'Sets every enemy on the ground alight.' }
   },
 
   // ================= EXPERT (3) =================
@@ -190,7 +190,7 @@ export const MAPS = [
       { id: 'tb_wall2', x: 240, y: 385, r: 24, cost: 260, salvageGold: 190, label: 'Rubble Barricade' }
     ],
     trees: [{ x: 875, y: 75, r: 20 }, { x: 875, y: 505, r: 20 }],
-    mechanic: { id: 'bastion_mortar', name: 'Wall Barrage', icon: '💣', cd: 36, desc: 'Citadel cannons bombard all 3 gates dealing explosive AoE & stun!' }
+    mechanic: { id: 'bastion_mortar', name: 'Wall Barrage', cd: 36, desc: 'The wall cannons shell and stun enemies at all 3 gates.' }
   },
   {
     id: 'aether_circuit', name: 'Aether Conduit Grid', tier: 'Expert', biome: 'conduit', weather: 'sparks',
@@ -207,7 +207,7 @@ export const MAPS = [
       { id: 'ac_pylon2', x: 105, y: 155, r: 22, cost: 260, salvageGold: 220, label: 'Capacitor Crate' }
     ],
     trees: [],
-    mechanic: { id: 'grid_emp', name: 'Grid EMP', icon: '⚡', cd: 32, desc: 'Shatters every enemy shield on the grid & stuns disruptors!' }
+    mechanic: { id: 'grid_emp', name: 'Grid EMP', cd: 32, desc: 'Breaks every enemy shield and stuns jammers.' }
   },
   {
     id: 'crown_eclipse', name: 'Crown of the Eclipse', tier: 'Expert', biome: 'eclipse', weather: 'embers',
@@ -224,7 +224,7 @@ export const MAPS = [
       { id: 'ce_ob2', x: 855, y: 295, r: 22, cost: 280, salvageGold: 240, label: 'Moon Pillar' }
     ],
     trees: [],
-    mechanic: { id: 'eclipse_rewind', name: 'Chrono Pulse', icon: '⏳', cd: 40, desc: 'Rewinds non-boss foes backwards & grants global +30% speed for 5s!' }
+    mechanic: { id: 'eclipse_rewind', name: 'Chrono Pulse', cd: 40, desc: 'Sends enemies back the way they came and makes towers 30% faster for 5s. Bosses are not moved.' }
   }
 ];
 

@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Unit composition: towers, heroes, summons, foes, bosses & their status overlays
+// Draws towers, heroes, summons, enemies and bosses with their status marks.
 
 import { TOWER_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
@@ -8,9 +8,8 @@ import { DAMAGE_META } from '../config/balance.js';
 import { drawWarden } from './TowerArt.js';
 import { drawFoe, visualRadius } from './EnemyArt.js';
 import { drawBoss } from './BossArt.js';
-import { sprite, blit, ball, oval, slab, poly, glow, ink, shade, alpha, OUTLINE } from './SpriteKit.js';
+import { sprite, blit, ball, oval, slab, poly, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
 
-const FONT = 'system-ui, sans-serif';
 const padK = (unitK) => 1 + (unitK - 1) * 0.3;
 
 export function paintPortrait(canvas, id, isHero = false, tiers = [0, 0, 0], ascended = 0) {
@@ -78,11 +77,11 @@ function chargeOf(unit, hunting, now) {
 function tag(ctx, text, y, color, border, k = 1) {
   ctx.save();
   ctx.translate(0, y - 3); ctx.scale(k, k); y = 3;
-  ctx.font = `800 9px ${FONT}`;
+  ctx.font = `400 11px ${FONT}`;
   ctx.textAlign = 'center';
   const w = ctx.measureText(text).width + 10;
-  ctx.fillStyle = 'rgba(14,20,30,0.9)';
-  ctx.beginPath(); ctx.roundRect(-w / 2, y - 9.5, w, 13, 6.5); ctx.fill();
+  ctx.fillStyle = OUTLINE;
+  ctx.beginPath(); ctx.roundRect(-w / 2, y - 9.5, w, 13, 3); ctx.fill();
   if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1.2; ctx.stroke(); }
   ctx.fillStyle = color;
   ctx.fillText(text, 0, y);
@@ -251,12 +250,12 @@ export function renderUnits(ctx, state, selectedId, view) {
     });
     ctx.restore();
 
-    if (isHero) tag(ctx, `LV ${u.level}`, u.radius + 11 + (textK - 1) * 6, '#ffe58a', u.accent, textK);
+    if (isHero) tag(ctx, `${u.level}`, u.radius + 11 + (textK - 1) * 6, '#ffe58a', u.accent, textK);
     else if (u.jamTimer > 0) {
       for (let i = 0; i < 3; i++) { const a = Math.floor(time * 14 + i * 3) * 1.9; ctx.strokeStyle = '#ffe14f'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); ctx.lineTo(Math.cos(a + 0.4) * 14, Math.sin(a + 0.4) * 14); ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 21); ctx.stroke(); }
-      tag(ctx, 'JAMMED', -u.radius - 9, '#ffc23e', '#ffc23e', textK);
-    } else if (u.ascended > 0) tag(ctx, `☀ ${'I'.repeat(u.ascended)}`, -u.radius - 11, '#ffe169', '#ffe169', textK);
-    else if (u.isBank && u.bankBalance > 0) tag(ctx, `${Math.round(u.bankBalance)}g`, -u.radius - 11, '#ffe58a', '#f2b830', textK);
+      tag(ctx, 'Jammed', -u.radius - 9, '#ffc23e', '#ffc23e', textK);
+    } else if (u.ascended > 0) tag(ctx, 'I'.repeat(u.ascended), -u.radius - 11, '#ffe169', '#ffe169', textK);
+    else if (u.isBank && u.bankBalance > 0) tag(ctx, `${Math.round(u.bankBalance)}`, -u.radius - 11, '#ffe58a', '#f2b830', textK);
     ctx.restore();
   }
 

@@ -1,8 +1,10 @@
-// SUNFORGE: BASTION PROTOCOL — Cached Sprite Baker & Shaded Shape Helpers
+// Drawing helpers, and the cache that paints each sprite only once.
 // Shaded art (gradients, rims, outlines) is painted once into an offscreen canvas and then
 // blitted every frame, so rich units cost one drawImage each instead of dozens of path fills.
 
 export const OUTLINE = '#1a1f2b';
+/** Lettering on the field: the same face as the interface. */
+export const FONT = "'Lalezar', 'Baloo Bhaijaan 2', system-ui, sans-serif";
 
 const PX_PER_UNIT = 2.5;    // sharp at the 2x backing scale used on phones
 const MAX_SPRITES = 520;

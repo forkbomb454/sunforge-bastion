@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — 5 Colossus bosses: shaded hulls with moving parts, phase cracks & aura
+// Drawings of the five bosses.
 // Painted at a nominal radius of 40 (static parts are cached sprites; moving parts are composed live).
 
 import { sprite, flashSprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid } from './SpriteKit.js';

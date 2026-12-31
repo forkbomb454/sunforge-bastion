@@ -1,11 +1,14 @@
-"""SUNFORGE: BASTION PROTOCOL v2.0 — HD 1280x720 Gameplay Showcase Trailer Generator.
+"""Records a short gameplay video from the game running in a headless browser.
 
-Captures real Headless Chromium gameplay frames across 4 scenes, synthesizes matching
-Solarian Brass music + pop/beam/boss SFX WAV audio, and encodes a fast-start H.264/AAC MP4.
+    python3 -m http.server 8790          # in the repository, in another terminal
+    python3 tools/make_trailer.py [out.mp4]
+
+Needs Playwright and ffmpeg.
 """
 
 import os
 import math
+import sys
 import wave
 import shutil
 import struct
@@ -16,7 +19,7 @@ from playwright.sync_api import sync_playwright
 URL = "http://localhost:8790/"
 FRAMES_DIR = "/tmp/sunforge_trailer_frames"
 WAV_PATH = "/tmp/sunforge_trailer.wav"
-OUT_MP4 = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/1f600c9d-ff28-418a-a420-a52370dd3d1b/sunforge_bastion_trailer.mp4"
+OUT_MP4 = sys.argv[1] if len(sys.argv) > 1 else "sunforge_trailer.mp4"
 
 FPS_CAPTURE = 20
 FPS_OUT = 30

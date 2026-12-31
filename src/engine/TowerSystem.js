@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Tower Placement, 5-2-0 Crosspaths, 6 Target Modes, Combat, Summons & Abilities
+// Towers: placing, upgrading, aiming, firing, selling and their abilities.
 
 import { ECONOMY } from '../config/balance.js';
 import { TOWER_DEFS } from '../data/towers.js';
@@ -10,75 +10,75 @@ import { damageEnemy, applyStatus, addFloatingText, addRing, addFx, addImpact, a
 export const TARGET_MODES = ['First', 'Last', 'Strongest', 'Weakest', 'Closest', 'Priority'];
 
 export const ABILITY_META = {
-  volley_surge:   { name: 'Overdrive Volley', icon: '⚡', cd: 28, desc: 'Doubles fire rate of this Marksman for 6s.' },
-  carpet_barrage: { name: 'Rolling Barrage',  icon: '💣', cd: 34, desc: 'Shells the lane with 6 explosive bombardments!' },
-  frost_nova:     { name: 'Frost Nova',       icon: '❄️', cd: 32, desc: 'Freezes & shatters every enemy in range + chilled foes.' },
-  overclock:      { name: 'Overclock Boost',  icon: '🔧', cd: 30, desc: 'Boosts nearby towers +55% fire rate & repairs jams for 7s.' },
-  acid_surge:     { name: 'Pandemic Surge',   icon: '☣️', cd: 34, desc: 'Coats all enemies in maximum Poison & Weaken stacks.' },
-  rally_call:     { name: 'Rally Call',       icon: '📯', cd: 38, desc: 'Grants +50% global attack speed for 7s!' },
-  supply_drop:    { name: 'Tactical Air-Drop',icon: '📦', cd: 36, desc: 'Drops +350 instant Gold straight into reserves.' },
-  meteor_shower:  { name: 'Meteor Shower',    icon: '☄️', cd: 36, desc: 'Rains 5 blazing meteors creating fire pools!' },
-  chain_surge:    { name: 'Ball Lightning',   icon: '🌩️', cd: 30, desc: 'Smites up to 14 enemies with shield-breaking lightning.' },
-  bank_payout:    { name: 'Dividend Payout',  icon: '💰', cd: 42, desc: 'Collects bank profit + pays +1,250 bonus Gold!' },
-  shadow_mark:    { name: 'Mark for Death',   icon: '👁️', cd: 26, desc: 'Devastating strike + weakens the strongest enemy (+45% dmg).' },
-  aegis_restore:  { name: 'Aegis Restore',    icon: '🛡️', cd: 40, desc: 'Cleanses ALL jams & restores +15 Ward Shield.' },
-  summon_titan:   { name: 'Call Colossus',    icon: '🗿', cd: 42, desc: 'Summons a giant Obsidian Colossus marching down the lane!' },
-  arrow_rain:     { name: 'Arrow Rain',       icon: '🏹', cd: 32, desc: 'Showers piercing broadheads onto 16 foes across the map.' },
-  mine_field:     { name: 'Carpet Minefield', icon: '🧨', cd: 30, desc: 'Scatters 8 explosive mines along the nearest lane.' },
-  chrono_freeze:  { name: 'Chrono-Freeze',    icon: '⏳', cd: 48, desc: 'Stops time for non-boss enemies (chills bosses 60%) for 4.5s!' },
-  solar_flare:    { name: 'Helios Flare',     icon: '☀️', cd: 34, desc: 'Strips 50% shields globally, reveals Stealth & burns all foes!' },
-  seismic_shock:  { name: 'Seismic Shock',    icon: '🌋', cd: 34, desc: 'Earthquake slams all ground foes for heavy dmg, 1.8s stun & weaken!' }
+  volley_surge:   { name: 'Overdrive Volley', cd: 28, desc: 'This Marksman fires twice as fast for 6s.' },
+  carpet_barrage: { name: 'Rolling Barrage',  cd: 34, desc: 'Walks 6 shells along the road.' },
+  frost_nova:     { name: 'Frost Nova',       cd: 32, desc: 'Freezes and shatters every enemy in range, and any that is already chilled.' },
+  overclock:      { name: 'Overclock Boost',  cd: 30, desc: 'Nearby towers fire 55% faster for 7s, and jams are repaired.' },
+  acid_surge:     { name: 'Pandemic Surge',   cd: 34, desc: 'Poisons and weakens every enemy as far as it goes.' },
+  rally_call:     { name: 'Rally Call',       cd: 38, desc: 'Every tower fires 50% faster for 7s.' },
+  supply_drop:    { name: 'Tactical Air-Drop', cd: 36, desc: 'A crate with 350 gold.' },
+  meteor_shower:  { name: 'Meteor Shower',    cd: 36, desc: '5 meteors, each leaving a pool of fire.' },
+  chain_surge:    { name: 'Ball Lightning',   cd: 30, desc: 'Lightning hits up to 14 enemies and breaks shields.' },
+  bank_payout:    { name: 'Dividend Payout',  cd: 42, desc: 'Empties the vault and adds 1,250 gold.' },
+  shadow_mark:    { name: 'Mark for Death',   cd: 26, desc: 'One heavy blow to the strongest enemy, which then takes 45% more damage.' },
+  aegis_restore:  { name: 'Aegis Restore',    cd: 40, desc: 'Clears every jam and restores 15 ward.' },
+  summon_titan:   { name: 'Call Colossus',    cd: 42, desc: 'A giant of obsidian marches down the road.' },
+  arrow_rain:     { name: 'Arrow Rain',       cd: 32, desc: 'Arrows fall on 16 enemies anywhere on the map.' },
+  mine_field:     { name: 'Carpet Minefield', cd: 30, desc: 'Scatters 8 mines along the nearest road.' },
+  chrono_freeze:  { name: 'Chrono-Freeze',    cd: 48, desc: 'Time stops for 4.5s. Bosses are slowed 60%.' },
+  solar_flare:    { name: 'Helios Flare',     cd: 34, desc: 'Takes 50% off every shield, reveals stealth and burns every enemy.' },
+  seismic_shock:  { name: 'Seismic Shock',    cd: 34, desc: 'An earthquake hits everything on the ground, stuns for 1.8s and weakens.' }
 };
 
 export function canPlaceUnit(state, defId, x, y, isHero = false) {
-  if (!isPointInBounds(x, y, 24)) return { ok: false, reason: 'Out of bounds' };
+  if (!isPointInBounds(x, y, 24)) return { ok: false, reason: 'Off the map' };
 
   if (!isHero) {
     const def = TOWER_DEFS[defId];
     if (!def) return { ok: false, reason: 'Unknown tower' };
-    if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'Refinery banned in Special Ops' };
+    if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'No Refinery in Special Ops' };
     if (state.mode.maxTowers && state.towers.length >= state.mode.maxTowers) {
-      return { ok: false, reason: `Tower cap (${state.mode.maxTowers}) reached` };
+      return { ok: false, reason: `Only ${state.mode.maxTowers} towers here` };
     }
   } else if (state.hero) {
-    return { ok: false, reason: 'Hero already deployed' };
+    return { ok: false, reason: 'Your hero is already here' };
   }
 
   const rad = isHero ? 18 : (TOWER_DEFS[defId]?.radius || 17);
   const inWater = isPointInWater(state.map, x, y, 6);
   const isLava = !!(state.map.water && state.map.water.lava);
   if (inWater) {
-    if (isLava) return { ok: false, reason: 'Cannot build on magma' };
-    if (isHero || !TOWER_DEFS[defId]?.canPlaceWater) return { ok: false, reason: 'Water spot (Cryo/Tesla/Refinery)' };
+    if (isLava) return { ok: false, reason: 'Not on magma' };
+    if (isHero || !TOWER_DEFS[defId]?.canPlaceWater) return { ok: false, reason: 'Water: Cryo, Tesla or Refinery only' };
   }
 
   // Track clearance
   const nearest = nearestTrackPoint(state.geom, x, y);
   if (nearest.d < state.geom.trackWidth * 0.5 + rad * 0.62) {
-    return { ok: false, reason: 'Too close to road' };
+    return { ok: false, reason: 'Too close to the road' };
   }
 
   // Obstacles
   for (const ob of state.obstacles) {
     if (!ob.cleared && Math.hypot(x - ob.x, y - ob.y) < ob.r + rad * 0.72) {
-      return { ok: false, reason: `Clear ${ob.label} first` };
+      return { ok: false, reason: `Clear the ${ob.label} first` };
     }
   }
 
   // Trees
   for (const tr of (state.map.trees || [])) {
     if (Math.hypot(x - tr.x, y - tr.y) < tr.r + rad * 0.6) {
-      return { ok: false, reason: 'Blocked by tree' };
+      return { ok: false, reason: 'A tree is in the way' };
     }
   }
 
   // Existing towers & hero
   for (const t of state.towers) {
     const tr = TOWER_DEFS[t.defId]?.radius || 17;
-    if (Math.hypot(x - t.x, y - t.y) < tr + rad - 2) return { ok: false, reason: 'Overlaps tower' };
+    if (Math.hypot(x - t.x, y - t.y) < tr + rad - 2) return { ok: false, reason: 'No room here' };
   }
   if (state.hero && Math.hypot(x - state.hero.x, y - state.hero.y) < 18 + rad - 2) {
-    return { ok: false, reason: 'Overlaps Hero' };
+    return { ok: false, reason: 'No room here' };
   }
 
   return { ok: true, elevated: !!getElevatedPadAt(state.map, x, y) };
@@ -88,7 +88,7 @@ export function placeTower(state, defId, x, y, saveMgr) {
   const check = canPlaceUnit(state, defId, x, y, false);
   if (!check.ok) return { ok: false, reason: check.reason };
   const cost = getTowerBaseCost(state, defId, saveMgr);
-  if (state.gold < cost) return { ok: false, reason: 'Not enough Gold' };
+  if (state.gold < cost) return { ok: false, reason: 'Not enough gold' };
 
   state.gold -= cost;
   if (defId === 'marksman' && cost === 0) state.freeMarksmanUsed = true;
@@ -224,13 +224,13 @@ export function getAscendCost(state, tower, saveMgr) {
 export function canAscendTower(state, tower, saveMgr) {
   if (!tower) return { ok: false, cost: 0, nextRank: 0, reason: 'No tower' };
   const rank = tower.ascended || 0;
-  if (rank >= 3) return { ok: false, cost: 0, nextRank: 3, reason: 'MAX ASCENDANCY' };
+  if (rank >= 3) return { ok: false, cost: 0, nextRank: 3, reason: 'Fully ascended' };
   if (Math.max(...(tower.tiers || [0, 0, 0])) < 5) {
-    return { ok: false, cost: 0, nextRank: rank + 1, reason: 'Requires Tier 5' };
+    return { ok: false, cost: 0, nextRank: rank + 1, reason: 'Needs tier 5' };
   }
   const cost = getAscendCost(state, tower, saveMgr);
   if (state.gold < cost) {
-    return { ok: false, cost, nextRank: rank + 1, reason: `Need ${cost}g` };
+    return { ok: false, cost, nextRank: rank + 1, reason: `You need ${cost} gold` };
   }
   return { ok: true, cost, nextRank: rank + 1 };
 }
@@ -247,7 +247,7 @@ export function ascendTower(state, tower, saveMgr) {
   addRing(state, tower.x, tower.y, 90, '#ffe169', 0.7);
   addFx(state, 'ascend', tower.x, tower.y, 60, '#ffe169', 1.7);
   addParticles(state, tower.x, tower.y, '#ffe169', 14, 130, 3, 'spark');
-  addFloatingText(state, tower.x, tower.y - 26, `☀ ASCENDED ${roman}!`, '#ffe169', 15);
+  addFloatingText(state, tower.x, tower.y - 26, `Ascended ${roman}`, '#ffe169', 15);
   triggerShake(state, 5);
   state.events.push({ type: 'ascend', rank: tower.ascended });
   return { ok: true, rank: tower.ascended, cost: check.cost };
@@ -255,27 +255,27 @@ export function ascendTower(state, tower, saveMgr) {
 
 export function canUpgradePath(state, tower, pathIdx, saveMgr) {
   const cur = tower.tiers[pathIdx];
-  if (cur >= 5) return { ok: false, reason: 'MAX TIER' };
+  if (cur >= 5) return { ok: false, reason: 'Finished' };
 
   const activePaths = tower.tiers.filter(v => v > 0).length;
   if (cur === 0 && activePaths >= 2) {
-    return { ok: false, reason: 'Locked (2-path max)' };
+    return { ok: false, reason: 'Two paths only' };
   }
 
   const otherHigh = tower.tiers.some((v, idx) => idx !== pathIdx && v >= 3);
   if (cur >= 2 && otherHigh) {
-    return { ok: false, reason: 'Crosspath lock (5-2-0)' };
+    return { ok: false, reason: 'One path past 2' };
   }
 
   // Tier 5 global cap (1 default, 2 with Dual Apex License talent)
   if (cur === 4) {
     const cap = getTalentBonus(saveMgr?.profile, 'tac_dual') > 0 ? 2 : ECONOMY.MAX_TIER_5_PER_PATH;
     const existingT5 = state.towers.filter(o => o.defId === tower.defId && o.tiers[pathIdx] >= 5).length;
-    if (existingT5 >= cap) return { ok: false, reason: `Apex cap (${cap}) reached` };
+    if (existingT5 >= cap) return { ok: false, reason: `Only ${cap} per match` };
   }
 
   const cost = getUpgradeCost(state, tower, pathIdx, saveMgr);
-  if (state.gold < cost) return { ok: false, reason: `Need ${cost}g`, cost };
+  if (state.gold < cost) return { ok: false, reason: `You need ${cost} gold`, cost };
   return { ok: true, cost };
 }
 
@@ -292,7 +292,7 @@ export function upgradeTower(state, tower, pathIdx, saveMgr) {
   if (tower.grantLives > prevLivesGrant && !state.mode.noHeal) {
     const diff = tower.grantLives - prevLivesGrant;
     state.lives = Math.min(state.maxLives + 30, state.lives + diff);
-    addFloatingText(state, tower.x, tower.y - 22, `+${diff} LIVES`, '#7ac460', 13);
+    addFloatingText(state, tower.x, tower.y - 22, `+${diff} lives`, '#7ac460', 13);
   }
 
   evaluateSynergies(state, saveMgr);
@@ -312,13 +312,13 @@ export function getSellRefund(state, tower, saveMgr) {
 }
 
 export function sellTower(state, tower, saveMgr) {
-  if (state.mode.noSell) return { ok: false, reason: 'Selling disabled in Challenge mode' };
+  if (state.mode.noSell) return { ok: false, reason: 'No selling in Challenge' };
   const refund = getSellRefund(state, tower, saveMgr);
   state.gold += refund;
   state.goldEarned += refund;
   state.towers = state.towers.filter(t => t.id !== tower.id);
   evaluateSynergies(state, saveMgr);
-  addFloatingText(state, tower.x, tower.y - 12, `+${refund}g`, '#ffe169', 14);
+  addFloatingText(state, tower.x, tower.y - 12, `+${refund}`, '#ffe169', 14);
   addFx(state, 'dust', tower.x, tower.y, 38, '#ffe9b0', 0.55);
   state.events.push({ type: 'sell' });
   return { ok: true, refund };
@@ -352,7 +352,7 @@ export function collectBank(state, tower) {
   state.gold += amt;
   state.goldEarned += amt;
   if (state.gold > state.peakGold) state.peakGold = state.gold;
-  addFloatingText(state, tower.x, tower.y - 22, `BANK +${amt}g`, '#ffe169', 15);
+  addFloatingText(state, tower.x, tower.y - 22, `+${amt}`, '#ffe169', 15);
   state.events.push({ type: 'gold' });
   return amt;
 }
@@ -361,7 +361,7 @@ export function clearObstacle(state, obsId, saveMgr) {
   const ob = state.obstacles.find(o => o.id === obsId && !o.cleared);
   if (!ob) return { ok: false, reason: 'Already cleared' };
   const cost = Math.round(ob.cost * (getTalentBonus(saveMgr?.profile, 'eco_clear') > 0 ? 0.60 : 1.0));
-  if (state.gold < cost) return { ok: false, reason: `Need ${cost}g` };
+  if (state.gold < cost) return { ok: false, reason: `You need ${cost} gold` };
   state.gold -= cost;
   ob.cleared = true;
   state.obstaclesCleared++;
@@ -369,7 +369,7 @@ export function clearObstacle(state, obsId, saveMgr) {
   if (salvage > 0) {
     state.gold += salvage;
     state.goldEarned += salvage;
-    addFloatingText(state, ob.x, ob.y - 10, `CLEARED +${salvage}g salvage`, '#ffe169', 12);
+    addFloatingText(state, ob.x, ob.y - 10, `+${salvage}`, '#ffe169', 12);
   }
   addImpact(state, ob.x, ob.y, ob.r * 2.3, 'explosive', '#f28b3b');
   state.events.push({ type: 'explosion', x: ob.x });
@@ -826,11 +826,11 @@ export function triggerTowerAbility(state, tower, saveMgr) {
     addRing(state, tower.x, tower.y, 260, '#f2b830', 0.65);
   } else if (id === 'supply_drop') {
     state.gold += 350; state.goldEarned += 350;
-    addFloatingText(state, tower.x, tower.y - 22, '+350g AIR-DROP', '#ffe169', 15);
+    addFloatingText(state, tower.x, tower.y - 22, '+350', '#ffe169', 15);
   } else if (id === 'bank_payout') {
     const collected = collectBank(state, tower);
     state.gold += 1250; state.goldEarned += 1250;
-    addFloatingText(state, tower.x, tower.y - 36, `+${1250 + collected}g DIVIDEND`, '#ffe169', 15);
+    addFloatingText(state, tower.x, tower.y - 36, `+${1250 + collected}`, '#ffe169', 15);
   } else if (id === 'chain_surge') {
     const list = [...state.enemies].filter(e => !e.dead).sort((a, b) => (b.hp + b.shield) - (a.hp + a.shield)).slice(0, 14);
     for (const e of list) {
@@ -1136,7 +1136,7 @@ export function updateIngots(state, dt) {
       // Auto-collect gracefully on expire (great for Android ergonomics!)
       state.gold += g.value;
       state.goldEarned += g.value;
-      addFloatingText(state, g.x, g.y - 10, `+${g.value}g`, '#ffe169', 12);
+      addFloatingText(state, g.x, g.y - 10, `+${g.value}`, '#ffe169', 12);
       state.ingots.splice(i, 1);
     }
   }
@@ -1164,7 +1164,7 @@ export function processWaveEconomy(state, saveMgr) {
 
     if (t.isBank) {
       t.bankBalance = Math.min(t.bankCap, Math.round((t.bankBalance || 0) * (1 + t.bankRate) + 180 * prodMult));
-      addFloatingText(state, t.x, t.y - 20, `VAULT ${t.bankBalance}g`, '#ffe169', 11);
+      addFloatingText(state, t.x, t.y - 20, `Vault ${t.bankBalance}`, '#ffe169', 11);
     } else if (t.waveGold > 0) {
       let amt = Math.round(t.waveGold * prodMult);
       if (t.townTax > 0) {

@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — In-place DOM updates: buttons keep their identity, so a tap is never lost to a redraw
+// Updates the page in place. Buttons keep their identity, so a redraw never loses a tap.
 
 const tpl = typeof document !== 'undefined' ? document.createElement('template') : null;
 

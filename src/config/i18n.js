@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Lightweight Offline Bilingual Helper (EN / Arabic)
+// English and Arabic wording for the interface. Names and descriptions of units stay in English.
 
 export function tr(lang, en, ar) {
   return lang === 'ar' ? ar : en;
@@ -7,65 +7,51 @@ export function tr(lang, en, ar) {
 export const TAB_LABELS = {
   build: { en: 'Build', ar: 'بناء' },
   inspect: { en: 'Inspect', ar: 'فحص' },
-  stats: { en: 'DPS', ar: 'الضرر' },
+  stats: { en: 'Damage', ar: 'الضرر' },
   guide: { en: 'Guide', ar: 'دليل' }
 };
 
 export const UI_TEXT = {
-  eyebrow: { en: 'Wardens of Solaria • v3.1 Masterwork Edition', ar: 'حُرّاس سولاريا • الإصدار 3.1 الكامل' },
-  subtitle: {
-    en: 'Hold the core against the Hollow Swarm with 18 original towers, 270 upgrades, 8 heroes and 12 living battlefields.',
-    ar: 'احمِ النواة من السرب الأجوف مع 18 برجاً أصلياً و270 ترقية و8 أبطال و12 ساحة معركة حيّة.'
-  },
-  continueMatch: { en: '▶ Continue Saved Match', ar: '▶ كمّل المباراة المحفوظة' },
-  playModes: { en: '⚔ Play Campaign & Modes', ar: '⚔ العب الحملة والأطوار' },
-  heroHall: { en: '🛡 Hero Hall', ar: '🛡 قاعة الأبطال' },
-  talentsShop: { en: '★ Talents & Shop', ar: '★ المواهب والمتجر' },
-  profileAch: { en: '📊 Profile', ar: '📊 الملف' },
-  codex: { en: '📖 Codex', ar: '📖 الموسوعة' },
-  settings: { en: '⚙ Settings', ar: '⚙ الإعدادات' },
-  downloadApk: { en: '📱 Download Android APK (Offline)', ar: '📱 تحميل APK أندرويد (أوفلاين)' },
-  fighting: { en: 'Fighting...', ar: 'جاري القتال...' },
-  startW1: { en: 'Start Wave 1', ar: 'ابدأ الموجة 1' },
-  pausedTitle: { en: 'Match Paused — Wave', ar: 'اللعبة متوقفة — موجة' },
-  resume: { en: '▶ Resume Defense', ar: '▶ كمّل الدفاع' },
-  saveMatch: { en: '💾 Save Match Progress', ar: '💾 احفظ التقدم' },
-  settingsAudio: { en: '⚙ Settings & Audio', ar: '⚙ الإعدادات والصوت' },
-  quitMenu: { en: 'Save & Quit to Menu', ar: 'احفظ وارجع للقائمة' },
-  victory: { en: '🏆 VICTORY!', ar: '🏆 انتصار!' },
-  defeat: { en: 'CORE BREACHED', ar: 'تم اختراق النواة' },
-  mainMenu: { en: 'Main Menu', ar: 'القائمة الرئيسية' },
-  playAgain: { en: 'Play Again', ar: 'العب مرة ثانية' },
-  continueEndless: { en: '∞ Continue Endless', ar: '∞ كمّل طور اللانهائي' },
+  startW1: { en: 'Start', ar: 'ابدأ' },
   inspectHint: {
-    en: 'Tap any placed Tower, Hero, Enemy, or Obstacle on the battlefield to inspect upgrades, Ascendancy, cross-paths, targeting & stats.',
-    ar: 'اضغط على أي برج أو بطل أو عدو أو صخرة في الخريطة عشان تشوف تفاصيله والترقيات والتسامي.'
+    en: 'Tap a tower, your hero, an enemy or a rock on the field to see it here.',
+    ar: 'اضغط على برج أو بطلك أو عدو أو صخرة في الساحة لتراه هنا.'
   },
   guideControls: {
-    en: 'Drag a tower from the shop onto the field and let go to build it. It floats above your finger so you can always see the spot. Or tap a card, slide the tower into place and press Drop. Tap any tower, hero, enemy or rock to inspect it. Keyboard: 1-0 and Q-I towers, Tab target, M mute, Space wave, F speed, P/Esc pause.',
-    ar: 'اسحب البرج من المتجر إلى الخريطة وارفع إصبعك لبنائه. يظهر البرج فوق إصبعك حتى ترى المكان دائماً. أو اضغط على البطاقة، حرّك البرج إلى مكانه، ثم اضغط ثبّت. اضغط على أي برج أو بطل أو عدو أو صخرة لفحصه.'
+    en: 'Drag a tower onto the field and let go. It floats above your finger so you can see the spot. You can also tap a card, slide the tower into place and press Build. On a keyboard: 1 to 0 and Q to I pick towers, Space sends the wave, F changes speed, Tab changes aim, M mutes, P pauses.',
+    ar: 'اسحب البرج إلى الساحة وارفع إصبعك. يظهر البرج فوق إصبعك لترى المكان. أو اضغط على البطاقة، حرّك البرج إلى مكانه، ثم اضغط «ابنِ».'
   }
 };
 
-/** Arabic for the menus and dialogs, keyed by the English text. Names and descriptions of units stay in English. */
 const AR = {
-  'Close': 'إغلاق', 'Done': 'تم', 'Settings': 'الإعدادات',
-  'Select Battlefield': 'اختر ساحة المعركة', 'Lead Hero': 'البطل القائد', 'Game Mode': 'طور اللعب', 'Deploy Bastion': 'ابدأ المعركة',
-  'All': 'الكل', 'Beginner': 'مبتدئ', 'Intermediate': 'متوسط', 'Advanced': 'متقدم', 'Expert': 'خبير',
-  'Hero Hall — 8 Original Heroes': 'قاعة الأبطال — 8 أبطال أصليين', 'Selected:': 'المختار:', 'Choose Map & Deploy': 'اختر الخريطة وابدأ',
-  'Talents, Unlocks & Skins': 'المواهب والمتجر والمظاهر', 'Talent Tree (30)': 'شجرة المواهب (30)', 'Unlock Shop': 'متجر الفتح', 'Cosmetics': 'المظاهر',
-  'Reset All Talents (100% Refund)': 'إعادة ضبط المواهب (استرداد كامل)', 'Earn ★ from victories, bosses & challenges.': 'اكسب ★ من الانتصارات والزعماء والتحديات.',
-  'MAX': 'مكتمل', 'Specialist Towers': 'أبراج متخصصة', 'Unlockable Heroes': 'أبطال للفتح', 'Advanced & Expert Maps': 'خرائط المتقدم والخبير',
-  'UNLOCKED': 'مفتوح', 'EQUIPPED': 'مستخدم', 'EQUIP': 'استخدم', 'Buy': 'اشترِ',
-  'Commander Profile': 'ملف القائد', 'Matches': 'المباريات', 'Victories': 'الانتصارات', 'Kills': 'القتلات', 'Bosses': 'الزعماء', 'Achievements': 'الإنجازات',
-  '??? Secret': '؟؟؟ سرّي', 'Hidden challenge — experiment to discover!': 'تحدٍّ مخفي — جرّب حتى تكتشفه!', 'Recent Match History': 'آخر المباريات',
-  'No matches played yet.': 'لم تلعب أي مباراة بعد.', 'Total Gold Earned:': 'مجموع الذهب:',
-  'Bastion Tactical Codex': 'موسوعة باسشن', 'Damage Types:': 'أنواع الضرر:', 'Named Synergies': 'تآزرات مسماة', 'Inside:': 'بداخله:', 'Weakness:': 'نقطة الضعف:',
-  'Master Volume': 'الصوت العام', 'Music Volume': 'الموسيقى', 'SFX Volume': 'المؤثرات الصوتية', 'Mute All Audio': 'كتم كل الأصوات', 'Vibration': 'الاهتزاز',
-  'Damage Numbers': 'أرقام الضرر', 'Auto-Start Next Wave': 'بدء الموجة التالية تلقائياً', 'Graphics & Effects': 'الرسوميات والمؤثرات',
-  'Smooth 120 Hz Display': 'شاشة سلسة 120 هرتز', 'Off saves battery': 'إيقافها يوفّر البطارية', 'Screen Rotation': 'اتجاه الشاشة', 'Follow Phone': 'حسب الهاتف', 'Landscape': 'أفقي', 'Portrait': 'عمودي',
-  'Low (Best Battery)': 'منخفض (أفضل للبطارية)', 'Medium': 'متوسط', 'High': 'عالٍ',
-  'Unlock-All Sandbox Mode': 'وضع التجربة (فتح الكل)', 'Test all 18 towers, 8 heroes & 12 maps anytime': 'جرّب كل الأبراج والأبطال والخرائط في أي وقت',
-  'Reset All Save Data': 'مسح كل البيانات', 'Tap again to erase everything': 'اضغط مرة ثانية لمسح كل شيء', 'Back to Game': 'العودة للعبة'
+  // Title screen
+  'Your record': 'سجلّك', 'level': 'مستوى', 'Get the Android app': 'حمّل تطبيق أندرويد', 'Android app': 'تطبيق أندرويد', 'Settings': 'الإعدادات',
+  'Continue': 'أكمل', 'Play': 'العب', 'Heroes': 'الأبطال', 'Workshop': 'الورشة', 'Codex': 'الموسوعة', 'Today’s challenge': 'تحدّي اليوم', 'This week’s challenge': 'تحدّي الأسبوع', 'Won': 'فزت',
+  // Choosing a battle
+  'Choose a battle': 'اختر المعركة', 'All': 'الكل', 'Easy': 'سهل', 'Medium': 'متوسط', 'Hard': 'صعب', 'Expert': 'خبير', 'Hero': 'البطل', 'Rules': 'القواعد', 'Start': 'ابدأ', 'Close': 'إغلاق',
+  // Heroes and workshop
+  'Mastery': 'الإتقان', 'Unlock': 'افتح', 'Talents': 'المواهب', 'Shop': 'المتجر', 'Colours': 'الألوان',
+  'Offensive': 'هجوم', 'Defensive': 'دفاع', 'Economic': 'اقتصاد', 'Support': 'دعم', 'Tactical': 'تكتيك',
+  'Learn': 'تعلّم', 'Fully learned': 'مكتمل', 'Reset talents': 'أعد ضبط المواهب', 'Win battles and beat bosses to earn cores.': 'اكسب النوى بالفوز بالمعارك وهزيمة الزعماء.',
+  'Towers': 'الأبراج', 'Battlefields': 'الساحات', 'In use': 'مستخدم', 'Owned': 'لديك', 'Shots and rings on the field take these colours.': 'تأخذ الطلقات والحلقات في الساحة هذه الألوان.',
+  // Record
+  'Battles': 'المعارك', 'Best wave': 'أفضل موجة', 'Kills': 'القتلات', 'Bosses': 'الزعماء', 'A secret': 'سرّ', 'You will know it when you find it.': 'ستعرفه حين تجده.', 'Last battles': 'آخر المعارك', 'Nothing here yet. Go and hold the gate.': 'لا شيء هنا بعد. اذهب واحمِ البوابة.',
+  // Codex and inspector
+  'Enemies': 'الأعداء', 'gold': 'ذهب', 'Gold': 'الذهب', 'Works well with': 'يعمل جيداً مع', 'Flies': 'يطير', 'Stealth': 'متخفٍّ', 'Mini-boss': 'زعيم صغير', 'Boss': 'زعيم', 'Health': 'الصحة', 'Speed': 'السرعة', 'Armor': 'الدرع', 'Layers': 'الطبقات', 'Inside': 'بداخله', 'Wave': 'الموجة', 'Shield': 'الدرع الطاقي', 'Shell': 'القشرة', 'Weak to': 'ضعيف أمام',
+  'Revealed': 'مكشوف', 'Frozen': 'متجمّد', 'Chilled': 'مبرَّد', 'Burning': 'يحترق', 'Poisoned': 'مسموم', 'Stunned': 'مشلول', 'Weakened': 'مُضعَف', 'Immune to': 'منيع ضد', 'Takes': 'يتلقى', 'damage': 'من الضرر', 'guards against': 'يحتمي من',
+  'Clear': 'أزِل', 'Damage': 'الضرر', 'Shots a second': 'طلقات/ثانية', 'Range': 'المدى', 'Whole map': 'الساحة كلها', 'Sell': 'بِع', 'Empty the vault': 'أفرغ الخزنة', 'Ascend': 'تسامٍ',
+  'on high ground': 'على مرتفع', 'sees stealth': 'يرى المتخفّين', 'cannot be jammed': 'لا يُشوَّش', 'Paired:': 'مقترن:', 'Damage done:': 'الضرر:',
+  'First': 'الأول', 'Last': 'الأخير', 'Strong': 'الأقوى', 'Weak': 'الأضعف', 'Near': 'الأقرب', 'Threat': 'الأخطر', 'Banned': 'ممنوع', 'Free': 'مجاناً',
+  // Side panel
+  'Damage done': 'الضرر', 'By type': 'حسب النوع', 'Relics': 'الآثار', 'Synergies': 'التآزر', 'Nothing yet. Build a tower and send a wave.': 'لا شيء بعد. ابنِ برجاً وأرسل موجة.', 'You choose your first relic after wave 3, then one every 10 waves.': 'تختار أول أثر بعد الموجة 3، ثم واحداً كل 10 موجات.', 'Some towers help each other when they stand close. The codex says which.': 'بعض الأبراج يساعد بعضها إن تقاربت. تجدها في الموسوعة.',
+  // Boards
+  'Coming up': 'القادم', 'Air': 'طيران', 'Regen': 'شفاء', 'Jammer': 'تشويش', 'Keep one relic': 'احتفظ بأثر واحد', 'Later': 'لاحقاً', 'Paused': 'متوقفة', 'Resume': 'تابع', 'Save': 'احفظ', 'Save and leave': 'احفظ واخرج',
+  'The gate holds': 'صمدت البوابة', 'The core is lost': 'سقطت النواة', 'Experience': 'الخبرة', 'Cores': 'النوى', 'What did the work': 'من أنجز العمل', 'Main menu': 'القائمة', 'Keep going': 'واصل', 'Play again': 'العب مجدداً',
+  // Settings
+  'Volume': 'الصوت', 'Music': 'الموسيقى', 'Effects': 'المؤثرات', 'Mute': 'كتم', 'Vibration': 'الاهتزاز', 'Damage numbers': 'أرقام الضرر', 'Next wave starts by itself': 'تبدأ الموجة التالية وحدها', 'Graphics': 'الرسوميات', 'Low, saves battery': 'منخفض، يوفّر البطارية', 'High': 'عالٍ',
+  'Screen rotation': 'اتجاه الشاشة', 'Follow phone': 'حسب الهاتف', 'Sideways': 'أفقي', 'Upright': 'عمودي', '120 Hz display': 'شاشة 120 هرتز', 'Off saves battery': 'إيقافها يوفّر البطارية', 'Sandbox': 'وضع التجربة', 'Try every tower, hero and map without unlocking them': 'جرّب كل الأبراج والأبطال والساحات دون فتحها',
+  'Erase progress': 'امسح التقدّم', 'Tap again to erase': 'اضغط ثانية للمسح', 'Back to the battle': 'عُد إلى المعركة', 'Done': 'تم'
 };
+
+/** Arabic for a phrase that is written in English in the code; anything unknown stays as it is. */
 export function loc(lang, en) { return lang === 'ar' ? (AR[en] || en) : en; }

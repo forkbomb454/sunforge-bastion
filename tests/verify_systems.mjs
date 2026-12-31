@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Exhaustive Headless Verification Suite (All Towers, Upgrades, Heroes, Bosses, Maps, Modes, Save/Load & 500-Enemy Stress Test)
+// Tests the simulation without a browser. Run: node tests/verify_systems.mjs
 
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
@@ -230,7 +230,7 @@ check('Damage pipeline, synergies, talent reset & Save/Load JSON round-trip', ()
 });
 
 // 8. Bastion Relics, Flame Streams, Escalating Beams, Sniper T5 Haste & Assassin T5 Reset
-check('v2.0 mechanics: Relics, flame puffs, beam ramp, Sniper T5 haste, Assassin T5 reset', () => {
+check('Mechanics: Relics, flame puffs, beam ramp, Sniper T5 haste, Assassin T5 reset', () => {
   const save = new SaveManager();
   save.resetProfile();
   save.profile.settings.unlockAll = true;
@@ -312,8 +312,8 @@ check('500-enemy + 30-tower performance stress test (<12ms avg/tick)', () => {
   assert.ok(!Number.isNaN(st.totalDamage) && st.totalDamage > 0, 'Combat dealt zero or NaN damage');
 });
 
-// 10. v3.0 Smart Placement on all 12 maps & Sunforge Ascendancy I-III + Sell Refund + Save/Load
-check('v3.0 Smart Placement (12 maps), Ascendancy I-III, sell refund & persistence', () => {
+// 10. Smart Placement on all 12 maps & Sunforge Ascendancy I-III + Sell Refund + Save/Load
+check('Smart Placement (12 maps), Ascendancy I-III, sell refund & persistence', () => {
   const save = new SaveManager();
   save.resetProfile();
   save.profile.settings.unlockAll = true;
@@ -352,7 +352,7 @@ check('v3.0 Smart Placement (12 maps), Ascendancy I-III, sell refund & persisten
 });
 
 // 11. Layered enemies: a shell breaks into the layers inside it, but the whole stack keeps the health and gold it was balanced for
-check('v3.1 Enemy layers: totals, depth, burst position & overkill carry-over', () => {
+check('Enemy layers: totals, depth, burst position & overkill carry-over', () => {
   const STACKS = { // id: [hull + shield, gold] of the shell with everything inside it
     skitter: [14, 6], dartling: [16, 7], bulwark: [34, 9], glimmer: [46, 10], mossling: [32, 10], wisp_air: [36, 12],
     veil_stalker: [44, 13], cluster_pod: [100, 32], ember_brute: [95, 16], frost_husk: [115, 16], arc_leech: [131, 18],
@@ -394,7 +394,7 @@ check('v3.1 Enemy layers: totals, depth, burst position & overkill carry-over', 
 });
 
 // 12. Push-back buys time but never pins a wave at the gate for good
-check('v3.1 Push-back spends footing: a wave always gets through in the end', () => {
+check('Push-back spends footing: a wave always gets through in the end', () => {
   const save = new SaveManager();
   save.resetProfile();
   const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
@@ -414,7 +414,7 @@ check('v3.1 Push-back spends footing: a wave always gets through in the end', ()
 });
 
 // 13. Leaving in the middle of a wave
-check('v3.1 Mid-wave save fights the wave again and keeps an open Relic offer', () => {
+check('Mid-wave save fights the wave again and keeps an open Relic offer', () => {
   const save = new SaveManager();
   save.resetProfile();
   const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
@@ -436,7 +436,7 @@ check('v3.1 Mid-wave save fights the wave again and keeps an open Relic offer', 
 });
 
 // 14. Every sound is rendered from maths: it must be audible, clean and quick to build
-check('v3.1 Sound recipes: finite, normalised, click-free & fast', () => {
+check('Sound recipes: finite, normalised, click-free & fast', () => {
   const names = Object.keys(RECIPES), t0 = performance.now();
   for (const name of names) {
     const wave = renderRecipe(name, 24000);
@@ -454,7 +454,7 @@ check('v3.1 Sound recipes: finite, normalised, click-free & fast', () => {
 });
 
 // 15. Vibration
-check('v3.1 Haptic cues: valid patterns, spacing, app bridge & fallbacks', () => {
+check('Haptic cues: valid patterns, spacing, app bridge & fallbacks', () => {
   const sent = [], realWindow = globalThis.window;
   try {
     globalThis.window = { AndroidBridge: { vibratePattern: (t, a) => sent.push([t, a]) } };
@@ -479,7 +479,7 @@ check('v3.1 Haptic cues: valid patterns, spacing, app bridge & fallbacks', () =>
 });
 
 // 16. Phone details that need no phone to check
-check('v3.1 Finger offset reaches every spot & all six menu battles are complete', () => {
+check('Finger offset reaches every spot & all six menu battles are complete', () => {
   for (const height of [220, 260, 311, 390]) {
     const rect = { bottom: 56 + height, height };
     let last = -Infinity;
@@ -507,21 +507,21 @@ check('v3.1 Finger offset reaches every spot & all six menu battles are complete
 });
 
 // 17. Labels on the battlefield are announced once instead of being printed over themselves
-check('v3.1 Floating labels: immunity and level-ups are announced once', () => {
+check('Floating labels: immunity and level-ups are announced once', () => {
   const save = new SaveManager();
   save.resetProfile();
   const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, save);
   const brute = spawnEnemy(st, 'ember_brute', 0, false, 200), hull = brute.hp;
   for (let i = 0; i < 200; i++) damageEnemy(st, brute, 20, 'thermal', null, {}, save);
   assert.equal(brute.hp, hull, 'Ember Brute must be immune to fire');
-  assert.equal(st.floatingTexts.filter(f => f.text === 'IMMUNE').length, 1, 'Sustained fire must say IMMUNE exactly once');
+  assert.equal(st.floatingTexts.filter(f => f.text === 'Immune').length, 1, 'Sustained fire must say Immune exactly once');
 
   st.gold = 9999;
   const spot = findSmartPlacementSpot(st, 'vance', true);
   assert.ok(deployHero(st, spot.x, spot.y, save).ok);
   st.floatingTexts.length = 0;
   assert.ok(grantHeroXP(st, 5000, save) && st.hero.level > 3, 'A big XP gift should lift several levels');
-  assert.deepEqual(st.floatingTexts.map(f => f.text), [`LEVEL ${st.hero.level}!`], 'Several levels at once need one label');
+  assert.deepEqual(st.floatingTexts.map(f => f.text), [`Level ${st.hero.level}`], 'Several levels at once need one label');
 });
 
 console.log(`SUNFORGE SYSTEMS VERIFICATION PASS (${passed} suites, 0 failures)`);

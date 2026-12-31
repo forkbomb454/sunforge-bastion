@@ -1,8 +1,8 @@
-// SUNFORGE: BASTION PROTOCOL — Living 2.5D biomes: cached ground art + animated water, flora, light & weather
+// The ground, water, plants, light and weather of each map.
 // Static ground is painted once at display resolution; only things that move are drawn per frame.
 
 import { WORLD } from '../config/balance.js';
-import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, OUTLINE } from './SpriteKit.js';
+import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, OUTLINE, FONT } from './SpriteKit.js';
 import { distToSegment as segInfo } from '../engine/PathSystem.js';
 
 const W = WORLD.WIDTH, H = WORLD.HEIGHT;
@@ -297,8 +297,8 @@ export class TerrainRenderer {
       ctx.fillStyle = 'rgba(12,20,34,0.3)'; ctx.beginPath(); ctx.ellipse(3, ob.r * 0.6, ob.r * 1.1, ob.r * 0.55, 0, 0, 7); ctx.fill();
       blit(ctx, sprite(`prop:${ob.label}`, 26, (g) => paintProp(g, ob.label || '')), ob.r / 20);
       ctx.translate(0, ob.r * 0.5 + 7.5); ctx.scale(k, k);
-      ctx.fillStyle = 'rgba(14,20,30,0.88)'; ctx.beginPath(); ctx.roundRect(-20, -7.5, 40, 15, 7.5); ctx.fill();
-      ctx.fillStyle = '#ffe58a'; ctx.font = '800 9.5px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(`${ob.cost}g`, 0, 3.5);
+      ctx.fillStyle = OUTLINE; ctx.beginPath(); ctx.roundRect(-18, -7.5, 36, 15, 3); ctx.fill();
+      ctx.fillStyle = '#ffe58a'; ctx.font = `400 12px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(`${ob.cost}`, 0, 4.2);
       ctx.restore();
     }
 
@@ -395,8 +395,8 @@ export class TerrainRenderer {
     }
     if (map.dynamicGate && map.paths.length > 1) map.paths.forEach((p, i) => {
       const on = i === state.activeGateLane % map.paths.length;
-      ctx.fillStyle = on ? '#5fc94a' : '#e8503a'; ctx.beginPath(); ctx.roundRect(36, p[0].y - 11, 62, 22, 11); ctx.fill(); ink(ctx, 2);
-      ctx.fillStyle = '#ffffff'; ctx.font = '800 10.5px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(on ? 'OPEN' : 'LOCKED', 67, p[0].y + 4);
+      ctx.fillStyle = on ? '#5fc94a' : '#e8503a'; ctx.beginPath(); ctx.roundRect(36, p[0].y - 11, 62, 22, 5); ctx.fill(); ink(ctx, 2);
+      ctx.fillStyle = '#ffffff'; ctx.font = `400 14px ${FONT}`; ctx.textAlign = 'center'; ctx.fillText(on ? 'Open' : 'Shut', 67, p[0].y + 5);
     });
   }
 

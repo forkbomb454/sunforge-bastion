@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Original sound recipes, rendered from maths into short sample buffers (no audio files, no network)
+// Sound recipes, rendered into short buffers. There are no audio files.
 
 const TAU = Math.PI * 2;
 const TAIL = 7.9; // a voice is inaudible after this many decay times

@@ -139,6 +139,7 @@ public class MainActivity extends Activity {
         if (lower.endsWith(".png")) return "image/png";
         if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
         if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".woff2")) return "font/woff2";
         if (lower.endsWith(".wasm")) return "application/wasm";
         return "application/octet-stream";
     }

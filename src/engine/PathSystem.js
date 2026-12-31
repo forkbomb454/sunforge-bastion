@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Multi-Path Geometry, Flying Routes & Spatial Clearance
+// Road geometry, flight routes and distance to the road.
 
 import { WORLD } from '../config/balance.js';
 

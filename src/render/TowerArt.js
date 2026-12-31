@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Warden Crews: 18 Towers & 8 Heroes as chunky 2.5D characters
+// Drawings of the towers and heroes at every tier.
 // Each unit is three stacked sprites: a pedestal (fixed), a body and a weapon (both aim, the weapon
 // recoils), topped with a head. Tier and dominant path change the pedestal, armor, headgear and gun.
 

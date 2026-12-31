@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Stage: sharp hi-DPI backing, refresh-rate independent motion, camera punch & layer order
+// The battlefield canvas: resolution, smoothing between steps, camera and layer order.
 
 import { WORLD } from '../config/balance.js';
 import { TerrainRenderer } from './TerrainRenderer.js';

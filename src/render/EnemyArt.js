@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Hollow Swarm art: glossy layered shells with faces, crack stages & wing beats
+// Drawings of the enemies.
 // Every foe is painted at a nominal radius of 12 and scaled. Cracks glow in the color of the layer hiding inside.
 
 import { sprite, flashSprite, blit, ball, oval, slab, poly, ngon, star, gem, ink, shade, alpha, vivid, OUTLINE } from './SpriteKit.js';

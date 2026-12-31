@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Pick a warden up from the shop, carry it above your thumb, let go to build
+// Picks a tower up from the shop, carries it above your thumb and builds it when you let go.
 
 import { WORLD } from '../config/balance.js';
 

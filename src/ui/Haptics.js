@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Distinct phone vibration cues (Android bridge first, browser vibration as fallback)
+// Vibration cues. Uses the Android bridge when there is one, the browser otherwise.
 
 /**
  * timings alternate wait/buzz in ms, strengths are 0-255 for each entry.

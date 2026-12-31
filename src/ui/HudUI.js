@@ -1,12 +1,12 @@
-// SUNFORGE: BASTION PROTOCOL — In-match HUD: shop, 3-path inspector, ability dock, boss bar, banners, DPS meter & end screens
+// Everything around the battlefield: readouts, shop, inspector, boards and banners.
 // Every panel is patched in place (see dom.js). Clicks are delegated, so a redraw can never swallow a tap.
 
 import { DAMAGE_META, HERO_XP_TABLE, getMasteryRank } from '../config/balance.js';
-import { tr, TAB_LABELS, UI_TEXT } from '../config/i18n.js';
+import { tr, loc, TAB_LABELS, UI_TEXT } from '../config/i18n.js';
 import { TOWER_LIST, TOWER_DEFS, SYNERGY_DEFS } from '../data/towers.js';
 import { HERO_DEFS } from '../data/heroes.js';
 import { RELIC_DEFS } from '../data/progression.js';
-import { ENEMY_DEFS, getLayerTotals } from '../data/enemies.js';
+import { ENEMY_DEFS } from '../data/enemies.js';
 import { BOSS_DEFS } from '../data/bosses.js';
 import { getTowerBaseCost, getUpgradeCost } from '../engine/GameState.js';
 import { getWavePreview } from '../engine/WaveDirector.js';
@@ -14,9 +14,14 @@ import { getActiveBossHUD } from '../engine/BossSystem.js';
 import { TARGET_MODES, ABILITY_META, canUpgradePath, canPlaceUnit, canAscendTower, getAscendCost, getSellRefund } from '../engine/TowerSystem.js';
 import { getHeroDeployCost, getHeroGoldLevelCost } from '../engine/HeroSystem.js';
 import { paintSubject } from '../render/Portraits.js';
+import { glyph } from './Glyphs.js';
 import { morph, setText, paintCanvases, ICON } from './dom.js';
 
 const CATS = ['all', 'ballistics', 'elemental', 'tactical', 'construct'];
+const picture = (subject, cls = '') => `<canvas class="portrait-canvas ${cls}" data-paint="${subject}"></canvas>`;
+const kills = (n) => `${num(n)} ${n === 1 ? 'kill' : 'kills'}`;
+const num = (n) => Math.round(n).toLocaleString('en-US');
+const MODE_LABEL = { First: 'First', Last: 'Last', Strongest: 'Strong', Weakest: 'Weak', Closest: 'Near', Priority: 'Threat' };
 const pctOf = (v, max) => Math.max(0, Math.min(100, (v / Math.max(1, max)) * 100));
 
 export class HudUI {
@@ -35,6 +40,8 @@ export class HudUI {
   }
 
   get lang() { return this.saveMgr.profile.settings.lang || 'en'; }
+  /** Translates interface text; unknown text stays as it is. */
+  t(en) { return loc(this.lang, en); }
 
   bind(doc) {
     const ids = [
@@ -48,7 +55,7 @@ export class HudUI {
     const E = this.els;
 
     const pill = (el, icon) => { el.innerHTML = `${icon}<b></b>`; el._num = el.querySelector('b'); };
-    pill(E.hudLives, ICON.heart); pill(E.hudWard, ICON.ward); pill(E.hudGold, ICON.coin); pill(E.hudWave, ICON.flag);
+    pill(E.hudLives, glyph('heart')); pill(E.hudWard, glyph('ward')); pill(E.hudGold, glyph('gold')); pill(E.hudWave, glyph('flag'));
     E.btnHome.innerHTML = ICON.home;
     E.btnPause.innerHTML = ICON.pause;
 
@@ -155,12 +162,12 @@ export class HudUI {
     if (!el) return;
     const lang = this.lang;
     if (kind === 'wave') title = `${tr(lang, 'Wave', 'موجة')} ${title.replace(/\D+/g, '')}`;
-    else if (kind === 'win') title = tr(lang, title, 'سقط الزعيم!');
+    else if (kind === 'win') title = tr(lang, title, 'سقط الزعيم');
     // A fresh node restarts the entrance animation from its first frame
     const card = document.createElement('div');
     card.className = `announce announce-${kind}`;
     card.style.setProperty('--tone', color);
-    card.innerHTML = `${kind === 'boss' ? `<span class="announce-warn">${ICON.skull}${tr(lang, 'Boss Incoming', 'زعيم قادم')}${ICON.skull}</span>` : ''}<strong></strong>${sub ? '<em></em>' : ''}`;
+    card.innerHTML = `<strong></strong>${sub ? '<em></em>' : ''}`;
     card.querySelector('strong').textContent = title;
     if (sub) card.querySelector('em').textContent = sub;
     card.addEventListener('animationend', (e) => { if (e.target === card) card.remove(); });
@@ -194,23 +201,28 @@ export class HudUI {
     this.updateBossBar(state);
     this.updateDocks(state);
 
-    // Wave Preview Strip (opens the 10-Wave Tactical Intel)
-    const wKey = `${state.wave}:${state.modeId}:${state.activeGateLane}`;
+    // The next two waves, as faces. Opens the longer list
+    const wKey = `${lang}:${state.wave}:${state.modeId}:${state.activeGateLane}`;
     if (this.keys.wave !== wKey) {
       this.keys.wave = wKey;
-      morph(E.waveStrip, getWavePreview(state, 3).map(pv => `
-        <button class="wave-chip" data-testid="wave-chip-${pv.wave}">
-          <strong>W${pv.wave}</strong> ${pv.summary}
-          ${pv.tags.length ? `<span class="wave-chip-tags">${pv.tags.join(' • ')}</span>` : ''}
-        </button>`).join(''));
+      morph(E.waveStrip, getWavePreview(state, 2).map(pv => `
+        <button class="wave-chip" data-k="${pv.wave}" data-testid="wave-chip-${pv.wave}"><strong>${tr(lang, 'Wave', 'موجة')} ${pv.wave}</strong>${this.foes(pv, 3)}</button>`).join(''));
     }
+    paintCanvases(E.waveStrip, paintSubject);
 
     E.sidebarBody.classList.toggle('is-shop', this.tab === 'build');
+    E.sidebarBody.dir = lang === 'ar' ? 'rtl' : 'ltr';
     if (this.tab === 'build') this.renderBuildTab(state, placement);
     else if (this.tab === 'inspect') this.renderInspectTab(state, t, h, obs, enemy);
     else if (this.tab === 'stats') this.renderStatsTab(state);
     else this.renderGuideTab(state);
     paintCanvases(E.sidebarBody, paintSubject);
+  }
+
+  /** Who is in a wave: boss first, then the largest groups. */
+  foes(pv, limit = 9) {
+    const boss = pv.bossId ? [`<span class="foe">${picture(`enemy:${pv.bossId}:0`)}</span>`] : [];
+    return [...boss, ...pv.groups.map(([id, n]) => `<span class="foe" title="${ENEMY_DEFS[id].name}">${picture(`enemy:${id}:0`)}${n}</span>`)].slice(0, limit).join('');
   }
 
   updateReadouts(state, lang) {
@@ -266,7 +278,7 @@ export class HudUI {
       this.waveMost = 1;
       E.btnSendWave.innerHTML = state.waveActive
         ? '<span class="wave-fill"></span><span class="wave-left"></span>'
-        : nextBoss ? `${ICON.skull}<span>${tr(lang, `BOSS W${n}`, `زعيم م${n}`)}</span>`
+        : nextBoss ? `${glyph('skull')}<span>${tr(lang, `Boss, wave ${n}`, `زعيم، موجة ${n}`)}</span>`
           : `${ICON.play}<span>${state.wave === 0 ? tr(lang, UI_TEXT.startW1.en, UI_TEXT.startW1.ar) : tr(lang, `Wave ${n}`, `موجة ${n}`)}</span>`;
     }
   }
@@ -294,7 +306,7 @@ export class HudUI {
     el.classList.toggle('low', placement.y >= 0 && placement.y < 190);
     morph(el, `
       <span class="place-name">${tr(lang, 'Placing', 'وضع')} <strong>${name}</strong></span>
-      <button class="btn btn-go" data-place="ok" data-testid="btn-drop" ${!ok ? 'disabled' : ''}>${ICON.check}${tr(lang, 'Drop', 'ثبّت')}</button>
+      <button class="btn btn-go" data-place="ok" data-testid="btn-drop" ${!ok ? 'disabled' : ''}>${ICON.check}${tr(lang, 'Build', 'ابنِ')}</button>
       <button class="btn btn-danger" data-place="cancel" data-testid="btn-cancel-drop">${ICON.close}${tr(lang, 'Cancel', 'إلغاء')}</button>`);
   }
 
@@ -305,17 +317,17 @@ export class HudUI {
     const hp = pctOf(boss.hp, boss.maxHp).toFixed(1), sh = pctOf(boss.shield, boss.maxShield).toFixed(1);
     morph(this.els.bossBarWrap, `
       <div class="boss-card" data-k="${boss.id}" data-testid="boss-bar">
-        <div class="bar-track boss-track">
-          <div class="bar-fill bar-lag" style="width:${hp}%"></div>
-          <div class="bar-fill bar-hp" style="width:${hp}%"></div>
+        <div class="boss-track">
+          <i class="bar-lag" style="width:${hp}%"></i>
+          <i style="width:${hp}%"></i>
           <span class="phase-tick" style="left:66%"></span>
           <span class="phase-tick" style="left:33%"></span>
           <div class="boss-head">
             <span class="boss-name">${boss.name}<small>${boss.phaseLabel}</small></span>
-            <span class="boss-meta tabular">${boss.aegisType ? `<i>${boss.aegisType.toUpperCase()} AEGIS</i>` : ''}${boss.hp.toLocaleString('en-US')}</span>
+            <span class="boss-meta tabular">${boss.aegisType ? `<em>${this.t('guards against')} ${DAMAGE_META[boss.aegisType].label.toLowerCase()}</em>` : ''}${num(boss.hp)}</span>
           </div>
         </div>
-        ${boss.maxShield > 0 ? `<div class="bar-track boss-shield"><div class="bar-fill bar-shield" style="width:${sh}%"></div></div>` : ''}
+        ${boss.maxShield > 0 ? `<div class="boss-shield"><i style="width:${sh}%"></i></div>` : ''}
       </div>`);
   }
 
@@ -323,24 +335,24 @@ export class HudUI {
     const abs = [];
     if (state.hero) {
       for (const a of HERO_DEFS[state.hero.defId].abilities) {
-        if (state.hero.level >= a.unlockLv) abs.push({ ref: `hero:${a.id}:0`, name: a.name, icon: a.icon, ult: !!a.isUlt, cd: state.hero.abCd[a.id] || 0, max: a.cd });
+        if (state.hero.level >= a.unlockLv) abs.push({ ref: `hero:${a.id}:0`, art: a.id, name: a.name, ult: !!a.isUlt, cd: state.hero.abCd[a.id] || 0, max: a.cd });
       }
     }
     for (const t of state.towers) {
       const m = ABILITY_META[t.abilityId];
-      if (m) abs.push({ ref: `tower:${t.abilityId}:${t.id}`, name: m.name, icon: m.icon, ult: false, cd: t.abilityCd || 0, max: m.cd });
+      if (m) abs.push({ ref: `tower:${t.abilityId}:${t.id}`, art: t.abilityId, name: m.name, cd: t.abilityCd || 0, max: m.cd });
     }
     const button = (a, extra) => {
       const cd = Math.ceil(a.cd);
-      return `<button class="ability-btn ${a.ult ? 'ultimate' : ''} ${cd > 0 ? 'cooling' : 'ready'}" data-k="${a.ref}" ${extra} aria-label="${a.name}${cd > 0 ? `, ${cd}s` : ''}" ${cd > 0 ? 'disabled' : ''}>
-        <span class="ab-icon">${a.icon}</span><span class="ab-name">${a.name}</span>
+      return `<button class="ability-btn ${a.ult ? 'ultimate' : ''}" data-k="${a.ref}" ${extra} aria-label="${a.name}${cd > 0 ? `, ${cd}s` : ''}" ${cd > 0 ? 'disabled' : ''}>
+        ${glyph(a.art)}<span class="ab-name">${a.name}</span>
         ${cd > 0 ? `<span class="ability-cd" style="--p:${Math.min(1, cd / a.max).toFixed(2)}">${cd}</span>` : ''}
       </button>`;
     };
     this.els.abilityDock.classList.toggle('many', abs.length > 4);
     morph(this.els.abilityDock, abs.map(a => button(a, `data-ab="${a.ref}"`)).join(''));
     const mech = state.map.mechanic;
-    if (mech) morph(this.els.mapMechDock, button({ ref: `map:${mech.id}`, name: mech.name, icon: mech.icon, cd: state.mapMechCd || 0, max: mech.cd }, 'data-testid="btn-map-mech"'));
+    if (mech) morph(this.els.mapMechDock, button({ ref: `map:${mech.id}`, art: mech.id, name: mech.name, cd: state.mapMechCd || 0, max: mech.cd }, 'data-testid="btn-map-mech"'));
   }
 
   renderBuildTab(state, placement) {
@@ -352,15 +364,14 @@ export class HudUI {
     const carrying = placement?.active ? (placement.isHero ? 'hero' : placement.defId) : '';
     morph(this.els.sidebarBody, `
       <div class="shop" data-k="shop">
-        <div class="filter-row shop-filters">
-          ${CATS.map(c => `<button class="filter-chip chip-${c} ${this.shopCat === c ? 'active' : ''}" data-act="cat" data-arg="${c}" aria-label="${c}">${c === 'all' ? `All (${TOWER_LIST.length})` : `${ICON[c]}<span class="chip-tx">${c[0].toUpperCase() + c.slice(1)}</span>`}</button>`).join('')}
+        <div class="choices">
+          ${CATS.map(c => `<button class="choice family ${this.shopCat === c ? 'active' : ''}" data-act="cat" data-arg="${c}" aria-label="${c}">${c === 'all' ? this.t('All') : ICON[c]}</button>`).join('')}
         </div>
         <div class="shop-grid">
           <button class="tower-card cat-hero ${carrying === 'hero' ? 'selected' : ''} ${heroPoor ? 'poor' : ''}" data-act="hero" data-drag="hero" data-testid="shop-hero">
-            <span class="tower-card-rank">${state.hero ? `Lv${state.hero.level}` : '★'}</span>
-            <canvas class="portrait-canvas" data-paint="hero:${state.heroId}"></canvas>
-            <span class="tower-card-name">${heroDef.name.split(' ')[0] === 'Marshal' ? heroDef.name.split(' ')[1] : heroDef.name.split(' ')[0]}</span>
-            <span class="tower-card-cost">${state.hero ? tr(lang, 'ON MAP', 'في الميدان') : `${heroCost}g`}</span>
+            ${picture(`hero:${state.heroId}`)}
+            <span class="tower-card-name">${heroDef.name.split(' ')[heroDef.name.startsWith('Marshal') ? 1 : 0]}</span>
+            <span class="tower-card-cost">${state.hero ? tr(lang, `level ${state.hero.level}`, `مستوى ${state.hero.level}`) : heroCost}</span>
           </button>
           ${list.map(t => {
             const unlocked = this.saveMgr.isTowerUnlocked(t.id);
@@ -371,10 +382,10 @@ export class HudUI {
             return `
               <button class="tower-card cat-${t.cat} ${carrying === t.id ? 'selected' : ''} ${blocked ? 'locked' : state.gold < cost ? 'poor' : ''}" data-act="buy" data-arg="${t.id}" data-drag="${t.id}" data-testid="shop-tower-${t.id}" ${blocked ? 'disabled' : ''}>
                 <span class="tower-card-key">${t.hotkey}</span>
-                ${rank > 0 ? `<span class="tower-card-rank">M${rank}</span>` : ''}
-                <canvas class="portrait-canvas" data-paint="tower:${t.id}"></canvas>
+                ${rank > 0 ? `<span class="tower-card-rank" aria-label="Mastery ${rank}">${rank}</span>` : ''}
+                ${picture(`tower:${t.id}`)}
                 <span class="tower-card-name">${t.short}</span>
-                <span class="tower-card-cost">${!unlocked ? '🔒' : banned ? 'OFF' : cost === 0 ? 'FREE' : `${cost}g`}</span>
+                <span class="tower-card-cost">${!unlocked ? ICON.lock : banned ? this.t('Banned') : cost === 0 ? this.t('Free') : cost}</span>
               </button>`;
           }).join('')}
         </div>
@@ -386,61 +397,73 @@ export class HudUI {
     else if (obs && !obs.cleared) this.renderObstaclePanel(state, obs);
     else if (h) this.renderHeroPanel(state, h);
     else if (t) this.renderTowerPanel(state, t);
-    else morph(this.els.sidebarBody, `<div class="plate insp-hint" data-k="empty">${tr(this.lang, UI_TEXT.inspectHint.en, UI_TEXT.inspectHint.ar)}</div>`);
+    else morph(this.els.sidebarBody, `<div class="sheet paper note" data-k="empty">${tr(this.lang, UI_TEXT.inspectHint.en, UI_TEXT.inspectHint.ar)}</div>`);
   }
 
   targetRow(unit) {
-    return `<div class="target-row">${TARGET_MODES.map(m => `<button class="filter-chip ${unit.targetMode === m ? 'active' : ''}" data-act="target" data-arg="${m}" data-testid="tgt-${m}">${m}</button>`).join('')}</div>`;
+    return `<div class="choices wrap targets">${TARGET_MODES.map(m => `<button class="choice ${unit.targetMode === m ? 'active' : ''}" data-act="target" data-arg="${m}" data-testid="tgt-${m}">${this.t(MODE_LABEL[m] || m)}</button>`).join('')}</div>`;
   }
 
-  statGrid(cells) {
-    return `<div class="stat-grid-3">${cells.map(([k, v]) => `<div class="stat-box"><div class="stat-box-k">${k}</div><div class="stat-box-v">${v}</div></div>`).join('')}</div>`;
+  figures(cells) {
+    return `<div class="figures">${cells.map(([k, v]) => `<div class="figure"><b class="stat-v">${v}</b><span>${this.t(k)}</span></div>`).join('')}</div>`;
   }
+
+  head(subject, tone, title, lines, extra = '') {
+    return `<div class="insp-head"><span class="disc" style="--tone:${tone}">${picture(subject)}</span><div class="insp-id"><div class="inspector-title">${title}</div>${lines}</div>${extra}</div>`;
+  }
+
+  tally(u) { return `<div class="small">${tr(this.lang, kills(u.kills), `${num(u.kills)} قتلة`)}<br>${tr(this.lang, `${num(u.damage)} damage`, `${num(u.damage)} ضرر`)}</div>`; }
 
   renderEnemyPanel(e) {
     const def = e.isBoss ? BOSS_DEFS[e.defId] : ENEMY_DEFS[e.defId];
     const st = [];
-    if (e.flying) st.push('Flying');
+    if (e.isBoss) st.push('Boss'); else if (def?.miniboss) st.push('Mini-boss');
+    if (e.flying) st.push('Flies');
     if (e.stealth) st.push(e.revealedTimer > 0 ? 'Revealed' : 'Stealth');
     if (e.freezeTimer > 0) st.push('Frozen'); else if (e.chillTimer > 0) st.push('Chilled');
-    if (e.burnStacks > 0) st.push(`Burn x${e.burnStacks}`);
-    if (e.poisonStacks > 0) st.push(`Poison x${e.poisonStacks}`);
+    if (e.burnStacks > 0) st.push('Burning');
+    if (e.poisonStacks > 0) st.push('Poisoned');
     if (e.stunTimer > 0) st.push('Stunned');
     if (e.weakenTimer > 0) st.push('Weakened');
-    if (e.aegisType) st.push(`Aegis: ${e.aegisType.toUpperCase()}`);
-    const resists = Object.entries(e.resistances || {}).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' • ');
+    const label = (k) => DAMAGE_META[k]?.label.toLowerCase() || k;
+    // The game stores the share that gets through: 0 is immune, 0.7 takes 70%, 1.3 takes 130%
+    const takes = { ...(e.resistances || {}), ...(e.aegisType ? { [e.aegisType]: 0.25 } : {}) };
+    const immune = Object.keys(takes).filter(k => takes[k] <= 0).map(label).join(', ');
+    const partly = Object.entries(takes).filter(([, v]) => v > 0 && v !== 1).map(([k, v]) => `${Math.round(v * 100)}% ${label(k)}`).join(', ');
     const inside = {};
     if (!e.isBoss) for (const id of (def?.splitInto || [])) inside[id] = (inside[id] || 0) + 1;
-    const bar = (label, v, max, cls) => `
-      <div><div class="bar-label"><span>${label}</span><span class="tabular">${Math.round(v).toLocaleString('en-US')} / ${Math.round(max).toLocaleString('en-US')}</span></div>
-      <div class="bar-track"><div class="bar-fill ${cls}" style="width:${pctOf(v, max).toFixed(1)}%"></div></div></div>`;
+    const layered = Object.keys(inside).length > 0;
+    const bar = (name, v, max, cls) => `
+      <div><div class="meter-label"><span>${this.t(name)}</span><span class="tabular">${num(v)} / ${num(max)}</span></div>
+      <div class="meter ${cls}"><i style="width:${pctOf(v, max).toFixed(1)}%"></i></div></div>`;
     morph(this.els.sidebarBody, `
       <div class="inspector" data-k="enemy:${e.id}" data-testid="enemy-inspector">
-        <div class="insp-head">
-          <canvas class="portrait-canvas lg" data-paint="enemy:${e.defId}:${e.bossPhase || 0}"></canvas>
-          <div class="insp-id">
-            <div class="inspector-title">${e.name}</div>
-            <div class="inspector-sub">${e.isBoss ? `Major Boss • P${e.bossPhase + 1}` : `Tier ${def?.tier || 1} • ${e.tag}`}</div>
-          </div>
+        ${this.head(`enemy:${e.defId}:${e.bossPhase || 0}`, '#a3503a', e.name, `<div class="small">${st.map(x => this.t(x)).join(', ')}</div>`)}
+        ${bar(layered ? 'Shell' : 'Health', e.hp, e.maxHp, 'fill-hp')}
+        ${e.maxShield > 0 ? bar('Shield', e.shield, e.maxShield, 'fill-shield') : ''}
+        ${this.figures([['Armor', Math.round(e.armor)], ['Speed', Math.round(e.speed)], ['Gold', e.reward]])}
+        <div class="sheet paper stack">
+          ${layered ? `<div><div class="section-label">${this.t('Inside')}</div><div class="layer-row">${Object.entries(inside).map(([id, n]) => `<span class="layer">${picture(`enemy:${id}:0`, 'sm')}${n > 1 ? `×${n} ` : ''}${ENEMY_DEFS[id].name}</span>`).join('')}</div></div>` : ''}
+          <p class="note">${def?.desc || ''}</p>
+          ${def?.weakness ? `<p class="note"><b>${this.t('Weak to')}</b> ${def.weakness[0].toLowerCase()}${def.weakness.slice(1)}.</p>` : ''}
+          ${immune ? `<p class="note"><b>${this.t('Immune to')}</b> ${immune}</p>` : ''}
+          ${partly ? `<p class="note"><b>${this.t('Takes')}</b> ${partly} ${this.t('damage')}</p>` : ''}
         </div>
-        ${bar(Object.keys(inside).length ? 'Outer Shell' : 'Hull HP', e.hp, e.maxHp, 'bar-hp')}
-        ${e.maxShield > 0 ? bar('Energy Shield', e.shield, e.maxShield, 'bar-shield') : ''}
-        ${Object.keys(inside).length ? `<div class="layers"><span class="section-label">Layers inside (${getLayerTotals(e.defId).depth - 1})</span><div class="layer-row">${Object.entries(inside).map(([id, n]) => `<span class="layer"><canvas class="portrait-canvas sm" data-paint="enemy:${id}:0"></canvas>${ENEMY_DEFS[id].name}${n > 1 ? ` ×${n}` : ''}</span>`).join('')}</div></div>` : ''}
-        ${this.statGrid([['ARMOR', e.armor], ['SPEED', Math.round(e.speed)], ['REWARD', `${e.reward}g`]])}
-        ${st.length ? `<div class="tag-row">${st.map(s => `<span class="tag amber">${s}</span>`).join('')}</div>` : ''}
-        ${resists ? `<div class="insp-note">Resistances: <b>${resists}</b></div>` : ''}
-        <div class="insp-note">${def?.weakness ? `<b>Weakness:</b> ${def.weakness}<br>` : ''}${def?.desc || ''}</div>
       </div>`);
   }
 
   renderObstaclePanel(state, obs) {
     const cost = Math.round(obs.cost * ((this.saveMgr.profile.talents.eco_clear || 0) > 0 ? 0.6 : 1));
     morph(this.els.sidebarBody, `
-      <div class="plate inspector" data-k="obs:${obs.id}">
+      <div class="sheet paper stack" data-k="obs:${obs.id}">
         <strong class="inspector-title">${obs.label}</strong>
-        <span class="insp-note">Demolish to open prime tower ground and salvage <b>+${obs.salvageGold}g</b>!</span>
-        <button class="btn btn-primary btn-lg" data-act="clear" data-testid="btn-clear-obstacle" ${state.gold < cost ? 'disabled' : ''}>💥 Demolish (${cost}g)</button>
+        <p class="note">${tr(this.lang, `In the way of a good spot. Clear it and you also salvage ${obs.salvageGold} gold.`, `يسدّ موقعاً جيداً. أزِله لتستعيد أيضاً ${obs.salvageGold} ذهبة.`)}</p>
+        <button class="btn btn-primary btn-lg" data-act="clear" data-testid="btn-clear-obstacle" ${state.gold < cost ? 'disabled' : ''}>${glyph('carpet_barrage')}${this.t('Clear')} ${cost}</button>
       </div>`);
+  }
+
+  power(art, name, note, desc, sealed = false) {
+    return `<div class="power ${sealed ? 'sealed' : ''}">${glyph(art)}<strong>${name}<small>${note}</small></strong><p>${desc}</p></div>`;
   }
 
   renderHeroPanel(state, h) {
@@ -448,23 +471,17 @@ export class HudUI {
     const base = HERO_XP_TABLE[h.level - 1] || 0;
     const xpPct = h.level >= 20 ? 100 : pctOf(h.xp - base, HERO_XP_TABLE[h.level] - base);
     const lvCost = h.level < 20 ? getHeroGoldLevelCost(state, h, this.saveMgr) : 0;
+    const level = (n) => tr(this.lang, `level ${n}`, `مستوى ${n}`);
     morph(this.els.sidebarBody, `
       <div class="inspector" data-k="hero:${h.id}" data-testid="hero-inspector">
-        <div class="insp-head">
-          <canvas class="portrait-canvas lg" data-paint="hero:${h.defId}"></canvas>
-          <div class="insp-id">
-            <div class="inspector-title">${h.name} • Lv ${h.level}</div>
-            <div class="inspector-sub">${h.kills.toLocaleString('en-US')} kills • ${Math.round(h.damage).toLocaleString('en-US')} dmg</div>
-            <div class="bar-track xp"><div class="bar-fill bar-xp" style="width:${xpPct.toFixed(0)}%"></div></div>
-          </div>
-        </div>
-        ${h.level < 20 ? `<button class="btn btn-primary btn-lg" data-act="train" data-testid="btn-train-hero" ${state.gold < lvCost ? 'disabled' : ''}>⬆ Train to Level ${h.level + 1} (${lvCost.toLocaleString('en-US')}g)</button>` : '<span class="tag amber">MAX LEVEL 20</span>'}
-        <div class="hero-abilities">
-          ${def.abilities.map(a => `<div class="hero-ability ${h.level >= a.unlockLv ? '' : 'sealed'}"><span class="ab-icon">${a.icon}</span><div><strong>${a.name}</strong><small>${h.level >= a.unlockLv ? 'READY' : `Unlocks at Lv ${a.unlockLv}`}</small><p>${a.desc}</p></div></div>`).join('')}
-        </div>
+        ${this.head(`hero:${h.defId}`, def.color, h.name, `<div class="small">${level(h.level)}, ${tr(this.lang, kills(h.kills), `${num(h.kills)} قتلة`)}</div><div class="meter thin"><i style="width:${xpPct.toFixed(0)}%"></i></div>`)}
+        ${h.level < 20 ? `<button class="btn btn-go btn-lg" data-act="train" data-testid="btn-train-hero" ${state.gold < lvCost ? 'disabled' : ''}>${tr(this.lang, `Train to level ${h.level + 1}`, `درّب إلى مستوى ${h.level + 1}`)} <span class="price">${glyph('gold')}${num(lvCost)}</span></button>` : ''}
         ${this.targetRow(h)}
-        ${this.statGrid([['DMG', Math.round(h.dmg)], ['SPD', `${h.rate.toFixed(1)}/s`], ['RNG', Math.round(h.range)]])}
-        <div class="insp-note"><b>${h.title}</b> • ${def.passive}</div>
+        ${this.figures([['Damage', Math.round(h.dmg)], ['Shots a second', h.rate.toFixed(1)], ['Range', Math.round(h.range)]])}
+        <div class="sheet paper powers">
+          ${def.abilities.map(a => this.power(a.id, a.name, h.level >= a.unlockLv ? `${a.cd}s` : level(a.unlockLv), a.desc, h.level < a.unlockLv)).join('')}
+          <p class="note">${def.passive}</p>
+        </div>
       </div>`);
   }
 
@@ -474,158 +491,130 @@ export class HudUI {
     const isT5 = Math.max(...t.tiers) >= 5;
     const refund = getSellRefund(state, t, this.saveMgr);
     const synNames = t.synergies.map(id => SYNERGY_DEFS.find(s => s.id === id)?.name).filter(Boolean);
-    const dmgParts = Object.entries(t.dmgBreakdown || {}).sort((a, b) => b[1] - a[1]);
+    const dmgParts = Object.entries(t.dmgBreakdown || {}).filter(([, v]) => v >= 1).sort((a, b) => b[1] - a[1]);
     const ascCheck = isT5 && asc < 3 ? canAscendTower(state, t, this.saveMgr) : null;
     const ability = ABILITY_META[t.abilityId];
+    const traits = [
+      tr(this.lang, `${DAMAGE_META[t.dmgType].label} damage`, `ضرر ${DAMAGE_META[t.dmgType].label}`), t.elevated && this.t('on high ground'), t.seeStealth && this.t('sees stealth'), t.antiJam && this.t('cannot be jammed')
+    ].filter(Boolean).join(', ');
 
+    // Each upgrade shows the tower as it will look once you buy it
     const pathBtn = (path, pi) => {
       const cur = t.tiers[pi], next = cur < 5 ? path.tiers[cur] : null;
       const check = canUpgradePath(state, t, pi, this.saveMgr);
       const cost = next ? getUpgradeCost(state, t, pi, this.saveMgr) : 0;
       const locked = next && !check.ok && !check.cost;
+      const after = t.tiers.map((n, i) => (i === pi && next ? n + 1 : n)).join('-');
       return `
-        <button class="path-btn path-${pi} ${cur >= 5 ? 'maxed' : check.ok ? 'affordable' : locked ? 'locked' : ''}" data-act="upgrade" data-arg="${pi}" data-testid="upg-path-${pi}" ${!check.ok ? 'disabled' : ''}>
-          <span class="path-top"><span class="path-name">${path.name}</span><span class="pip-row">${[0, 1, 2, 3, 4].map(i => `<span class="pip ${i < cur ? (i === 4 ? 'filled-t5' : 'filled') : ''}"></span>`).join('')}</span></span>
-          ${next ? `
-            <span class="path-tier-row"><span class="path-tier-title">${next.name}</span><span class="path-tier-cost ${check.ok ? 'ok' : 'no'}">${locked ? check.reason : `${cost.toLocaleString('en-US')}g`}</span></span>
-            <span class="path-tier-desc">${next.desc}</span>`
-          : '<span class="path-tier-title apex">★ APEX TIER 5 MASTERED</span>'}
+        <button class="path-btn ${cur >= 5 ? 'maxed' : check.ok ? 'affordable' : locked ? 'locked' : ''}" data-act="upgrade" data-arg="${pi}" data-testid="upg-path-${pi}" ${!check.ok ? 'disabled' : ''}>
+          <span class="path-art">${picture(`tower:${t.defId}:${after}:${asc}`)}</span>
+          <span class="path-tx">
+            <span class="path-head"><span class="path-title">${next ? next.name : path.tiers[4].name}</span><span class="path-cost">${!next ? '' : locked ? check.reason : num(cost)}</span></span>
+            <span class="pips">${[0, 1, 2, 3, 4].map(i => `<i class="pip ${i < cur ? 'on' : ''}"></i>`).join('')}</span>
+            <span class="path-desc">${next ? next.desc : path.tiers[4].desc}</span>
+          </span>
         </button>`;
     };
 
     morph(this.els.sidebarBody, `
       <div class="inspector" data-k="tower:${t.id}" data-testid="tower-inspector">
-        <div class="insp-head">
-          <canvas class="portrait-canvas lg" data-paint="tower:${t.defId}:${t.tiers.join('-')}:${asc}"></canvas>
-          <div class="insp-id">
-            <div class="inspector-title">${def.short} <span class="tiers">${t.tiers.join('-')}</span></div>
-            <div class="inspector-sub">${t.kills.toLocaleString('en-US')} kills • ${Math.round(t.damage).toLocaleString('en-US')} dmg</div>
-          </div>
-          <button class="btn btn-danger btn-sell" data-act="sell" data-testid="btn-sell-tower" ${state.mode.noSell ? 'disabled' : ''}><span>Sell</span><small>(+${refund.toLocaleString('en-US')}g)</small></button>
-        </div>
-        ${t.isBank && t.bankBalance > 0 ? `<button class="btn btn-go" data-act="bank" data-testid="btn-collect-bank">💰 Collect Vault (${Math.round(t.bankBalance)}g)</button>` : ''}
-        ${isT5 ? (asc < 3 ? `
+        ${this.head(`tower:${t.defId}:${t.tiers.join('-')}:${asc}`, `var(--fam-${def.cat})`, def.short, asc > 0 ? `<div class="small"><b>Ascended ${'I'.repeat(asc)}</b></div>${this.tally(t)}` : this.tally(t),
+          `<button class="btn btn-danger btn-sell" data-act="sell" data-testid="btn-sell-tower" ${state.mode.noSell ? 'disabled' : ''}><span>${this.t('Sell')}</span><small>+${num(refund)}</small></button>`)}
+        ${t.isBank && t.bankBalance > 0 ? `<button class="btn btn-primary" data-act="bank" data-testid="btn-collect-bank">${glyph('bank_payout')}${this.t('Empty the vault')} ${num(t.bankBalance)}</button>` : ''}
+        ${ascCheck ? `
           <button class="path-btn ascend ${ascCheck.ok ? 'affordable' : ''}" data-act="ascend" data-testid="btn-ascend-tower" ${!ascCheck.ok ? 'disabled' : ''}>
-            <span class="path-tier-row"><span class="path-tier-title apex">☀ Sunforge Ascend ${'I'.repeat(asc + 1)}</span><span class="path-tier-cost ${ascCheck.ok ? 'ok' : 'no'}">${getAscendCost(state, t, this.saveMgr).toLocaleString('en-US')}g</span></span>
-            <span class="path-tier-desc">+40% DMG, +18% SPD, +10% RNG, +25% Armor Pierce, Stealth & Anti-Jam</span>
-          </button>` : '<div class="plate ascend-max">☀ SUNFORGE ASCENDANCY III (MAX)</div>') : ''}
+            <span class="path-art">${glyph('sun')}</span>
+            <span class="path-tx">
+              <span class="path-head"><span class="path-title">${this.t('Ascend')} ${'I'.repeat(asc + 1)}</span><span class="path-cost">${num(getAscendCost(state, t, this.saveMgr))}</span></span>
+              <span class="path-desc">+40% damage, +18% speed, +10% range, +25% armor pierce. Sees stealth and cannot be jammed.</span>
+            </span>
+          </button>` : ''}
         <div class="paths">${def.paths.map(pathBtn).join('')}</div>
         ${this.targetRow(t)}
-        ${ability ? `<div class="hero-ability"><span class="ab-icon">${ability.icon}</span><div><strong>${ability.name}</strong><small>${ability.cd}s</small><p>${ability.desc}</p></div></div>` : ''}
-        ${this.statGrid([['DMG', Math.round(t.dmg)], ['SPD', `${t.rate.toFixed(1)}/s`], ['RNG', Math.round(t.range)]])}
-        <div class="tag-row">
-          <span class="tag amber">${t.dmgType.toUpperCase()}</span>
-          ${asc > 0 ? `<span class="tag amber">☀ Ascended ${'I'.repeat(asc)}</span>` : ''}
-          ${t.elevated ? '<span class="tag">▲ High Ground</span>' : ''}
-          ${t.seeStealth ? '<span class="tag">Stealth Sight</span>' : ''}
-          ${t.antiJam ? '<span class="tag">Anti-Jam</span>' : ''}
-          ${synNames.map(n => `<span class="tag ember">${ICON.link} ${n}</span>`).join('')}
+        ${this.figures([['Damage', Math.round(t.dmg)], ['Shots a second', t.rate.toFixed(1)], ['Range', t.range > 1200 ? this.t('Whole map') : Math.round(t.range)]])}
+        <div class="sheet paper stack">
+          <p class="note">${traits}</p>
+          ${ability ? this.power(t.abilityId, ability.name, `${ability.cd}s`, ability.desc) : ''}
+          ${synNames.length ? `<p class="note"><b>${this.t('Paired:')}</b> ${synNames.join(', ')}</p>` : ''}
+          ${dmgParts.length > 1 ? `<p class="note"><b>${this.t('Damage done:')}</b> ${dmgParts.map(([k, v]) => `${DAMAGE_META[k]?.label.toLowerCase() || k} ${num(v)}`).join(', ')}</p>` : ''}
         </div>
-        ${dmgParts.length ? `<div class="insp-note">Breakdown: ${dmgParts.map(([k, v]) => `<span style="color:${DAMAGE_META[k]?.color || '#fff'}">${DAMAGE_META[k]?.label || k} ${Math.round(v).toLocaleString('en-US')}</span>`).join(' • ')}</div>` : ''}
       </div>`);
   }
 
-  renderStatsTab(state) {
-    const relicCount = state.relics ? state.relics.length : 0;
-    const units = [...state.towers, ...(state.hero ? [state.hero] : [])]
-      .sort((a, b) => (b.damage || 0) - (a.damage || 0))
-      .slice(0, 8);
-    const maxDmg = Math.max(1, units[0]?.damage || 1);
-    const totalTypeDmg = Math.max(1, Object.values(state.damageByType).reduce((a, b) => a + b, 0));
+  /** Share of all damage by type, largest first. */
+  damageTable(byType) {
+    const total = Math.max(1, Object.values(byType).reduce((a, b) => a + b, 0));
+    return Object.entries(byType).filter(([, v]) => v / total >= 0.005).sort((a, b) => b[1] - a[1]).map(([k, v]) => {
+      const share = Math.round((v / total) * 100);
+      return `<div class="tally plain"><span>${DAMAGE_META[k].label}</span><div class="meter thin"><i style="width:${share}%;--fill:${DAMAGE_META[k].color}"></i></div><span class="tabular">${share}%</span></div>`;
+    }).join('');
+  }
 
+  renderStatsTab(state) {
+    const units = [...state.towers, ...(state.hero ? [state.hero] : [])].filter(u => u.damage >= 1).sort((a, b) => b.damage - a.damage).slice(0, 8);
+    const most = Math.max(1, units[0]?.damage || 1);
+    const sheet = (title, body, id = '') => `<div class="sheet paper" ${id ? `data-testid="${id}"` : ''}><div class="section-label">${this.t(title)}</div>${body}</div>`;
+    const relics = (state.relics || []).map(id => RELIC_DEFS.find(x => x.id === id)).filter(Boolean);
     morph(this.els.sidebarBody, `<div class="stack" data-k="stats">
-      <div class="plate" style="display:flex;flex-direction:column;gap:6px;" data-testid="dps-meter">
-        <div class="section-label">Live Damage Meter</div>
-        ${units.length ? units.map(u => `
-          <div class="dps-row">
-            <div class="dps-row-head"><span>${u.isHero ? `★ ${u.name}` : u.short}</span><span class="tabular">${Math.round(u.damage || 0).toLocaleString()}</span></div>
-            <div class="bar-track" style="height:6px;"><div class="bar-fill bar-dps" style="width:${Math.round(((u.damage || 0) / maxDmg) * 100)}%"></div></div>
-          </div>
-        `).join('') : '<span style="font-size:12.5px;color:var(--ink-muted)">Deploy towers to track DPS.</span>'}
-      </div>
-      <div class="plate" style="display:flex;flex-direction:column;gap:5px;">
-        <div class="section-label">Damage by Element</div>
-        ${Object.entries(state.damageByType).map(([k, v]) => `
-          <div class="dps-row">
-            <div class="dps-row-head"><span style="color:${DAMAGE_META[k].color}">${DAMAGE_META[k].label}</span><span class="tabular">${Math.round((v / totalTypeDmg) * 100)}%</span></div>
-          </div>
-        `).join('')}
-      </div>
-      <div class="plate">
-        <div class="section-label">Active Synergies (${state.activeSynergies.length}/${SYNERGY_DEFS.length})</div>
-        <div class="tag-row" style="margin-top:5px;">
-          ${state.activeSynergies.length
-            ? state.activeSynergies.map(id => {
-                const s = SYNERGY_DEFS.find(x => x.id === id);
-                return `<span class="tag ember">${s?.name || id}</span>`;
-              }).join('')
-            : '<span style="font-size:12.5px;color:var(--ink-muted)">Pair compatible towers within 165px!</span>'}
-        </div>
-      </div>
-      <div class="plate">
-        <div class="section-label">Bastion Relics (${relicCount}/${RELIC_DEFS.length})</div>
-        <div class="tag-row" style="margin-top:5px;">
-          ${relicCount
-            ? state.relics.map(id => {
-                const r = RELIC_DEFS.find(x => x.id === id);
-                return `<div class="relic-line"><strong>${r?.icon || '★'} ${r?.name || id}</strong><span>${r?.desc || ''}</span></div>`;
-              }).join('')
-            : '<span style="font-size:12.5px;color:var(--ink-muted)">Clear Wave 3 & every 10 waves to draft Relics!</span>'}
-        </div>
-      </div>
+      ${sheet('Damage done', units.length ? units.map(u => `
+        <div class="tally" data-k="${u.id}">${picture(u.isHero ? `hero:${u.defId}` : `tower:${u.defId}:${u.tiers.join('-')}:${u.ascended || 0}`)}
+          <div><div>${u.isHero ? u.name : u.short}</div><div class="meter thin"><i style="width:${Math.round((u.damage / most) * 100)}%"></i></div></div>
+          <span class="tabular">${num(u.damage)}</span></div>`).join('') : `<p class="note">${this.t('Nothing yet. Build a tower and send a wave.')}</p>`, 'dps-meter')}
+      ${units.length ? sheet('By type', this.damageTable(state.damageByType)) : ''}
+      ${sheet('Relics', relics.length ? `<div class="powers">${relics.map(r => this.power(r.id, r.name, '', r.desc)).join('')}</div>` : `<p class="note">${this.t('You choose your first relic after wave 3, then one every 10 waves.')}</p>`)}
+      ${sheet('Synergies', state.activeSynergies.length ? state.activeSynergies.map(id => SYNERGY_DEFS.find(x => x.id === id)).filter(Boolean).map(x => `<p class="note"><b>${x.name}</b> ${x.desc}</p>`).join('') : `<p class="note">${this.t('Some towers help each other when they stand close. The codex says which.')}</p>`)}
     </div>`);
   }
 
   renderGuideTab(state) {
-    const lang = this.saveMgr.profile.settings.lang || 'en';
+    const lang = this.lang, m = state.map.mechanic;
+    const tips = tr(lang, [
+      ['Layers', 'Break a shell and the faster ones inside spill out. One big hit goes through several layers.'],
+      ['Armor', 'Shrugs off small hits. Use explosive, poison or armor pierce.'],
+      ['Shields', 'Tesla does 2.2x damage to them.'],
+      ['Healing', 'Poison stops most of it.'],
+      ['Stealth', 'Commander, Ranger, Assassin and Sunweaver can see it.'],
+      ['Jamming', 'A Field Medic or Warden clears it.'],
+      ['Tier 5', 'A finished tower can still ascend three times.']
+    ], [
+      ['الطبقات', 'اكسر القشرة فيخرج ما بداخلها وهو أسرع. الضربة القوية تخترق عدة طبقات.'],
+      ['الدرع', 'يقاوم الضربات الصغيرة. استخدم المتفجرات أو السم أو خرق الدرع.'],
+      ['الدروع الطاقية', 'برج تسلا يضاعف الضرر عليها 2.2 مرة.'],
+      ['الشفاء', 'السم يوقف معظمه.'],
+      ['التخفي', 'يكشفه القائد والرينجر والقاتل وناسج الشمس.'],
+      ['التشويش', 'يزيله المسعف أو الحارس.'],
+      ['المستوى 5', 'البرج المكتمل يمكنه التسامي ثلاث مرات.']
+    ]);
     morph(this.els.sidebarBody, `<div class="stack" data-k="guide">
-      <div class="plate" style="display:flex;flex-direction:column;gap:6px;font-size:13px;line-height:1.45;color:var(--ink-cream);">
-        <div class="section-label">${state.map.name} Mechanic</div>
-        <strong>${state.map.mechanic.icon} ${state.map.mechanic.name} (${state.map.mechanic.cd}s CD)</strong>
-        <span>${state.map.mechanic.desc}</span>
-      </div>
-      <div class="plate" style="display:flex;flex-direction:column;gap:5px;font-size:12.5px;line-height:1.45;color:var(--ink-cream);">
-        <div class="section-label">Tactical Counters</div>
-        <div>• <strong>Layers</strong> → A broken shell frees the faster foes inside. Big hits punch straight through</div>
-        <div>• <strong>Armor</strong> → Explosive, Poison, Armor Pierce</div>
-        <div>• <strong>Shields</strong> → Voltaic (2.2x), Arcane (1.25x)</div>
-        <div>• <strong>Regen</strong> → Poison (blocks 80% healing)</div>
-        <div>• <strong>Stealth</strong> → Radar Commander, Ranger, Assassin, Sunweaver</div>
-        <div>• <strong>Jammers</strong> → Field Medic & Warden cleanse nearby towers</div>
-        <div>• <strong>Ascendancy</strong> → Upgrade any Tier-5 tower to Rank I–III!</div>
-      </div>
-      <div class="plate" style="font-size:12.5px;line-height:1.45;color:var(--ink-cream);">
-        <div class="section-label">Controls</div>
-        <div style="margin-top:4px;">${tr(lang, UI_TEXT.guideControls.en, UI_TEXT.guideControls.ar)}</div>
-      </div>
+      <div class="sheet paper"><div class="powers">${this.power(m.id, m.name, `${m.cd}s`, m.desc)}</div></div>
+      <div class="sheet paper stack">${tips.map(([k, v]) => `<p class="note"><b>${k}.</b> ${v}</p>`).join('')}</div>
+      <div class="sheet paper"><div class="section-label">${tr(lang, 'Controls', 'التحكم')}</div><p class="note">${tr(lang, UI_TEXT.guideControls.en, UI_TEXT.guideControls.ar)}</p></div>
     </div>`);
+  }
+
+  /** A board over the battle. Buttons are wired by id. */
+  board(host, { id, title = '', close = '', body, footer = '', kind = 'narrow', on = {} }) {
+    host.innerHTML = `
+      <div class="screen-overlay" data-testid="${id}" dir="${this.lang === 'ar' ? 'rtl' : 'ltr'}">
+        <div class="modal-panel ${kind}">
+          ${title ? `<div class="modal-header"><h2>${title}</h2>${close}</div>` : ''}
+          <div class="modal-body paper" ${title ? '' : 'style="margin-top:7px"'}>${body}</div>
+          <div class="modal-footer">${footer}</div>
+        </div>
+      </div>`;
+    for (const [sel, fn] of Object.entries(on)) host.querySelector(sel)?.addEventListener('click', fn);
+    paintCanvases(host, paintSubject);
   }
 
   showWaveIntel(state) {
     if (!this.els.waveOverlay) return;
-    const rows = getWavePreview(state, 10);
-    this.els.waveOverlay.innerHTML = `
-      <div class="screen-overlay" data-testid="wave-intel-modal">
-        <div class="modal-panel narrow">
-          <div class="modal-header">
-            <h2>10-Wave Tactical Intel</h2>
-            <button class="btn" id="btnCloseWaveIntel" data-testid="btn-close-intel">${ICON.close}Close</button>
-          </div>
-          <div class="modal-body" style="gap:7px;">
-            ${rows.map(r => `
-              <div class="plate" style="display:flex;justify-content:space-between;align-items:center;gap:8px;${r.bossName ? 'border-color:var(--ember);' : ''}">
-                <div>
-                  <strong style="font-size:14px;color:${r.bossName ? 'var(--brass-hi)' : 'var(--ink-ivory)'};">Wave ${r.wave}${r.bossName ? ' • BOSS' : ''}</strong>
-                  <div class="card-text">${r.summary}</div>
-                </div>
-                <div class="tag-row">${r.tags.map(tg => `<span class="tag">${tg}</span>`).join('')}</div>
-              </div>
-            `).join('')}
-          </div>
-        </div>
-      </div>
-    `;
-    this.els.waveOverlay.querySelector('#btnCloseWaveIntel')?.addEventListener('click', () => this.hideWaveIntel());
+    this.board(this.els.waveOverlay, {
+      id: 'wave-intel-modal', title: this.t('Coming up'),
+      close: `<button class="btn icon-btn" id="btnCloseWaveIntel" data-testid="btn-close-intel" aria-label="${this.t('Close')}">${ICON.close}</button>`,
+      body: `<div>${getWavePreview(state, 10).map(r => `
+        <div class="wave-row ${r.bossName ? 'boss' : ''}"><strong>${r.wave}</strong><div class="foes">${this.foes(r)}</div>${r.bossName || r.tags.length ? `<small>${[r.bossName, ...r.tags.map(x => this.t(x))].filter(Boolean).join(', ')}</small>` : ''}</div>`).join('')}</div>`,
+      on: { '#btnCloseWaveIntel': () => this.hideWaveIntel() }
+    });
   }
 
   hideWaveIntel() {
@@ -635,32 +624,14 @@ export class HudUI {
   showRelicDraft(state) {
     if (!this.els.relicOverlay || !state.pendingRelicChoices?.length) return;
     const choices = state.pendingRelicChoices.map(id => RELIC_DEFS.find(r => r.id === id)).filter(Boolean);
-    this.els.relicOverlay.innerHTML = `
-      <div class="screen-overlay" data-testid="relic-draft-modal">
-        <div class="modal-panel">
-          <div class="modal-header">
-            <h2 style="color:var(--brass-hi);">★ Choose a Bastion Relic</h2>
-            <button class="btn" id="btnCloseRelic">Later</button>
-          </div>
-          <div class="modal-body">
-            <div class="grid-3">
-              ${choices.map(r => `
-                <button class="selectable-card" data-pick-relic="${r.id}" data-testid="relic-card-${r.id}" style="padding:14px;gap:8px;border-color:${r.color};">
-                  <div style="font-size:24px;">${r.icon}</div>
-                  <strong style="font-size:14px;color:var(--ink-ivory);">${r.name}</strong>
-                  <span style="font-size:12px;color:var(--ink-cream);line-height:1.4;">${r.desc}</span>
-                  <span class="tag amber">Equip Relic</span>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-    this.els.relicOverlay.querySelector('#btnCloseRelic')?.addEventListener('click', () => this.hideRelicDraft());
-    this.els.relicOverlay.querySelectorAll('[data-pick-relic]').forEach(btn => {
-      btn.addEventListener('click', () => this.cb.onPickRelic?.(btn.dataset.pickRelic));
+    this.board(this.els.relicOverlay, {
+      id: 'relic-draft-modal', title: this.t('Keep one relic'), kind: '',
+      close: `<button class="btn" id="btnCloseRelic">${this.t('Later')}</button>`,
+      body: `<div class="relics">${choices.map(r => `
+        <button class="relic" data-pick-relic="${r.id}" data-testid="relic-card-${r.id}"><span class="disc" style="--tone:${r.color}">${glyph(r.id)}</span><span class="insp-id"><strong class="card-title">${r.name}</strong><span class="note">${r.desc}</span></span></button>`).join('')}</div>`,
+      on: { '#btnCloseRelic': () => this.hideRelicDraft() }
     });
+    this.els.relicOverlay.querySelectorAll('[data-pick-relic]').forEach(btn => btn.addEventListener('click', () => this.cb.onPickRelic?.(btn.dataset.pickRelic)));
   }
 
   hideRelicDraft() {
@@ -668,24 +639,18 @@ export class HudUI {
   }
 
   showPause(state) {
-    const lang = this.saveMgr.profile.settings.lang || 'en';
-    this.els.pauseOverlay.innerHTML = `
-      <div class="screen-overlay" data-testid="pause-menu">
-        <div class="modal-panel narrow">
-          <div class="modal-header"><h2>${tr(lang, UI_TEXT.pausedTitle.en, UI_TEXT.pausedTitle.ar)} ${state.wave}</h2></div>
-          <div class="modal-body" style="gap:8px;">
-            <button class="btn btn-primary btn-lg btn-block" id="pzResume">${tr(lang, UI_TEXT.resume.en, UI_TEXT.resume.ar)}</button>
-            <button class="btn btn-teal btn-block" id="pzSave" data-testid="btn-save-match">${tr(lang, UI_TEXT.saveMatch.en, UI_TEXT.saveMatch.ar)}</button>
-            <button class="btn btn-block" id="pzSettings">${tr(lang, UI_TEXT.settingsAudio.en, UI_TEXT.settingsAudio.ar)}</button>
-            <button class="btn btn-danger btn-block" id="pzQuit">${ICON.home}${tr(lang, UI_TEXT.quitMenu.en, UI_TEXT.quitMenu.ar)}</button>
-          </div>
-        </div>
-      </div>
-    `;
-    this.els.pauseOverlay.querySelector('#pzResume')?.addEventListener('click', () => this.cb.onTogglePause());
-    this.els.pauseOverlay.querySelector('#pzSave')?.addEventListener('click', () => this.cb.onSaveMatch());
-    this.els.pauseOverlay.querySelector('#pzSettings')?.addEventListener('click', () => this.cb.onOpenSettings());
-    this.els.pauseOverlay.querySelector('#pzQuit')?.addEventListener('click', () => this.cb.onSaveAndQuit());
+    this.board(this.els.pauseOverlay, {
+      id: 'pause-menu', title: this.t('Paused'),
+      body: `
+        <p class="note">${state.map.name}, ${state.mode.name}, ${tr(this.lang, `wave ${state.wave}`, `موجة ${state.wave}`)}</p>
+        <div class="menu-list">
+          <button class="btn btn-go btn-lg btn-block" id="pzResume">${ICON.play}${this.t('Resume')}</button>
+          <button class="btn btn-block" id="pzSave" data-testid="btn-save-match">${this.t('Save')}</button>
+          <button class="btn btn-block" id="pzSettings">${this.t('Settings')}</button>
+          <button class="btn btn-block" id="pzQuit">${this.t('Save and leave')}</button>
+        </div>`,
+      on: { '#pzResume': () => this.cb.onTogglePause(), '#pzSave': () => this.cb.onSaveMatch(), '#pzSettings': () => this.cb.onOpenSettings(), '#pzQuit': () => this.cb.onSaveAndQuit() }
+    });
   }
 
   hidePause() {
@@ -698,44 +663,24 @@ export class HudUI {
   }
 
   showEnd(state) {
-    const lang = this.saveMgr.profile.settings.lang || 'en';
     const rw = state.endRewards || { xp: 0, starCores: 0 };
-    const total = Math.max(1, Object.values(state.damageByType).reduce((a, b) => a + b, 0));
     this.endShown = true;
-    this.els.endOverlay.innerHTML = `
-      <div class="screen-overlay" data-testid="end-screen">
-        <div class="modal-panel narrow">
-          <div class="modal-header">
-            <h2 style="font-size:20px;color:${state.victory ? 'var(--brass-hi)' : 'hsl(352,82%,72%)'}">${state.victory ? tr(lang, UI_TEXT.victory.en, UI_TEXT.victory.ar) : tr(lang, UI_TEXT.defeat.en, UI_TEXT.defeat.ar)}</h2>
-            <span class="stat-pill stat-wave">Wave ${state.wave}</span>
-          </div>
-          <div class="modal-body">
-            <div class="stat-grid-3">
-              <div class="stat-box"><div class="stat-box-k">Kills</div><div class="stat-box-v">${state.kills}</div></div>
-              <div class="stat-box"><div class="stat-box-k">Bosses</div><div class="stat-box-v">${state.bossesDefeated}</div></div>
-              <div class="stat-box"><div class="stat-box-k">Rewards</div><div class="stat-box-v">+${rw.starCores}★</div></div>
-            </div>
-            <div class="plate" style="display:flex;flex-direction:column;gap:4px;">
-              <div class="section-label">Elemental Damage Breakdown</div>
-              ${Object.entries(state.damageByType).filter(([,v]) => v > 0).map(([k, v]) => `
-                <div class="dps-row">
-                  <div class="dps-row-head"><span style="color:${DAMAGE_META[k].color}">${DAMAGE_META[k].label}</span><span class="tabular">${Math.round((v / total) * 100)}%</span></div>
-                  <div class="bar-track" style="height:6px;"><div class="bar-fill" style="width:${Math.round((v / total) * 100)}%;background:${DAMAGE_META[k].color}"></div></div>
-                </div>
-              `).join('')}
-            </div>
-            <div style="font-size:12px;color:var(--ink-cream);text-align:center;">Earned +${rw.xp} Commander XP & +${rw.starCores} Star-Cores</div>
-          </div>
-          <div class="modal-footer"><div class="end-actions">
-            <button class="btn" id="endMenu">${ICON.home}${tr(lang, UI_TEXT.mainMenu.en, UI_TEXT.mainMenu.ar)}</button>
-            ${state.victory ? `<button class="btn btn-teal" id="endEndless">${tr(lang, UI_TEXT.continueEndless.en, UI_TEXT.continueEndless.ar)}</button>` : ''}
-            <button class="btn btn-primary btn-lg" id="endRetry">${ICON.auto}${tr(lang, UI_TEXT.playAgain.en, UI_TEXT.playAgain.ar)}</button>
-          </div></div>
+    this.board(this.els.endOverlay, {
+      id: 'end-screen',
+      body: `
+        <div class="ending ${state.victory ? '' : 'lost'}">
+          <span class="disc" style="--tone:${HERO_DEFS[state.heroId].color}">${picture(`hero:${state.heroId}`)}</span>
+          <h2>${this.t(state.victory ? 'The gate holds' : 'The core is lost')}</h2>
+          <p class="note">${state.map.name}, ${state.mode.name}, ${tr(this.lang, `wave ${state.wave}`, `موجة ${state.wave}`)}</p>
         </div>
-      </div>
-    `;
-    this.els.endOverlay.querySelector('#endMenu')?.addEventListener('click', () => this.cb.onQuitToMenu());
-    this.els.endOverlay.querySelector('#endRetry')?.addEventListener('click', () => this.cb.onRestartMatch());
-    this.els.endOverlay.querySelector('#endEndless')?.addEventListener('click', () => this.cb.onContinueEndless());
+        ${this.figures([['Kills', num(state.kills)], ['Bosses', state.bossesDefeated], ['Experience', `+${num(rw.xp)}`], ['Cores', `<span class="price">+${rw.starCores}${glyph('core')}</span>`]])}
+        ${Object.values(state.damageByType).some(v => v > 0) ? `<div><div class="section-label">${this.t('What did the work')}</div>${this.damageTable(state.damageByType)}</div>` : ''}`,
+      footer: `<div class="end-actions">
+          <button class="btn" id="endMenu">${this.t('Main menu')}</button>
+          ${state.victory ? `<button class="btn btn-teal" id="endEndless">${this.t('Keep going')}</button>` : ''}
+          <button class="btn btn-go btn-lg" id="endRetry">${this.t('Play again')}</button>
+        </div>`,
+      on: { '#endMenu': () => this.cb.onQuitToMenu(), '#endRetry': () => this.cb.onRestartMatch(), '#endEndless': () => this.cb.onContinueEndless() }
+    });
   }
 }

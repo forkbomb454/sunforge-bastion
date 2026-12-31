@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Centralized Combat, Status & Economy Balance Config
+// Damage, status and economy numbers.
 
 export const WORLD = {
   WIDTH: 960,

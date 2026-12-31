@@ -1,4 +1,4 @@
-"""SUNFORGE: BASTION PROTOCOL v3.1 — Real headless Chromium QA.
+"""Plays the game in a real browser and fails on anything broken.
 
 Desktop end-to-end flow, Android Landscape & Portrait, a OnePlus 15R sized phone driven by real touches,
 the Android app bridge, and a battle on every one of the 12 maps in both orientations.
@@ -14,6 +14,7 @@ Set CHROME_PATH to use a specific browser.
 import functools
 import http.server
 import json
+import re
 import os
 import sys
 import threading
@@ -72,9 +73,9 @@ LAYOUT = """() => {
   const out = [], W = innerWidth, H = innerHeight;
   const box = (e) => { const r = e.getBoundingClientRect(); return r.width && r.height ? r : null; };
   const name = (e) => e.dataset.testid || e.id || e.className;
-  for (const e of document.querySelectorAll('#hudRoot button, #hudRoot .stat-pill, #hudRoot .boss-card')) {
+  for (const e of document.querySelectorAll('#hudRoot button, #hudRoot .readout, #hudRoot .boss-card')) {
     const r = box(e);
-    if (!r || e.closest('.sidebar-scroll, .ability-dock, .shop-filters')) continue;
+    if (!r || e.closest('.sidebar-scroll, .ability-dock, .choices')) continue;
     if (r.left < -0.5 || r.top < -0.5 || r.right > W + 0.5 || r.bottom > H + 0.5) out.push(`off screen: ${name(e)}`);
   }
   const bar = [...document.querySelectorAll('.hud-topbar > *:not(.hud-stats), .hud-stats > *')].map((e) => [name(e), box(e)]).filter((x) => x[1]);
@@ -133,12 +134,24 @@ AIM = """async ([wx, wy]) => {
 }"""
 
 
+# Emoji look different on every phone, so the game draws its own pictures. Its two typefaces ship with it.
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+
+
+def plain(page, where):
+    text = page.evaluate("() => document.body.innerText + [...document.querySelectorAll('[aria-label],[title]')].map(e => (e.getAttribute('aria-label') || '') + (e.title || '')).join(' ')")
+    assert not EMOJI.search(text), f"Emoji on the {where}: {EMOJI.findall(text)}"
+    assert not re.search(r"undefined|NaN|\[object", text), f"Broken text on the {where}: {text[:300]}"
+    missing = page.evaluate("async () => { await document.fonts.ready; return ['400 20px Lalezar', '500 16px \"Baloo Bhaijaan 2\"'].filter(f => !document.fonts.check(f)); }")
+    assert not missing, f"Typefaces not loaded on the {where}: {missing}"
+
+
 def desktop(URL, errors):
-    """The complete v3.0 flow with mouse input at 1280x720."""
+    """The whole game with a mouse at 1280x720."""
     with sync_playwright() as p:
         browser = launch(p)
 
-        # ---- 1. Desktop 1280x720 full end-to-end v3.0 flow ----
+        # ---- Desktop, 1280x720 ----
         ctx = browser.new_context(viewport={"width": 1280, "height": 720})
         page = ctx.new_page()
         watch(page, errors, "desktop")
@@ -146,8 +159,7 @@ def desktop(URL, errors):
         page.goto(URL, wait_until="networkidle")
         page.wait_for_selector('[data-testid="main-menu"]')
         assert page.locator("h1").count() == 1, "Must have single h1"
-        menu_text = page.locator('[data-testid="main-menu"]').inner_text()
-        assert "18 original towers" in menu_text and "270" in menu_text, f"Menu copy missing v3.0 stats: {menu_text}"
+        plain(page, "title screen")
         apk_btn = page.locator('[data-testid="btn-download-apk"]')
         assert apk_btn.is_visible(), "APK download button must be visible on web browser"
         assert apk_btn.get_attribute("href") == "./dist/sunforge-bastion-android.apk", "APK href mismatch"
@@ -156,18 +168,25 @@ def desktop(URL, errors):
         page.click('[data-testid="btn-lang"]')
         page.wait_for_timeout(120)
         ar_text = page.locator('[data-testid="main-menu"]').inner_text()
-        assert "الحملة" in ar_text, f"Arabic toggle did not switch menu text: {ar_text}"
+        assert "العب" in ar_text and "الورشة" in ar_text, f"Arabic toggle did not switch menu text: {ar_text}"
         page.click('[data-testid="btn-lang"]')
         page.wait_for_timeout(120)
         en_text = page.locator('[data-testid="main-menu"]').inner_text()
-        assert "Play Campaign" in en_text, f"English toggle did not restore menu text: {en_text}"
+        assert "Play" in en_text and "Workshop" in en_text, f"English toggle did not restore menu text: {en_text}"
         page.screenshot(path=f"{OUT}/01_desktop_menu.png")
 
         # Test Talent Tree buy & 100% reset
         page.click('[data-testid="btn-talents"]')
         page.wait_for_selector('[data-testid="modal-talents"]')
+        rank = lambda: page.evaluate("() => window.__SUNFORGE__.getProfile().talents.off_edge || 0")
+        cores = lambda: page.evaluate("() => window.__SUNFORGE__.getProfile().starCores")
+        before = cores()
         page.click('[data-testid="talent-off_edge"]')
+        assert rank() == 0 and cores() == before, "Looking at a talent must not buy it"
+        page.click('[data-testid="btn-learn"]')
+        assert rank() == 1 and cores() < before, f"Learn should add one rank and cost cores: rank {rank()}, cores {before} -> {cores()}"
         page.click('[data-testid="btn-reset-talents"]')
+        assert rank() == 0 and cores() == before, f"Reset must give every core back: rank {rank()}, cores {before} -> {cores()}"
         page.click('[data-testid="btn-modal-close"]')
 
         # Test Hero Hall & Codex (verify 18 towers + 28 enemy portraits)
@@ -210,9 +229,10 @@ def desktop(URL, errors):
         page.wait_for_timeout(80)
         assert mute_btn.get_attribute("data-state") == "on" and mute_btn.get_attribute("aria-pressed") == "false", "Expected unmuted state"
 
-        # Assert Build tab has All (18), sunweaver & warden
-        build_text = page.locator('#sidebarBody').inner_text()
-        assert "All (18)" in build_text, f"Build tab missing All (18): {build_text[:200]}"
+        # The shop holds all 18 towers and the hero
+        cards = page.locator('[data-testid^="shop-tower-"]').count()
+        assert cards == 18, f"Expected 18 towers in the shop, got {cards}"
+        plain(page, "shop")
         assert page.locator('[data-testid="shop-tower-sunweaver"]').is_visible(), "Sunweaver card missing"
         assert page.locator('[data-testid="shop-tower-warden"]').is_visible(), "Warden card missing"
 
@@ -229,7 +249,7 @@ def desktop(URL, errors):
 
         # Verify Sell refund readout format
         sell_txt = page.locator('[data-testid="btn-sell-tower"]').inner_text()
-        assert "(+" in sell_txt and "g)" in sell_txt, f"Sell button missing refund amount: {sell_txt}"
+        assert re.search(r"\+\d+", sell_txt), f"Sell button missing refund amount: {sell_txt}"
 
         # Upgrade Path 0 Tier 1 & switch targeting mode to Strongest
         page.click('[data-testid="upg-path-0"]')
@@ -710,7 +730,7 @@ def main():
     server.shutdown()
     if broken:
         raise SystemExit(f"BROWSER QA FAILED in {broken} of {len(names)} sections")
-    print(f"PLAYWRIGHT v3.1 QA PASS ({len(names)} sections, 0 console errors: desktop flow, i18n, touch, app bridge, layouts and battles). Screenshots: {OUT}")
+    print(f"BROWSER QA PASS ({len(names)} sections, 0 console errors: desktop flow, i18n, touch, app bridge, layouts and battles). Screenshots: {OUT}")
 
 
 if __name__ == "__main__":

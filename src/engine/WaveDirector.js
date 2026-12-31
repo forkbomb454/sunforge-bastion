@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Procedural & Curated Wave Generator (W1–100+, Boss Rush, Chaos Draft, Special Ops)
+// Decides what each wave is made of.
 
 import { createSeededRng } from '../config/balance.js';
 import { ENEMY_DEFS, ENEMY_LIST } from '../data/enemies.js';
@@ -138,9 +138,10 @@ export function getWavePreview(state, count = 3) {
     if (state.mode.targetWave < 9000 && wNum > state.mode.targetWave) break;
     const q = buildWaveQueue(wNum, state);
     const counts = {};
-    let bossName = null;
+    let bossName = null, bossId = null;
     for (const item of q) {
       if (item.isBoss) {
+        bossId = item.id;
         bossName = BOSS_DEFS[item.id]?.name || item.id;
       } else {
         counts[item.id] = (counts[item.id] || 0) + 1;
@@ -165,6 +166,8 @@ export function getWavePreview(state, count = 3) {
     list.push({
       wave: wNum,
       bossName,
+      bossId,
+      groups: Object.entries(counts).sort((a, b) => b[1] - a[1]),
       summary: bossName ? `BOSS: ${bossName}${parts.length ? ' + ' + parts[0] : ''}` : parts.join(', '),
       tags: [...tags].slice(0, 3)
     });

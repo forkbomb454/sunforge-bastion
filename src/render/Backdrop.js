@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — A real battle that plays itself behind the main menu
+// The battle that plays itself behind the title screen.
 // It never receives the save manager, so nothing that happens here can touch the player's progress.
 
 import { WORLD } from '../config/balance.js';

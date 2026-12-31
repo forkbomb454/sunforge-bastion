@@ -1,58 +1,55 @@
-/* SUNFORGE: BASTION PROTOCOL — Design Tokens (Warm Solarian Brass & Slate Iron) */
+/* Paint, paper and timber: the palette every screen is built from */
+
+@font-face { font-family: 'Lalezar'; src: url('fonts/lalezar-latin.woff2') format('woff2'); font-display: block; unicode-range: U+0000-02FF, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Lalezar'; src: url('fonts/lalezar-arabic.woff2') format('woff2'); font-display: block; unicode-range: U+0600-06FF, U+FB50-FDFF, U+FE70-FEFF; }
+@font-face { font-family: 'Lalezar'; src: url('fonts/lalezar-signs.woff2') format('woff2'); font-display: block; unicode-range: U+221E; }
+@font-face { font-family: 'Baloo Bhaijaan 2'; font-weight: 400 800; src: url('fonts/baloo-latin.woff2') format('woff2'); font-display: block; unicode-range: U+0000-02FF, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Baloo Bhaijaan 2'; font-weight: 400 800; src: url('fonts/baloo-arabic.woff2') format('woff2'); font-display: block; unicode-range: U+0600-06FF, U+FB50-FDFF, U+FE70-FEFF; }
+
 :root {
-  /* Core Surfaces */
-  --bg-abyss: hsl(216, 33%, 8%);
-  --bg-slate: hsl(216, 30%, 11%);
-  --bg-charcoal: hsl(218, 28%, 16%);
-  --bg-iron: hsl(218, 24%, 21%);
-  --bg-iron-hover: hsl(218, 22%, 26%);
-  --bg-inset: hsl(217, 32%, 12%);
+  /* The dark line around everything, on the field and off it */
+  --ink: #23150d;
 
-  /* Text & Ink */
-  --ink-ivory: hsl(44, 52%, 93%);
-  --ink-cream: hsl(42, 26%, 78%);
-  --ink-muted: hsl(215, 16%, 62%);
-  --ink-dark: hsl(216, 36%, 9%);
+  /* Timber, from shadow to light */
+  --wood-0: #2a1910;
+  --wood-1: #3c2618;
+  --wood-2: #503422;
+  --wood-3: #694730;
+  --wood: url('wood.svg') 0 0 / 420px 148px, var(--wood-2);
 
-  /* Brand & Functional Accents */
-  --brass: hsl(38, 88%, 54%);
-  --brass-hi: hsl(45, 96%, 68%);
-  --brass-deep: hsl(32, 72%, 34%);
-  --verdigris: hsl(174, 61%, 44%);
-  --verdigris-hi: hsl(174, 66%, 56%);
-  --ember: hsl(14, 82%, 56%);
-  --ember-deep: hsl(10, 68%, 36%);
-  --moss: hsl(139, 53%, 43%);
-  --moss-hi: hsl(139, 58%, 54%);
-  --cryo: hsl(196, 80%, 56%);
-  --gold: hsl(44, 95%, 56%);
-  --crimson: hsl(352, 72%, 52%);
+  /* Paper */
+  --paper-0: #dfc58f;
+  --paper-1: #efdcb0;
+  --paper-2: #fbf0d3;
+  --paper: url('paper.svg'), var(--paper-1);
 
-  /* Category Tones (No purple-on-dark UI text) */
-  --cat-ballistics: hsl(204, 68%, 42%);
-  --cat-elemental: hsl(14, 72%, 44%);
-  --cat-tactical: hsl(174, 52%, 34%);
-  --cat-construct: hsl(38, 74%, 40%);
-  --cat-hero: hsl(352, 62%, 42%);
+  /* Paint */
+  --yellow: #ffc233;
+  --orange: #f27a30;
+  --red: #d84a35;
+  --green: #6cbb3c;
+  --teal: #2fa697;
+  --blue: #4391cf;
 
-  /* Borders & Depth */
-  --border-iron: hsla(214, 24%, 46%, 0.28);
-  --border-brass: hsla(38, 86%, 58%, 0.55);
-  --border-strong: hsla(44, 48%, 85%, 0.22);
-  --shadow-sm: 0 2px 6px rgba(4, 8, 16, 0.45);
-  --shadow-md: 0 6px 18px rgba(4, 8, 16, 0.55);
-  --shadow-lg: 0 16px 44px rgba(2, 6, 14, 0.72);
+  /* Tower families */
+  --fam-ballistics: #3f82b8;
+  --fam-elemental: #cf5630;
+  --fam-tactical: #2b9384;
+  --fam-construct: #c4842a;
+  --fam-hero: #b8405a;
 
-  /* Typography */
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  /* Text on timber. Sheets of paper swap these for ink (see .paper) */
+  --text: #fff2d4;
+  --text-2: #e2c9a0;
+  --text-3: #bf9f76;
+  --accent: #ffcb4d;
+  --good: #a5e06a;
+  --bad: #ff9d86;
+  --well: rgba(20, 10, 4, 0.42);
+  --rule: rgba(20, 10, 4, 0.5);
 
-  /* Radii & Spacing */
-  --r-xs: 6px;
-  --r-sm: 9px;
-  --r-md: 12px;
-  --r-lg: 16px;
-  --r-pill: 999px;
+  --display: 'Lalezar', 'Baloo Bhaijaan 2', system-ui, sans-serif;
+  --body: 'Baloo Bhaijaan 2', system-ui, sans-serif;
 
   /* Punch-hole & gesture-bar insets. The Android app supplies --cut-*; browsers supply env() */
   --cut-t: 0px; --cut-r: 0px; --cut-b: 0px; --cut-l: 0px;
@@ -67,6 +64,18 @@
   --tap: 44px;
 }
 
+.paper {
+  --text: #2c1a0f;
+  --text-2: #5b3f28;
+  --text-3: #775638;
+  --accent: #a2440c;
+  --good: #35701a;
+  --bad: #b02c1a;
+  --well: rgba(122, 77, 28, 0.17);
+  --rule: rgba(122, 77, 28, 0.34);
+  color: var(--text);
+}
+
 *, *::before, *::after {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -79,9 +88,11 @@ html, body {
   height: 100%;
   height: 100dvh;
   overflow: hidden;
-  background: var(--bg-abyss);
-  color: var(--ink-ivory);
-  font-family: var(--font-sans);
+  background: var(--wood-0);
+  color: var(--text);
+  font-family: var(--body);
+  font-weight: 500;
+  font-synthesis: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
@@ -89,25 +100,8 @@ html, body {
   overscroll-behavior: none;
 }
 
-svg { display: inline-block; vertical-align: -0.14em; flex: 0 0 auto; }
-
-button, input, select {
-  font-family: inherit;
-  color: inherit;
-}
-
-.hidden {
-  display: none !important;
-}
-
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0,0,0,0);
-}
+h1, h2, h3, p { margin: 0; font-weight: inherit; }
+svg { display: inline-block; vertical-align: -0.16em; flex: 0 0 auto; }
+button, input, select { font: inherit; color: inherit; }
+.hidden { display: none !important; }
+.tabular { font-variant-numeric: tabular-nums; }

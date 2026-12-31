@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Projectile trails, lightning, sunbeams, elemental blasts, layered pops & placement preview
+// Projectiles, blasts, floating numbers and the preview while you place a tower.
 // Everything here is driven by simulation lifetimes (never wall-clock), so effects freeze with Pause,
 // speed up at 2x/3x and slow down with boss-kill slow motion.
 
@@ -7,10 +7,9 @@ import { HERO_DEFS } from '../data/heroes.js';
 import { canPlaceUnit } from '../engine/TowerSystem.js';
 import { WORLD } from '../config/balance.js';
 import { drawPlacementGhost } from './UnitRenderer.js';
-import { sprite, put, ball, oval, slab, poly, star, gem, glow, ink, shade, alpha, OUTLINE } from './SpriteKit.js';
+import { sprite, put, ball, oval, slab, poly, star, gem, glow, ink, shade, alpha, OUTLINE, FONT } from './SpriteKit.js';
 
 const TAU = Math.PI * 2;
-const FONT = 'system-ui, sans-serif';
 /** Stable noise: the same seed always gives the same shape, so nothing jitters while paused. */
 const rnd = (n) => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); };
 const easeOut = (t) => 1 - (1 - t) * (1 - t) * (1 - t);
@@ -335,7 +334,7 @@ function layoutLabels(ctx, state, k) {
     const place = places.get(f);
     if (place === null) continue;
     const t = 1 - f.life / f.maxLife, pop = t < 0.18 ? 0.7 + (t / 0.18) * 0.45 : 1.15 - Math.min(0.15, (t - 0.18) * 0.6);
-    const font = `900 ${(f.size * k * pop).toFixed(1)}px ${FONT}`;
+    const font = `400 ${(f.size * 1.16 * k * pop).toFixed(1)}px ${FONT}`;
     ctx.font = font;
     const half = ctx.measureText(f.text).width / 2 + 4;
     const b = { f, font, alpha: Math.min(1, (1 - t) * 2.4), x: Math.max(half, Math.min(WORLD.WIDTH - half, f.x)), y: 0, w: (half * 2.3) / pop, h: f.size * k * 1.05 };
@@ -377,12 +376,12 @@ export function renderOverlay(ctx, state, placement, view) {
 }
 
 function label(ctx, text, x, y, color, border, k) {
-  ctx.font = `800 ${11 * k}px ${FONT}`; ctx.textAlign = 'center';
+  ctx.font = `400 ${13 * k}px ${FONT}`; ctx.textAlign = 'center';
   const w = ctx.measureText(text).width + 18 * k, h = 20 * k;
   x = Math.max(w / 2 + 2, Math.min(WORLD.WIDTH - w / 2 - 2, x));
-  ctx.fillStyle = 'rgba(14,20,30,0.94)'; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+  ctx.fillStyle = OUTLINE; ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, 4 * k); ctx.fill();
   ctx.strokeStyle = border; ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.fillStyle = color; ctx.fillText(text, x, y + 3.9 * k);
+  ctx.fillStyle = color; ctx.fillText(text, x, y + 4.6 * k);
 }
 
 function renderPlacement(ctx, state, placement, view) {
@@ -403,7 +402,7 @@ function renderPlacement(ctx, state, placement, view) {
         const hit = (syn.pair[0] === defId && syn.pair[1] === o.defId) || (syn.pair[1] === defId && syn.pair[0] === o.defId);
         if (!hit) continue;
         link(o, syn.color, 3);
-        if (!seen.has(syn.id)) { seen.add(syn.id); badges.push({ text: `⚯ ${syn.name}`, color: syn.color }); }
+        if (!seen.has(syn.id)) { seen.add(syn.id); badges.push({ text: syn.name, color: syn.color }); }
       }
       if (o.defId === 'commander' && d <= (o.auraRange || 145)) link(o, '#f5cb3b', 2);
     }
@@ -422,7 +421,7 @@ function renderPlacement(ctx, state, placement, view) {
   // Labels flip below the ghost when it is near the top edge
   const up = y > 74 * k, ly = up ? y - 36 - 12 * k : y + 36 + 12 * k;
   if (!ok && check.reason) label(ctx, check.reason, x, ly, '#ffb4a8', '#ff6a58', k);
-  else if (check.elevated) label(ctx, '▲ HIGH GROUND', x, ly, '#ffe58a', '#f2b830', k);
+  else if (check.elevated) label(ctx, 'High ground', x, ly, '#ffe58a', '#f2b830', k);
   badges.slice(0, 3).forEach((b, i) => label(ctx, b.text, x, up ? Math.min(WORLD.HEIGHT - 12, y + 38 + i * 23 * k) : ly + (i + 1) * 23 * k, b.color, b.color, k));
   ctx.restore();
 }

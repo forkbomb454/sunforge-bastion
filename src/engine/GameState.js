@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Match State Factory & Full JSON Save/Load Serialization
+// Creates a match, and saves and loads it.
 
 import { ECONOMY, createSeededRng } from '../config/balance.js';
 import { MAP_MAP, MAPS } from '../data/maps.js';

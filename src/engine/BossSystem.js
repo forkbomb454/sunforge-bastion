@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — 5 Multi-Phase Boss Encounters (Phases 100% -> 66% -> 33%)
+// The five bosses. Each changes behaviour at 66% and 33% health.
 
 import { DAMAGE_TYPES } from '../config/balance.js';
 import { BOSS_DEFS } from '../data/bosses.js';
@@ -72,7 +72,7 @@ export function updateBosses(state, dt, saveMgr) {
         e.aegisTimer = e.bossPhase === 2 ? 6.5 : def.aegisCycleSec;
         const nextIdx = (DAMAGE_TYPES.indexOf(e.aegisType) + 1) % DAMAGE_TYPES.length;
         e.aegisType = DAMAGE_TYPES[nextIdx];
-        addFloatingText(state, e.x, e.y - 44, `AEGIS: ${e.aegisType.toUpperCase()}`, '#ffe169', 13);
+        addFloatingText(state, e.x, e.y - 44, `Guards against ${e.aegisType}`, '#ffe169', 13);
         addRing(state, e.x, e.y, 76, '#f5b82e', 0.5);
       }
     }

@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Persistent Profile, Unlocks, Talents, History & Mid-Run Save/Load
+// The player profile and the saved match, in localStorage.
 
 import { ACCOUNT_XP_PER_LEVEL } from '../config/balance.js';
 

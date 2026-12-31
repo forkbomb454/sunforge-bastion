@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — One entry point for every small picture in the menus and HUD
+// Every small picture in the menus and the side panel.
 
 import { WORLD } from '../config/balance.js';
 import { MAPS } from '../data/maps.js';

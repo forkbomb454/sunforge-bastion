@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — 8 Game Modes + Deterministic Daily & Weekly Challenges
+// The 8 rule sets, and how the daily and weekly challenges are picked.
 
 import { createSeededRng } from '../config/balance.js';
 import { MAPS } from './maps.js';
@@ -8,43 +8,43 @@ export const GAME_MODES = [
   {
     id: 'standard', name: 'Standard', badge: 'STD',
     targetWave: 40, startGold: 720, lives: 120, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 1.0,
-    starCores: 25, desc: 'Classic campaign to Wave 40. Balanced economy & escalating Bosses at W20 and W40.'
+    starCores: 25, desc: 'Hold out for 40 waves. Bosses come on waves 20 and 40.'
   },
   {
     id: 'hard', name: 'Hard', badge: 'HRD',
     targetWave: 60, startGold: 640, lives: 75, costMult: 1.12, hpMult: 1.25, speedMult: 1.12, rewardMult: 0.90,
-    starCores: 45, desc: 'Stronger Hollow Swarm, +12% tower prices, fewer resources. Bosses through W60.'
+    starCores: 45, desc: '60 waves of tougher enemies. Towers cost 12% more and kills pay less.'
   },
   {
     id: 'endless', name: 'Endless', badge: '∞',
     targetWave: 9999, startGold: 850, lives: 150, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 1.05,
-    starCores: 60, desc: 'How far can your Bastion survive? Scales past Wave 100 with rotating Bosses!'
+    starCores: 60, desc: 'No last wave. See how far you get past 100.'
   },
   {
     id: 'boss_rush', name: 'Boss Rush', badge: 'BR',
     targetWave: 5, startGold: 5200, lives: 100, costMult: 1.0, hpMult: 0.85, speedMult: 1.0, rewardMult: 1.2,
-    bossRush: true, starCores: 55, desc: '5 consecutive multi-phase Boss battles with huge starting gold!'
+    bossRush: true, starCores: 55, desc: 'All 5 bosses in a row, with plenty of gold to start.'
   },
   {
     id: 'challenge', name: 'Challenge', badge: 'CHG',
     targetWave: 40, startGold: 950, lives: 50, costMult: 1.08, hpMult: 1.18, speedMult: 1.06, rewardMult: 0.95,
-    noSell: true, maxTowers: 10, starCores: 50, desc: 'Max 10 towers placed & selling disabled. Every slot counts!'
+    noSell: true, maxTowers: 10, starCores: 50, desc: '10 towers at most, and no selling.'
   },
   {
     id: 'randomized', name: 'Randomized', badge: 'RND',
     targetWave: 40, startGold: 820, lives: 110, costMult: 1.0, hpMult: 1.08, speedMult: 1.04, rewardMult: 1.1,
-    randomized: true, starCores: 48, desc: 'Unpredictable enemy waves & random -15% to +15% upgrade discounts!'
+    randomized: true, starCores: 48, desc: 'Every wave is drawn at random, and upgrade prices shift by up to 15%.'
   },
   {
     id: 'survival', name: 'Survival', badge: 'SRV',
     targetWave: 60, startGold: 680, lives: 20, costMult: 1.06, hpMult: 1.15, speedMult: 1.20, rewardMult: 1.0,
-    noHeal: true, starCores: 58, desc: 'Only 20 Lives, no healing, and relentless +20% faster enemies!'
+    noHeal: true, starCores: 58, desc: '20 lives, no healing, and enemies 20% faster.'
   },
   {
     id: 'spec_ops', name: 'Special Ops', badge: 'OPS',
     targetWave: 40, startGold: 1100, lives: 80, costMult: 1.0, hpMult: 1.22, speedMult: 1.10, rewardMult: 1.15,
     stealthBoost: true, shieldBoost: true, noRefinery: true, starCores: 62,
-    desc: 'High-intel op: extra Stealth & Shielded enemies, Mint/Refinery offline!'
+    desc: 'More stealth and shields than usual, and no Refinery.'
   }
 ];
 
@@ -87,7 +87,7 @@ export function getWeeklyChallenge() {
   const modePool = ['boss_rush', 'hard', 'survival', 'spec_ops'];
   const modeId = modePool[Math.floor(rng() * modePool.length)];
   return {
-    key, title: 'Weekly Directive', dateLabel: getIsoWeekKey(),
+    key, title: 'Weekly Challenge', dateLabel: getIsoWeekKey(),
     mapId: map.id, mapName: map.name, modeId, heroId,
     starCores: 95, xp: 750,
     desc: `Elite weekly run: ${map.name} • ${MODE_MAP[modeId].name} • Hero ${heroId.toUpperCase()}.`

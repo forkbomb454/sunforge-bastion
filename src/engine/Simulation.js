@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Main Fixed-Timestep Simulation, 12 Map Mechanics, 26 Achievements & Progression Awards
+// Advances a match one fixed step at a time. Also map devices, achievements and rewards.
 
 import { WORLD, ECONOMY } from '../config/balance.js';
 import { ACHIEVEMENT_DEFS } from '../data/progression.js';
@@ -56,7 +56,7 @@ export class Simulation {
       case 'waterwheel':
         for (const e of living) applyStatus(e, { slowFactor: 0.45, slowDur: 4.0, isCryo: true, state: s }, this.saveMgr);
         s.gold += 65; s.goldEarned += 65;
-        addFloatingText(s, 480, 260, '+65g SLUICE FLUSH', '#5ad1f5', 14);
+        addFloatingText(s, 480, 260, '+65', '#5ad1f5', 14);
         break;
       case 'harvest_gust':
         for (const e of living) applyStatus(e, { knockback: 95, state: s }, this.saveMgr);
@@ -65,7 +65,7 @@ export class Simulation {
       case 'quarry_gate':
         s.activeGateLane = (s.activeGateLane + 1) % Math.max(1, s.map.paths.length);
         for (const e of living) applyStatus(e, { stunDur: 1.0, state: s }, this.saveMgr);
-        addFloatingText(s, 480, 280, `GATE -> LANE ${s.activeGateLane + 1}`, '#f2b830', 14);
+        addFloatingText(s, 480, 280, `Lane ${s.activeGateLane + 1} open`, '#f2b830', 14);
         break;
       case 'avalanche':
         for (const e of living) {

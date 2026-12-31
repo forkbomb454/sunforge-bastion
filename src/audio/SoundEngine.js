@@ -1,4 +1,4 @@
-// SUNFORGE: BASTION PROTOCOL — Material-aware pops, weapon voices & an adaptive score, mixed for phone speakers
+// Plays sounds and music, mixed for phone speakers.
 
 import { RECIPES, renderRecipe } from './synth.js';
 
