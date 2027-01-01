@@ -3,14 +3,14 @@
 // its target, and only the weapon turns.
 
 import { sprite, cutout, blit, star, glow, ink, shade, gem, OUTLINE } from './SpriteKit.js';
-import { FACES, TAILS, drawBody, drawLids, E, R, starPath, paint, mark, line, cord, both, CREAM, WHITE, GOLD, STEEL, DARK, ORANGE } from './AnimalArt.js';
+import { FACES, TAIL_ROOT, drawTail, drawBody, drawLids, E, R, starPath, paint, mark, line, cord, both, CREAM, WHITE, GOLD, STEEL, DARK, ORANGE } from './AnimalArt.js';
 import { muzzlePicture } from './AttackArt.js';
 import { HATS, BACKS, GUNS, TIPS, dress } from './AnimalGear.js';
 
 const WOOD = '#b07a45', TAU = Math.PI * 2;
 
 /**
- * face     the animal (AnimalArt)
+ * The coat of each cat is in AnimalArt; here is what it wears.
  * suits    cloth of each path, worn from tier 3 (belts and flags before that)
  * trim     second colour
  * base     hat before any path is chosen, or null
@@ -19,38 +19,37 @@ const WOOD = '#b07a45', TAU = Math.PI * 2;
  * hold     'aim' turns the weapon to the target, 'lift' raises it with each pulse, 'swing' brings it down
  */
 const CAST = {
-  marksman:     { face: 'fox', suits: ['#2f6fd0', '#7a3fc0', '#1f8f6a'], trim: '#ffd34d', base: 'feather', hats: [['goggles', 'helmet'], ['kabuto', 'crown'], ['ranger', 'hood']], backs: ['quiver', 'goldwings', 'cape'], hold: 'aim' },
-  hedgehog:     { face: 'hedgehog', suits: ['#d8452f', '#e07a1c', '#2f8fc9'], trim: '#ffe27a', base: null, hats: [['band', 'kabuto'], ['firecrown', 'firecrown'], ['goggles', 'icecrown']], backs: ['blades', 'flamewings', 'icewings'], quills: ['#c9302a', '#ff7a22', '#4fb7ea'], hold: 'aim' },
-  artillery:    { face: 'bear', suits: ['#4f7a3a', '#3a5f9a', '#c4432c'], trim: '#ffb52e', base: 'band', hats: [['beret', 'captain'], ['helmet', 'helmet'], ['goggles', 'firecrown']], backs: ['rockets', 'metalwings', 'tanks'], hold: 'aim' },
-  cryomancer:   { face: 'penguin', suits: ['#3a86d8', '#6a7fe0', '#1fa6b8'], trim: '#e8fbff', base: null, hats: [['viking', 'icecrown'], ['hood', 'halo'], ['helmet', 'kabuto']], backs: ['icewings', 'cape', 'metalwings'], hold: 'lift' },
-  engineer:     { face: 'beaver', suits: ['#d9822b', '#2f8f9c', '#8a5bb8'], trim: '#ffe14f', base: 'hardhat', hats: [['hardhat', 'dish'], ['goggles', 'coil'], ['helmet', 'helmet']], backs: ['gear', 'coils', 'metalwings'], hold: 'aim' },
-  alchemist:    { face: 'frog', suits: ['#d8488a', '#7a3fc0', '#d99a1c'], trim: '#c8ff6e', base: null, hats: [['band', 'halo'], ['goggles', 'horns'], ['tophat', 'crown']], backs: ['potions', 'batwings', 'coins'], hold: 'aim' },
-  commander:    { face: 'lion', suits: ['#d8363c', '#1f8f9c', '#e09a1c'], trim: '#ffe27a', base: 'captain', hats: [['plume', 'plume'], ['headset', 'dish'], ['tophat', 'crown']], backs: ['banners', 'metalwings', 'coins'], hold: 'lift' },
-  sniper:       { face: 'owl', suits: ['#3a5f9a', '#c9a21c', '#5a7a3a'], trim: '#ff6156', base: 'beret', hats: [['helmet', 'dish'], ['headset', 'captain'], ['band', 'helmet']], backs: ['metalwings', 'pack', 'blades'], hold: 'aim' },
-  pyromancer:   { face: 'lizard', suits: ['#a82a1c', '#e09a1c', '#6b4a55'], trim: '#ffd34d', base: null, hats: [['goggles', 'firecrown'], ['sunrays', 'sunrays'], ['helmet', 'horns']], backs: ['flamewings', 'sunburst', 'rocks'], hold: 'aim' },
-  tesla:        { face: 'sheep', suits: ['#e0b01c', '#2f8fc9', '#c84fb0'], trim: '#ffe14f', base: null, hats: [['coil', 'crown'], ['dish', 'coil'], ['goggles', 'halo']], backs: ['coils', 'coils', 'coils'], wool: ['#fff2a8', '#bfefff', '#ffcdf2'], hold: 'aim' },
-  refinery:     { face: 'pig', suits: ['#c4432c', '#2f7a5a', '#4f6fc0'], trim: '#ffcf3f', base: 'eyeshade', hats: [['hardhat', 'crown'], ['tophat', 'tophat'], ['beret', 'captain']], backs: ['coins', 'coins', 'banners'], hold: 'mint' },
-  assassin:     { face: 'cat', suits: ['#c23a55', '#5a3fb0', '#1f7a7a'], trim: '#ffd34d', base: 'band', hats: [['band', 'kabuto'], ['hood', 'hood'], ['tophat', 'crown']], backs: ['blades', 'batwings', 'cape'], hold: 'aim' },
-  medic:        { face: 'dog', suits: ['#e05560', '#1fa89a', '#8a5bd0'], trim: '#ffffff', base: 'medic', hats: [['medic', 'halo'], ['headset', 'coil'], ['hood', 'sunrays']], backs: ['shieldback', 'tanks', 'goldwings'], hold: 'aim' },
-  summoner:     { face: 'rabbit', suits: ['#5a7a4a', '#d0482c', '#5a3fc0'], trim: '#5cf2dc', base: 'wizard', hats: [['wizard', 'wizard'], ['wizard', 'firecrown'], ['wizard', 'wizard']], backs: ['rocks', 'flamewings', 'portal'], hold: 'lift' },
-  ranger:       { face: 'deer', suits: ['#2f7fc0', '#3f8f3a', '#d9822b'], trim: '#ffe27a', base: null, hats: [['band', 'crown'], ['leaf', 'leaf'], ['band', 'sunrays']], backs: ['feathers', 'leafwings', 'quiver'], hold: 'aim' },
-  trapper:      { face: 'badger', suits: ['#c4432c', '#5a7a8a', '#d99a1c'], trim: '#ffb52e', base: 'ranger', hats: [['hardhat', 'horns'], ['ranger', 'viking'], ['tophat', 'crown']], backs: ['tanks', 'jaws', 'sacks'], hold: 'lift' },
-  chronomancer: { face: 'tortoise', suits: ['#1f8f8a', '#d9a01c', '#5a3fa0'], trim: '#75f2e6', base: null, hats: [['tophat', 'hourglass'], ['goggles', 'crown'], ['hood', 'horns']], backs: ['clock', 'metalwings', 'clock'], always: 'clock', hold: 'lift' },
-  sunweaver:    { face: 'rooster', suits: ['#e8762a', '#d85a9a', '#1f9a8a'], trim: '#fff099', base: null, hats: [['goggles', 'crown'], ['halo', 'halo'], ['band', 'sunrays']], backs: ['sunburst', 'goldwings', 'feathers'], hold: 'aim' },
-  warden:       { face: 'rhino', suits: ['#c4632c', '#3a62b0', '#7a4fc0'], trim: '#ffcf3f', base: null, hats: [['helmet', 'viking'], ['plume', 'plume'], ['goggles', 'horns']], backs: ['rocks', 'shieldback', 'gear'], hold: 'swing' },
-  gunboat:      { face: 'otter', suits: ['#c4432c', '#3a5f9a', '#1f8f7a'], trim: '#ffcf3f', base: 'sailor', hats: [['band', 'horns'], ['captain', 'captain'], ['tophat', 'crown']], backs: ['sails', 'sails', 'sails'], hold: 'boat' },
-  pilot:        { face: 'goose', suits: ['#d8452f', '#3a6fc0', '#4f8a3a'], trim: '#ffd34d', base: 'goggles', hats: [['goggles', 'goggles'], ['goggles', 'helmet'], ['goggles', 'captain']], backs: ['cape', 'cape', 'cape'], hold: 'plane' },
+  marksman:     { suits: ['#2f6fd0', '#7a3fc0', '#1f8f6a'], trim: '#ffd34d', base: 'feather', hats: [['goggles', 'helmet'], ['kabuto', 'crown'], ['ranger', 'hood']], backs: ['quiver', 'goldwings', 'cape'], hold: 'aim' },
+  hedgehog:     { suits: ['#d8452f', '#e07a1c', '#2f8fc9'], trim: '#ffe27a', base: null, hats: [['band', 'kabuto'], ['firecrown', 'firecrown'], ['goggles', 'icecrown']], backs: ['blades', 'flamewings', 'icewings'], quills: ['#c9302a', '#ff7a22', '#4fb7ea'], hold: 'aim' },
+  artillery:    { suits: ['#4f7a3a', '#3a5f9a', '#c4432c'], trim: '#ffb52e', base: 'band', hats: [['beret', 'captain'], ['helmet', 'helmet'], ['goggles', 'firecrown']], backs: ['rockets', 'metalwings', 'tanks'], hold: 'aim' },
+  cryomancer:   { suits: ['#3a86d8', '#6a7fe0', '#1fa6b8'], trim: '#e8fbff', base: null, hats: [['viking', 'icecrown'], ['hood', 'halo'], ['helmet', 'kabuto']], backs: ['icewings', 'cape', 'metalwings'], hold: 'lift' },
+  engineer:     { suits: ['#d9822b', '#2f8f9c', '#8a5bb8'], trim: '#ffe14f', base: 'hardhat', hats: [['hardhat', 'dish'], ['goggles', 'coil'], ['helmet', 'helmet']], backs: ['gear', 'coils', 'metalwings'], hold: 'aim' },
+  alchemist:    { suits: ['#d8488a', '#7a3fc0', '#d99a1c'], trim: '#c8ff6e', base: null, hats: [['band', 'halo'], ['goggles', 'horns'], ['tophat', 'crown']], backs: ['potions', 'batwings', 'coins'], hold: 'aim' },
+  commander:    { suits: ['#d8363c', '#1f8f9c', '#e09a1c'], trim: '#ffe27a', base: 'captain', hats: [['plume', 'plume'], ['headset', 'dish'], ['tophat', 'crown']], backs: ['banners', 'metalwings', 'coins'], hold: 'lift' },
+  sniper:       { suits: ['#3a5f9a', '#c9a21c', '#5a7a3a'], trim: '#ff6156', base: 'beret', hats: [['helmet', 'dish'], ['headset', 'captain'], ['band', 'helmet']], backs: ['metalwings', 'pack', 'blades'], hold: 'aim' },
+  pyromancer:   { suits: ['#a82a1c', '#e09a1c', '#6b4a55'], trim: '#ffd34d', base: null, hats: [['goggles', 'firecrown'], ['sunrays', 'sunrays'], ['helmet', 'horns']], backs: ['flamewings', 'sunburst', 'rocks'], hold: 'aim' },
+  tesla:        { suits: ['#e0b01c', '#2f8fc9', '#c84fb0'], trim: '#ffe14f', base: null, hats: [['coil', 'crown'], ['dish', 'coil'], ['goggles', 'halo']], backs: ['coils', 'coils', 'coils'], wool: ['#fff2a8', '#bfefff', '#ffcdf2'], hold: 'aim' },
+  refinery:     { suits: ['#c4432c', '#2f7a5a', '#4f6fc0'], trim: '#ffcf3f', base: 'eyeshade', hats: [['hardhat', 'crown'], ['tophat', 'tophat'], ['beret', 'captain']], backs: ['coins', 'coins', 'banners'], hold: 'mint' },
+  assassin:     { suits: ['#c23a55', '#5a3fb0', '#1f7a7a'], trim: '#ffd34d', base: 'band', hats: [['band', 'kabuto'], ['hood', 'hood'], ['tophat', 'crown']], backs: ['blades', 'batwings', 'cape'], hold: 'aim' },
+  medic:        { suits: ['#e05560', '#1fa89a', '#8a5bd0'], trim: '#ffffff', base: 'medic', hats: [['medic', 'halo'], ['headset', 'coil'], ['hood', 'sunrays']], backs: ['shieldback', 'tanks', 'goldwings'], hold: 'aim' },
+  summoner:     { suits: ['#5a7a4a', '#d0482c', '#5a3fc0'], trim: '#5cf2dc', base: 'wizard', hats: [['wizard', 'wizard'], ['wizard', 'firecrown'], ['wizard', 'wizard']], backs: ['rocks', 'flamewings', 'portal'], hold: 'lift' },
+  ranger:       { suits: ['#2f7fc0', '#3f8f3a', '#d9822b'], trim: '#ffe27a', base: null, hats: [['band', 'crown'], ['leaf', 'leaf'], ['band', 'sunrays']], backs: ['feathers', 'leafwings', 'quiver'], hold: 'aim' },
+  trapper:      { suits: ['#c4432c', '#5a7a8a', '#d99a1c'], trim: '#ffb52e', base: 'ranger', hats: [['hardhat', 'horns'], ['ranger', 'viking'], ['tophat', 'crown']], backs: ['tanks', 'jaws', 'sacks'], hold: 'lift' },
+  chronomancer: { suits: ['#1f8f8a', '#d9a01c', '#5a3fa0'], trim: '#75f2e6', base: null, hats: [['tophat', 'hourglass'], ['goggles', 'crown'], ['hood', 'horns']], backs: ['clock', 'metalwings', 'clock'], always: 'clock', hold: 'lift' },
+  sunweaver:    { suits: ['#e8762a', '#d85a9a', '#1f9a8a'], trim: '#fff099', base: null, hats: [['goggles', 'crown'], ['halo', 'halo'], ['band', 'sunrays']], backs: ['sunburst', 'goldwings', 'feathers'], hold: 'aim' },
+  warden:       { suits: ['#c4632c', '#3a62b0', '#7a4fc0'], trim: '#ffcf3f', base: null, hats: [['helmet', 'viking'], ['plume', 'plume'], ['goggles', 'horns']], backs: ['rocks', 'shieldback', 'gear'], hold: 'swing' },
+  gunboat:      { suits: ['#c4432c', '#3a5f9a', '#1f8f7a'], trim: '#ffcf3f', base: 'sailor', hats: [['band', 'horns'], ['captain', 'captain'], ['tophat', 'crown']], backs: ['sails', 'sails', 'sails'], hold: 'boat' },
+  pilot:        { suits: ['#d8452f', '#3a6fc0', '#4f8a3a'], trim: '#ffd34d', base: 'goggles', hats: [['goggles', 'goggles'], ['goggles', 'helmet'], ['goggles', 'captain']], backs: ['cape', 'cape', 'cape'], hold: 'plane' },
   // Heroes borrow a weapon and grow along one path
-  vance:   { face: 'wolf', suits: ['#c4343c'], trim: '#ffcf3f', hero: [null, 'beret', 'beret', 'captain', 'captain', 'plume'], back: 'cape', gun: 'marksman', path: 0, hold: 'aim' },
-  lyra:    { face: 'leopard', suits: ['', '', '#2f86c9'], trim: '#dff8ff', hero: [null, null, 'band', 'icecrown', 'icecrown', 'icecrown'], back: 'icewings', gun: 'cryomancer', path: 2, hold: 'aim' },
-  kaelith: { face: 'firebird', suits: ['', '#b8321c'], trim: '#ffd34d', hero: [null, null, null, null, null, null], back: 'flamewings', gun: 'pyromancer', path: 1, hold: 'aim' },
-  orin:    { face: 'bull', suits: ['#c08a1c'], trim: '#fff0a0', hero: [null, null, 'helmet', 'helmet', 'crown', 'crown'], back: 'shieldback', gun: 'warden', path: 0, hold: 'swing' },
-  tinker7: { face: 'armadillo', suits: ['#3a7f9a'], trim: '#5ff5e6', hero: [null, null, 'coil', 'coil', 'coil', 'coil'], back: 'carapace', always: 'carapace', gun: 'engineer', path: 0, hold: 'aim' },
-  vespera: { face: 'bat', suits: ['', '#1f6e78'], trim: '#56f0d8', hero: [null, null, 'band', 'band', 'horns', 'horns'], back: 'batwings', always: 'batwings', gun: 'assassin', path: 1, hold: 'aim' },
-  zephyr:  { face: 'eagle', suits: ['#3a6fd0'], trim: '#ffe14f', hero: [null, null, 'band', 'goggles', 'crown', 'crown'], back: 'feathers', always: 'feathers', gun: 'ranger', path: 0, hold: 'aim' },
-  malakor: { face: 'elephant', suits: ['', '', '#6a3fc0'], trim: '#7cf5e6', hero: [null, null, 'band', 'tophat', 'hourglass', 'hourglass'], back: 'clock', gun: 'chronomancer', path: 2, hold: 'lift' }
+  vance:   { suits: ['#c4343c'], trim: '#ffcf3f', hero: [null, 'beret', 'beret', 'captain', 'captain', 'plume'], back: 'cape', gun: 'marksman', path: 0, hold: 'aim' },
+  lyra:    { suits: ['', '', '#2f86c9'], trim: '#dff8ff', hero: [null, null, 'band', 'icecrown', 'icecrown', 'icecrown'], back: 'icewings', gun: 'cryomancer', path: 2, hold: 'aim' },
+  kaelith: { suits: ['', '#b8321c'], trim: '#ffd34d', hero: [null, null, null, null, null, null], back: 'flamewings', gun: 'pyromancer', path: 1, hold: 'aim' },
+  orin:    { suits: ['#c08a1c'], trim: '#fff0a0', hero: [null, null, 'helmet', 'helmet', 'crown', 'crown'], back: 'shieldback', gun: 'warden', path: 0, hold: 'swing' },
+  tinker7: { suits: ['#3a7f9a'], trim: '#5ff5e6', hero: [null, null, 'coil', 'coil', 'coil', 'coil'], back: 'carapace', always: 'carapace', gun: 'engineer', path: 0, hold: 'aim' },
+  vespera: { suits: ['', '#1f6e78'], trim: '#56f0d8', hero: [null, null, 'band', 'band', 'horns', 'horns'], back: 'batwings', always: 'batwings', gun: 'assassin', path: 1, hold: 'aim' },
+  zephyr:  { suits: ['#3a6fd0'], trim: '#ffe14f', hero: [null, null, 'band', 'goggles', 'crown', 'crown'], back: 'feathers', always: 'feathers', gun: 'ranger', path: 0, hold: 'aim' },
+  malakor: { suits: ['', '', '#6a3fc0'], trim: '#7cf5e6', hero: [null, null, 'band', 'tophat', 'hourglass', 'hourglass'], back: 'clock', gun: 'chronomancer', path: 2, hold: 'lift' }
 };
-const FALLBACK = CAST.marksman;
 
 /** The path with the most tiers, and the runner-up (or -1). */
 function rankPaths(t) {
@@ -158,15 +157,15 @@ function gather(g, x, color, q, top, t) {
 
 /** Everything the painters need to know about one unit. */
 function describe(o) {
-  const spec = CAST[o.defId] || FALLBACK, isHero = !!o.isHero;
+  const id = CAST[o.defId] ? o.defId : 'marksman', spec = CAST[id], isHero = !!o.isHero;
   // Heroes change look at levels 1, 5, 10, 15 and 20
   const heroTop = isHero ? Math.min(5, 1 + Math.floor((o.level || 1) / 5)) : 0;
   const t = isHero ? [0, 1, 2].map(i => (i === spec.path ? heroTop : Math.max(0, heroTop - 3))) : [0, 1, 2].map(i => Math.max(0, Math.min(5, o.tiers?.[i] | 0)));
-  const [path, minor] = rankPaths(t), top = Math.max(...t), face = FACES[spec.face];
+  const [path, minor] = rankPaths(t), top = Math.max(...t), face = FACES[id];
   return {
-    spec, face, t, top, path, minor: isHero ? -1 : minor, isHero, suits: spec.suits, suit: spec.suits[path] || spec.suits.find(Boolean), trim: spec.trim,
+    id, spec, face, t, top, path, minor: isHero ? -1 : minor, isHero, suits: spec.suits, suit: spec.suits[path] || spec.suits.find(Boolean), trim: spec.trim,
     wool: top >= 3 ? spec.wool?.[path] : null, quill: top >= 3 ? spec.quills?.[path] : null,
-    paw: ['penguin', 'owl'].includes(spec.face) ? shade(face.fur, 0.1) : { sheep: '#5b4a55', badger: '#2d2b36', tortoise: '#a5cc5c', eagle: '#ffb11f', armadillo: '#5e6d7f', hedgehog: '#ffe0b0' }[spec.face] || face.fur
+    paw: face.socks || face.fur
   };
 }
 
@@ -196,7 +195,7 @@ const blinking = (time, seed) => ((time * 0.29 + seed * 0.377) % 1) < 0.035;
 /** Head with its blink, drawn upright. */
 function blitHead(g, c, sig, time, seed) {
   blit(g, cutout(`head:${sig}`, 38, (q) => paintHead(q, c)));
-  if (blinking(time, seed)) blit(g, cutout(`lids:${c.spec.face}`, 14, (q) => drawLids(q, c.spec.face)));
+  if (blinking(time, seed)) blit(g, cutout(`lids:${c.id}`, 14, (q) => drawLids(q, c.id)));
 }
 
 /** The plane of the pilot, at 0,0. Heading turns freely; the head on top stays upright. */
@@ -283,16 +282,14 @@ export function drawWarden(g, o) {
   if (boat) {
     blit(g, cutout(`hull:${sig}`, 46, (q) => { if (top >= 3) { q.save(); q.translate(-6, 0); BACKS.sails(q, c.suit, c.trim, top >= 5); q.restore(); } }));
   }
-  const tail = TAILS[spec.face];
-  if (tail && !boat && hold !== 'mint') {
-    g.save(); g.translate(tail[0], tail[1]); g.rotate(Math.sin(time * 2.9 + seed * 2) * 0.13 + recoil * 0.12);
-    blit(g, cutout(`tail:${spec.face}:${top >= 5 ? 1 : 0}`, 26, (q) => tail[2](q, c.face, c))); g.restore();
+  if (!boat && hold !== 'mint') {
+    g.save(); g.translate(...TAIL_ROOT); g.rotate(Math.sin(time * 2.9 + seed * 2) * 0.13 + recoil * 0.12);
+    blit(g, cutout(`tail:${c.id}:${c.wool || ''}`, 26, (q) => drawTail(q, c.id, c))); g.restore();
   }
   blit(g, cutout(`body:${sig}`, 26, (q) => {
     if (defId === 'tesla') { paintCoil(q, c); q.translate(0, -7); }
-    drawBody(q, spec.face, c);
-    if (spec.face === 'tortoise') { paint(q, E(0, 6, 10, 9), '#6f8f3a'); paint(q, E(0, 6, 7.2, 6.6), '#f2dfa0', 1.3); line(q, 'M-7,6 L7,6 M0,-0.5 L0,12.5', '#b99a4a', 1.2); }
-    dress(q, c, { bear: 1.14, rhino: 1.14, bull: 1.14, elephant: 1.14, pig: 1.14, sheep: 1.05 }[spec.face] || 1);
+    drawBody(q, c.id, c);
+    dress(q, c, c.face.wide || 1);
   }));
 
   const gunId = spec.gun || defId, gun = GUNS[gunId];
