@@ -160,14 +160,14 @@ export const ENEMY_DEFS = {
   },
   war_zeppelin: {
     id: 'war_zeppelin', name: 'Iron Dirigible', tier: 4, tag: 'miniboss', elite: true, miniboss: true,
-    hp: 1950, speed: 30, armor: 22, shield: 450, reward: 140, lives: 22, radius: 27,
+    hp: 1950, speed: 36, armor: 22, shield: 450, reward: 140, lives: 22, radius: 27,
     splitInto: ['iron_guard', 'iron_guard', 'emp_saboteur', 'sky_hornet'],
     color: '#a8434f', accent: '#eb7a34', resistances: { kinetic: 0.7 },
     desc: 'Hangs low over the road with a whole squad on board.'
   },
   citadel_ram: {
     id: 'citadel_ram', name: 'Shatter-Ram Titan', tier: 4, tag: 'miniboss', elite: true, miniboss: true,
-    hp: 3400, speed: 26, armor: 30, shield: 700, reward: 220, lives: 30, radius: 31,
+    hp: 3400, speed: 32, armor: 30, shield: 700, reward: 220, lives: 30, radius: 31,
     splitInto: ['gilded_juggernaut', 'dread_mortar'],
     color: '#8f5a35', accent: '#f5b82e', resistances: { explosive: 0.75, thermal: 0.75 },
     desc: 'The heaviest thing on the road, with two more heavies inside.'

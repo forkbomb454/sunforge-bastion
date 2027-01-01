@@ -29,6 +29,7 @@ export const STATUS_RULES = {
     tickInterval: 0.5
   },
   freeze: {
+    postImmunitySec: 1.5,   // Time after a freeze before the same or a shorter one lands again
     bossChillFactor: 0.35,  // Bosses get chilled instead of fully stopped
     brittleBonus: 0.35      // +35% kinetic & explosive damage on frozen/chilled targets
   },
@@ -73,6 +74,13 @@ export const ECONOMY = {
   // Makes up for inner layers wearing lighter armor than the lump they came from.
   RELEASED_LAYER_HP: 1.22
 };
+
+// How many times its listed health an enemy has, as [round, times]. Straight lines in between.
+export const ENEMY_HEALTH = [[1, 1], [5, 1.8], [10, 4], [15, 7.5], [20, 12], [30, 25], [40, 42], [50, 100], [60, 210]];
+export const BOSS_HEALTH = [[1, 1], [20, 1.9], [40, 3.2], [60, 7], [80, 10], [100, 13]];
+// Boss Rush sends all five within a few minutes, so there the later ones have less than their listed health.
+export const BOSS_RUSH_HEALTH = [[1, 0.55], [2, 0.35], [3, 0.5], [4, 0.4], [5, 0.45]];
+export const LATE_GROWTH = 0.055; // both keep growing by this share every round after their last point
 
 export const HERO_XP_TABLE = [
   0,

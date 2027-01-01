@@ -12,7 +12,7 @@ export const GAME_MODES = [
   },
   {
     id: 'hard', name: 'Hard', badge: 'HRD',
-    targetWave: 60, startGold: 650, lives: 100, costMult: 1.12, hpMult: 1.25, speedMult: 1.12, rewardMult: 0.90,
+    targetWave: 60, startGold: 650, lives: 100, costMult: 1.12, hpMult: 1.5, speedMult: 1.12, rewardMult: 0.90,
     starCores: 45, desc: '60 rounds of tougher enemies. Towers cost 12% more and kills pay less.'
   },
   {
@@ -22,7 +22,7 @@ export const GAME_MODES = [
   },
   {
     id: 'boss_rush', name: 'Boss Rush', badge: 'BR',
-    targetWave: 5, startGold: 5200, lives: 100, costMult: 1.0, hpMult: 0.85, speedMult: 1.0, rewardMult: 1.2,
+    targetWave: 5, startGold: 7500, lives: 100, costMult: 1.0, hpMult: 1.0, speedMult: 1.0, rewardMult: 2.5,
     bossRush: true, starCores: 55, desc: 'All 5 bosses in a row, with plenty of gold to start.'
   },
   {
@@ -42,7 +42,7 @@ export const GAME_MODES = [
   },
   {
     id: 'spec_ops', name: 'Special Ops', badge: 'OPS',
-    targetWave: 40, startGold: 1100, lives: 80, costMult: 1.0, hpMult: 1.22, speedMult: 1.10, rewardMult: 1.15,
+    targetWave: 40, startGold: 1100, lives: 80, costMult: 1.0, hpMult: 1.35, speedMult: 1.10, rewardMult: 1.15,
     stealthBoost: true, shieldBoost: true, noRefinery: true, starCores: 62,
     desc: 'More stealth and shields than usual, and no Banker Cat.'
   }
