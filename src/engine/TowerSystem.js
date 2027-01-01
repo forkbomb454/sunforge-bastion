@@ -14,8 +14,8 @@ export { getEffectiveUnitStats, selectTarget, fireUnitWeapon, spawnMineOnLane, s
 export const TARGET_MODES = ['First', 'Last', 'Strongest', 'Weakest', 'Closest', 'Priority'];
 
 export const ABILITY_META = {
-  volley_surge:   { name: 'Overdrive Volley', cd: 28, desc: 'This Fox fires twice as fast for 6s.' },
-  quill_storm:    { name: 'Quill Storm',      cd: 28, desc: 'For 5s quills fly 80% further and three times as fast.' },
+  volley_surge:   { name: 'Overdrive Volley', cd: 28, desc: 'This cat fires twice as fast for 6s.' },
+  quill_storm:    { name: 'Needle Storm',      cd: 28, desc: 'For 5s needles fly 80% further and three times as fast.' },
   carpet_barrage: { name: 'Rolling Barrage',  cd: 34, desc: 'Walks 6 rockets back along the road from the leading enemy.' },
   frost_nova:     { name: 'Frost Nova',       cd: 32, desc: 'Freezes and hurts every enemy near it, and any that is already cold.' },
   overclock:      { name: 'Overclock Boost',  cd: 30, desc: 'Nearby towers fire 55% faster for 7s, and their jams are cleared.' },
@@ -43,7 +43,7 @@ export const mapHasWater = (map) => !!map.water && !map.water.lava;
 
 /** Whether this tower can be used in this match at all, whatever the spot or the gold. */
 export function towerAvailability(state, defId) {
-  if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'No Banker Pig in Special Ops' };
+  if (state.mode.noRefinery && defId === 'refinery') return { ok: false, reason: 'No Banker Cat in Special Ops' };
   if (TOWER_DEFS[defId]?.waterOnly && !mapHasWater(state.map)) return { ok: false, reason: 'This map has no water' };
   return { ok: true };
 }
@@ -65,7 +65,7 @@ export function canPlaceUnit(state, defId, x, y, isHero = false) {
 
   const rad = isHero ? 18 : (def.radius || 17);
   if (def?.waterOnly) {
-    if (!isPointInWater(state.map, x, y, rad * 0.8)) return { ok: false, reason: 'The Otter needs water' };
+    if (!isPointInWater(state.map, x, y, rad * 0.8)) return { ok: false, reason: 'The Gunboat Cat needs water' };
   } else if (isPointInWater(state.map, x, y, 6)) {
     if (state.map.water.lava) return { ok: false, reason: 'Not on magma' };
     if (!def?.canPlaceWater) return { ok: false, reason: 'Not on water' };

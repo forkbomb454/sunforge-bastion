@@ -150,21 +150,62 @@ function boost(hex, sat, lift) {
   return `#${((1 << 24) | (m(r) << 16) | (m(g) << 8) | m(b)).toString(16).slice(1)}`;
 }
 
-// ---------- Shaded primitives (light from top-left) ----------
+// ---------- Shaded primitives: everything looks like a soft, painted toy lit from the upper left ----------
 export function ink(g, w = 1.8, color = OUTLINE) {
   g.strokeStyle = color;
   g.lineWidth = w;
   g.stroke();
 }
+const edges = new Map();
+/** The outline of a colour: its own hue, very dark. Softer than black and still clear on grass. */
+export function edge(color) {
+  if (color[0] !== '#' || color.length !== 7) return OUTLINE;
+  let v = edges.get(color);
+  if (!v) { const [r, g, b] = rgb(color), m = (c, t) => Math.round(t + (c - t) * 0.24); edges.set(color, v = `rgb(${m(r, 22)},${m(g, 16)},${m(b, 34)})`); }
+  return v;
+}
+const LIGHT = 'rgba(255,250,226,', WARM = 'rgba(206,112,118,', COOL = 'rgba(138,150,214,';
+/**
+ * Light and shade over a finished shape, whatever is painted on it.
+ * Shade multiplies and light overlays, so colours get deeper and brighter instead of grey.
+ * box is its rough bounding box [x, y, w, h]; gloss 0 is cloth and fur, 1 is lacquer.
+ */
+export function form(g, path, box, gloss = 0.35, color = '#ff8040', depth = 1) {
+  const [x, y, w, h] = box, m = Math.min(w, h), R = Math.max(w, h);
+  if (m < 1.6) return;
+  const [cr, , cb] = rgb(color), DEEP = cr > cb + 34 ? WARM : COOL, k = Math.min(1.5, m / 15);
+  g.save(); g.clip(path); g.lineJoin = 'round';
+  // The far side turns away from the light, in a few soft steps
+  g.globalCompositeOperation = 'multiply';
+  const dg = g.createRadialGradient(x + w * 0.38, y + h * 0.28, m * 0.3, x + w * 0.42, y + h * 0.36, R * 0.8);
+  dg.addColorStop(0, `${DEEP}0)`); dg.addColorStop(1, `${DEEP}${0.62 * depth})`);
+  g.fillStyle = dg; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+  g.translate(-1.5 * k, -2.1 * k); g.strokeStyle = `${DEEP}${0.15 * depth})`;
+  for (const q of [8.4, 7.2, 6, 4.9, 3.8, 2.8]) { g.lineWidth = q * k; g.stroke(path); }
+  g.translate(1.5 * k, 2.1 * k);
+  // Light falls on the near side and catches its edge
+  g.globalCompositeOperation = 'overlay';
+  const lg = g.createRadialGradient(x + w * 0.32, y + h * 0.2, m * 0.04, x + w * 0.36, y + h * 0.28, R * 0.52);
+  lg.addColorStop(0, `${LIGHT}0.62)`); lg.addColorStop(1, `${LIGHT}0)`);
+  g.fillStyle = lg; g.fillRect(x - 3, y - 3, w + 6, h + 6);
+  g.globalCompositeOperation = 'source-over';
+  g.translate(1.5 * k, 1.9 * k); g.strokeStyle = `${LIGHT}0.15)`;
+  for (const q of [3.8, 2.7, 1.7]) { g.lineWidth = q * k; g.stroke(path); }
+  g.restore();
+  if (gloss > 0 && m > 5) {
+    g.save(); g.clip(path); g.fillStyle = `rgba(255,255,255,${0.18 + gloss * 0.5})`;
+    g.beginPath(); g.ellipse(x + w * 0.3, y + h * 0.2, w * 0.13, h * 0.07, -0.5, 0, 7); g.fill(); g.restore();
+  }
+}
 
 export function ball(g, x, y, r, color, line = 1.8) {
-  const rg = g.createRadialGradient(x - r * 0.38, y - r * 0.42, r * 0.08, x, y, r * 1.05);
-  rg.addColorStop(0, shade(color, 0.55));
-  rg.addColorStop(0.38, shade(color, 0.12));
-  rg.addColorStop(1, shade(color, -0.38));
+  const rg = g.createRadialGradient(x - r * 0.36, y - r * 0.44, r * 0.05, x - r * 0.05, y - r * 0.08, r * 1.12);
+  rg.addColorStop(0, shade(color, 0.62)); rg.addColorStop(0.3, shade(color, 0.2)); rg.addColorStop(0.58, color);
+  rg.addColorStop(0.88, shade(color, -0.36)); rg.addColorStop(1, shade(color, -0.16)); // light bouncing back along the rim
   g.fillStyle = rg;
   g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
-  if (line) ink(g, line);
+  if (line) ink(g, line, edge(color));
+  if (line && r > 2.4) { g.fillStyle = 'rgba(255,255,255,0.72)'; g.beginPath(); g.ellipse(x - r * 0.36, y - r * 0.52, r * 0.24, r * 0.13, -0.55, 0, 7); g.fill(); }
 }
 
 export function oval(g, x, y, rx, ry, color, line = 1.8, rot = 0) {
@@ -172,26 +213,32 @@ export function oval(g, x, y, rx, ry, color, line = 1.8, rot = 0) {
   g.translate(x, y); g.rotate(rot); g.scale(1, ry / rx);
   ball(g, 0, 0, rx, color, 0);
   g.restore();
-  if (line) { g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ink(g, line); }
+  if (line) {
+    g.beginPath(); g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ink(g, line, edge(color));
+    if (Math.min(rx, ry) > 4) { g.fillStyle = 'rgba(255,255,255,0.5)'; g.beginPath(); g.ellipse(x - rx * 0.34, y - ry * 0.5, rx * 0.22, ry * 0.12, -0.3, 0, 7); g.fill(); }
+  }
 }
 
 export function slab(g, x, y, w, h, rad, color, line = 1.6) {
-  const lg = g.createLinearGradient(0, y, 0, y + h);
-  lg.addColorStop(0, shade(color, 0.36));
-  lg.addColorStop(0.45, color);
-  lg.addColorStop(1, shade(color, -0.36));
+  const lg = g.createLinearGradient(x, y, x + w * 0.25, y + h);
+  lg.addColorStop(0, shade(color, 0.46)); lg.addColorStop(0.28, shade(color, 0.12));
+  lg.addColorStop(0.62, color); lg.addColorStop(1, shade(color, -0.4));
   g.fillStyle = lg;
   g.beginPath(); g.roundRect(x, y, w, h, rad); g.fill();
-  if (line) ink(g, line);
+  if (line) ink(g, line, edge(color));
 }
 
 export function poly(g, pts, fill, line = 1.6) {
+  let x0 = pts[0], x1 = x0, y0 = pts[1], y1 = y0;
   g.beginPath();
   g.moveTo(pts[0], pts[1]);
-  for (let i = 2; i < pts.length; i += 2) g.lineTo(pts[i], pts[i + 1]);
+  for (let i = 2; i < pts.length; i += 2) { const x = pts[i], y = pts[i + 1]; g.lineTo(x, y); if (x < x0) x0 = x; else if (x > x1) x1 = x; if (y < y0) y0 = y; else if (y > y1) y1 = y; }
   g.closePath();
-  g.fillStyle = fill; g.fill();
-  if (line) ink(g, line);
+  if (line && fill[0] === '#' && fill.length === 7 && Math.min(x1 - x0, y1 - y0) > 3) {
+    const lg = g.createLinearGradient(x0, y0, x0 + (x1 - x0) * 0.45, y1); lg.addColorStop(0, shade(fill, 0.34)); lg.addColorStop(0.5, fill); lg.addColorStop(1, shade(fill, -0.3)); g.fillStyle = lg;
+  } else g.fillStyle = fill;
+  g.fill();
+  if (line) ink(g, line, edge(fill));
 }
 
 export function ngon(g, n, r, rot = 0, x = 0, y = 0) {

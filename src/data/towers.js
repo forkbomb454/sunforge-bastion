@@ -4,31 +4,31 @@
 export const SYNERGY_DEFS = [
   {
     id: 'thermal_fracture', name: 'Hot and Cold', pair: ['cryomancer', 'pyromancer'], color: '#f28b3b',
-    desc: 'The Lizard does 25% more damage to chilled and frozen enemies.'
+    desc: 'The Fire Cat does 25% more damage to chilled and frozen enemies.'
   },
   {
     id: 'kill_zone', name: 'Clear Orders', pair: ['commander', 'sniper'], color: '#3fd4c2',
-    desc: 'The Owl does 25% more damage, and its hits reveal stealth.'
+    desc: 'The Sniper Cat does 25% more damage, and its hits reveal stealth.'
   },
   {
     id: 'conductive_corrosion', name: 'Wet Lightning', pair: ['alchemist', 'tesla'], color: '#f5cb3b',
-    desc: 'The Sheep does 30% more damage to poisoned enemies and keeps the poison going.'
+    desc: 'The Storm Cat does 30% more damage to poisoned enemies and keeps the poison going.'
   },
   {
     id: 'automated_logistics', name: 'Spare Parts', pair: ['engineer', 'refinery'], color: '#f2b830',
-    desc: 'The Pig earns 20% more gold, and the Beaver builds turrets in 20% less time.'
+    desc: 'The Banker Cat earns 20% more gold, and the Builder Cat builds turrets in 20% less time.'
   },
   {
     id: 'temporal_ward', name: 'Steady Pulse', pair: ['chronomancer', 'medic'], color: '#5ad1f5',
-    desc: 'The Dog clears jams 40% sooner, and the Tortoise’s Time Stop also does 200 damage to every enemy.'
+    desc: 'The Medic Cat clears jams 40% sooner, and the Clock Cat’s Time Stop also does 200 damage to every enemy.'
   },
   {
     id: 'guild_monopoly', name: 'Side Business', pair: ['refinery', 'trapper'], color: '#e6b84c',
-    desc: 'The Badger’s mines pay 25% more gold.'
+    desc: 'The Trapper Cat’s mines pay 25% more gold.'
   },
   {
     id: 'aerial_supremacy', name: 'Clear Skies', pair: ['ranger', 'commander'], color: '#7ac460',
-    desc: 'The Deer does 35% more damage to flyers and shoots 18% faster.'
+    desc: 'The Archer Cat does 35% more damage to flyers and shoots 18% faster.'
   },
   {
     id: 'execution_protocol', name: 'Poisoned Claws', pair: ['assassin', 'alchemist'], color: '#e85d75',
@@ -36,11 +36,11 @@ export const SYNERGY_DEFS = [
   },
   {
     id: 'prismatic_focus', name: 'Morning Frost', pair: ['sunweaver', 'cryomancer'], color: '#7ce8ff',
-    desc: 'The Rooster does 30% more damage to chilled and frozen enemies.'
+    desc: 'The Sunbeam Cat does 30% more damage to chilled and frozen enemies.'
   },
   {
     id: 'seismic_artillery', name: 'Hold Them Still', pair: ['warden', 'artillery'], color: '#f28b3b',
-    desc: 'The Bear’s blasts are 18% wider and do 28% more damage to stunned or slowed enemies.'
+    desc: 'The Rocket Cat’s blasts are 18% wider and do 28% more damage to stunned or slowed enemies.'
   }
 ];
 
@@ -49,7 +49,7 @@ const most = (t, key, value) => { t[key] = Math.max(t[key] || 0, value); };
 
 export const TOWER_DEFS = {
   marksman: {
-    id: 'marksman', name: 'Crossbow Fox', short: 'Fox', role: 'Basic shooter', cat: 'ballistics',
+    id: 'marksman', name: 'Crossbow Cat', short: 'Crossbow', role: 'Basic shooter', cat: 'ballistics',
     cost: 180, range: 132, rate: 1.55, dmg: 14, dmgType: 'kinetic', pierce: 2, projSpeed: 610,
     radius: 17, color: '#2b6cb0', accent: '#f5cb3b', desc: 'Shoots bolts at one enemy after another. Cheap, and never a bad choice.',
     paths: [
@@ -87,16 +87,16 @@ export const TOWER_DEFS = {
   },
 
   hedgehog: {
-    id: 'hedgehog', name: 'Quill Hedgehog', short: 'Hedgehog', role: 'Quills in every direction', cat: 'ballistics',
+    id: 'hedgehog', name: 'Needle Cat', short: 'Needles', role: 'Needles in every direction', cat: 'ballistics',
     cost: 210, range: 82, rate: 1.0, dmg: 13, dmgType: 'kinetic', pierce: 2, projSpeed: 430, isRadial: true, quills: 8,
-    radius: 16, color: '#8a6a4a', accent: '#f3dcb4', desc: 'Shoots 8 quills in every direction at once. Short reach, so put it where the road bends.',
+    radius: 16, color: '#8a6a4a', accent: '#f3dcb4', desc: 'Shoots 8 needles in every direction at once. Short reach, so put it where the road bends.',
     paths: [
       {
         name: 'Hot Coat',
         tiers: [
-          up('Sharp Quills', 110, '+6 damage.', t => { t.dmg += 6; }),
-          up('Thick Coat', 230, 'Shoots 12 quills at a time.', t => { t.quills = 12; }),
-          up('Ember Quills', 540, '+6 damage. Quills are red hot and burn for 14 a second.', t => { t.dmg += 6; most(t, 'burnDps', 14); }),
+          up('Sharp Needles', 110, '+6 damage.', t => { t.dmg += 6; }),
+          up('Thick Coat', 230, 'Shoots 12 needles at a time.', t => { t.quills = 12; }),
+          up('Ember Needles', 540, '+6 damage. Needles are red hot and burn for 14 a second.', t => { t.dmg += 6; most(t, 'burnDps', 14); }),
           up('Walking Bonfire', 1450, '+20 range. Fire burns around it all the time and does 50 damage a second to everything in range.', t => { t.range += 20; t.field = { kind: 'fire', dps: 50, type: 'thermal' }; }),
           up('Furnace Heart', 4300, '+30 damage, +36 range. Fires 30% faster. The fire around it does 210 damage a second, even to enemies immune to fire.', t => { t.dmg += 30; t.range += 36; t.rate *= 1.3; t.ignoreImmunity = true; t.field = { kind: 'fire', dps: 210, type: 'thermal' }; })
         ]
@@ -106,18 +106,18 @@ export const TOWER_DEFS = {
         tiers: [
           up('Itchy Back', 120, 'Fires 25% faster.', t => { t.rate *= 1.25; }),
           up('Nervous Twitch', 240, 'Fires 30% faster.', t => { t.rate *= 1.3; }),
-          up('Never Still', 580, '+7 damage. Shoots 14 quills at a time. Fires 25% faster.', t => { t.dmg += 7; t.quills = 14; t.rate *= 1.25; }),
-          up('Bristle Burst', 1400, '+10 damage. New ability: Quill Storm.', t => { t.dmg += 10; t.abilityId = 'quill_storm'; }),
-          up('Endless Bristle', 4100, '20 quills at a time, +38 damage, ignores 40% of armor. Fires 70% faster.', t => { t.quills = 20; t.dmg += 38; t.rate *= 1.7; t.armorPierce = 0.4; })
+          up('Never Still', 580, '+7 damage. Shoots 14 needles at a time. Fires 25% faster.', t => { t.dmg += 7; t.quills = 14; t.rate *= 1.25; }),
+          up('Bristle Burst', 1400, '+10 damage. New ability: Needle Storm.', t => { t.dmg += 10; t.abilityId = 'quill_storm'; }),
+          up('Endless Bristle', 4100, '20 needles at a time, +38 damage, ignores 40% of armor. Fires 70% faster.', t => { t.quills = 20; t.dmg += 38; t.rate *= 1.7; t.armorPierce = 0.4; })
         ]
       },
       {
         name: 'Long Barbs',
         tiers: [
-          up('Long Quills', 100, '+24 range.', t => { t.range += 24; }),
+          up('Long Needles', 100, '+24 range.', t => { t.range += 24; }),
           up('Barbed Tips', 240, 'Pierces 2 more.', t => { t.pierce += 2; }),
           up('Sticky Barbs', 560, 'Slows by 30% and poisons for 10 a second.', t => { most(t, 'slowFactor', 0.30); t.slowDur = 1.6; t.poisonDps = 10; }),
-          up('Springy Quills', 1350, '+14 damage. Quills bounce to 2 more enemies. Sees stealth.', t => { t.dmg += 14; t.ricochet = 2; t.seeStealth = true; }),
+          up('Springy Needles', 1350, '+14 damage. Needles bounce to 2 more enemies. Sees stealth.', t => { t.dmg += 14; t.ricochet = 2; t.seeStealth = true; }),
           up('Great Bristleback', 4000, '+34 damage, +50 range. Every 4th burst sends 8 spines across the whole map for double damage. They go through everything.', t => { t.dmg += 34; t.range += 50; t.special = { every: 4, kind: 'spines', count: 8, mult: 2, color: '#ffe2b0' }; })
         ]
       }
@@ -125,7 +125,7 @@ export const TOWER_DEFS = {
   },
 
   artillery: {
-    id: 'artillery', name: 'Rocket Bear', short: 'Bear', role: 'Rockets that hit groups', cat: 'ballistics',
+    id: 'artillery', name: 'Rocket Cat', short: 'Rocket', role: 'Rockets that hit groups', cat: 'ballistics',
     cost: 420, range: 162, rate: 0.62, dmg: 38, dmgType: 'explosive', pierce: 1, projSpeed: 380, splashRadius: 56,
     radius: 20, color: '#8f4f28', accent: '#f28b3b', desc: 'Fires rockets that burst and hit everything close by.',
     paths: [
@@ -163,7 +163,7 @@ export const TOWER_DEFS = {
   },
 
   cryomancer: {
-    id: 'cryomancer', name: 'Ice Penguin', short: 'Penguin', role: 'Slows and freezes', cat: 'elemental',
+    id: 'cryomancer', name: 'Ice Cat', short: 'Ice', role: 'Slows and freezes', cat: 'elemental',
     cost: 290, range: 112, rate: 0.92, dmg: 12, dmgType: 'cryo', pierce: 6, canPlaceWater: true,
     isPulse: true, slowFactor: 0.35, slowDur: 2.2,
     radius: 17, color: '#2b7a9e', accent: '#9ae8ff', desc: 'Blows cold in a circle and slows everything it touches. Can stand on water.',
@@ -202,7 +202,7 @@ export const TOWER_DEFS = {
   },
 
   engineer: {
-    id: 'engineer', name: 'Builder Beaver', short: 'Beaver', role: 'Builds turrets', cat: 'construct',
+    id: 'engineer', name: 'Builder Cat', short: 'Builder', role: 'Builds turrets', cat: 'construct',
     cost: 380, range: 138, rate: 1.25, dmg: 13, dmgType: 'kinetic', pierce: 2, projSpeed: 540,
     turretCd: 6.8, maxTurrets: 2,
     radius: 18, color: '#9c6c22', accent: '#ffe169', desc: 'Shoots rivets and builds up to 2 small turrets beside the road.',
@@ -241,7 +241,7 @@ export const TOWER_DEFS = {
   },
 
   alchemist: {
-    id: 'alchemist', name: 'Potion Frog', short: 'Frog', role: 'Acid and potions', cat: 'elemental',
+    id: 'alchemist', name: 'Potion Cat', short: 'Potion', role: 'Acid and potions', cat: 'elemental',
     cost: 340, range: 132, rate: 0.88, dmg: 14, dmgType: 'arcane', pierce: 2, projSpeed: 420, splashRadius: 36,
     poisonDps: 9, poisonDur: 3.5,
     radius: 17, color: '#3b7a4b', accent: '#a8f05b', desc: 'Throws acid that poisons groups, softens armor and stops healing.',
@@ -273,14 +273,14 @@ export const TOWER_DEFS = {
           up('Rapid Decant', 325, '+28 range. Fires 30% faster.', t => { t.rate *= 1.3; t.range += 28; }),
           up('Lead to Gold', 760, 'One in three enemies it hits drops 8 extra gold. Its kills pay 35% more.', t => { t.transmuteGold = 8; t.killGoldBonus += 0.35; }),
           up('Midas Flask', 1640, '+28 damage. Splashes are 28 wider. One in three enemies drops 16 extra gold, and elites always do.', t => { t.transmuteGold = 16; t.transmuteElite = true; t.splashRadius += 28; t.dmg += 28; }),
-          up('Golden Frog', 4600, '+110 damage. Fires 50% faster and ignores all armor. One in three enemies drops 30 extra gold. What it hits takes 45% more damage.', t => { t.transmuteGold = 30; t.dmg += 110; t.armorPierce = 1.0; t.rate *= 1.5; t.weakenStrong = true; })
+          up('Golden Formula', 4600, '+110 damage. Fires 50% faster and ignores all armor. One in three enemies drops 30 extra gold. What it hits takes 45% more damage.', t => { t.transmuteGold = 30; t.dmg += 110; t.armorPierce = 1.0; t.rate *= 1.5; t.weakenStrong = true; })
         ]
       }
     ]
   },
 
   commander: {
-    id: 'commander', name: 'Captain Lion', short: 'Lion', role: 'Makes nearby towers better', cat: 'tactical',
+    id: 'commander', name: 'Captain Cat', short: 'Captain', role: 'Makes nearby towers better', cat: 'tactical',
     cost: 520, range: 148, rate: 0, dmg: 0, dmgType: 'kinetic',
     auraRange: 10, auraSpeed: 0.14, auraDmg: 0.08,
     radius: 20, color: '#1f7a73', accent: '#f2b830', desc: 'Does not fight. Towers in its range fire 14% faster and do 8% more damage.',
@@ -299,7 +299,7 @@ export const TOWER_DEFS = {
         name: 'Lookout',
         tiers: [
           up('Signal Horn', 230, '+22 range. Shots from nearby towers fly 25% faster and reach 22 further.', t => { t.range += 22; most(t, 'auraRange', 22); t.auraProjSpeed = 0.25; }),
-          up('Eagle Radar', 480, 'Nearby towers see stealth.', t => { t.auraStealth = true; t.seeStealth = true; }),
+          up('Long Radar', 480, 'Nearby towers see stealth.', t => { t.auraStealth = true; t.seeStealth = true; }),
           up('Every Trick', 980, 'Nearby towers can hurt enemies that are immune to their damage.', t => { t.auraIgnoreImm = true; }),
           up('Shield Link', 2100, 'Jams on nearby towers last half as long, and their abilities recharge in 15% less time.', t => { t.auraAntiJam = true; t.auraCdMult = 0.85; }),
           up('Homeland Relay', 5400, 'Every tower on the map sees stealth, cannot be jammed and does 12% more damage to bosses. Nearby towers do 25% more damage.', t => { t.globalStealth = true; t.globalAntiJam = true; t.globalBossDmg = 0.12; most(t, 'auraDmg', 0.25); })
@@ -312,14 +312,14 @@ export const TOWER_DEFS = {
           up('Guild Charter', 460, 'Upgrades of nearby towers cost 18% less, and kills in range pay 10% more.', t => { most(t, 'auraDiscount', 0.18); t.auraGold = 0.10; }),
           up('Tax Collector', 940, 'Earns 30 gold a round for every tower in its range.', t => { t.townTax = 30; }),
           up('Royal Mint Office', 2050, '180 more gold a round. Kills in range pay 25% more.', t => { t.auraGold = 0.25; t.waveGold += 180; }),
-          up('Golden Pride', 5600, '520 more gold a round, and 60 for every tower in range. Nearby Pigs earn 50% more, kills pay 45% more and upgrades cost 24% less.', t => { t.waveGold += 520; t.auraGold = 0.45; t.auraDiscount = 0.24; t.townTax = 60; t.mintAura = 0.50; })
+          up('Golden Command', 5600, '520 more gold a round, and 60 for every tower in range. Nearby Banker Cats earn 50% more, kills pay 45% more and upgrades cost 24% less.', t => { t.waveGold += 520; t.auraGold = 0.45; t.auraDiscount = 0.24; t.townTax = 60; t.mintAura = 0.50; })
         ]
       }
     ]
   },
 
   sniper: {
-    id: 'sniper', name: 'Sniper Owl', short: 'Owl', role: 'Hits anywhere on the map', cat: 'ballistics',
+    id: 'sniper', name: 'Sniper Cat', short: 'Sniper', role: 'Hits anywhere on the map', cat: 'ballistics',
     cost: 310, range: 1250, rate: 0.68, dmg: 30, dmgType: 'kinetic', pierce: 1, isHitscan: true,
     radius: 16, color: '#394f45', accent: '#f5cb3b', desc: 'Hits one enemy at a time, anywhere on the map, at once.',
     paths: [
@@ -340,7 +340,7 @@ export const TOWER_DEFS = {
           up('Shrapnel Core', 370, 'Hits burst 36 wide.', t => { most(t, 'splashRadius', 36); t.dmgType = 'explosive'; }),
           up('Bouncing Bullet', 880, '+24 damage. Shots bounce to 3 more enemies.', t => { most(t, 'ricochet', 3); t.dmg += 24; }),
           up('Supply Drop', 1950, 'Shots bounce to 5 more enemies. New ability: Air-Drop.', t => { t.ricochet = 5; t.abilityId = 'supply_drop'; }),
-          up('Parliament of Owls', 5200, '+55 damage. Fires 75% faster and bounces to 7 more enemies. Hits burst 48 wide, and all Owls shoot 22% faster.', t => { t.ricochet = 7; t.rate *= 1.75; t.dmg += 55; t.splashRadius = 48; t.kindSpeed = 0.22; })
+          up('League of Snipers', 5200, '+55 damage. Fires 75% faster and bounces to 7 more enemies. Hits burst 48 wide, and all Sniper Cats shoot 22% faster.', t => { t.ricochet = 7; t.rate *= 1.75; t.dmg += 55; t.splashRadius = 48; t.kindSpeed = 0.22; })
         ]
       },
       {
@@ -357,7 +357,7 @@ export const TOWER_DEFS = {
   },
 
   pyromancer: {
-    id: 'pyromancer', name: 'Flame Lizard', short: 'Lizard', role: 'Short-range fire', cat: 'elemental',
+    id: 'pyromancer', name: 'Fire Cat', short: 'Fire', role: 'Short-range fire', cat: 'elemental',
     cost: 320, range: 120, rate: 4.5, dmg: 6, dmgType: 'thermal', pierce: 4, isStream: true,
     burnDps: 8, burnDur: 3.0,
     radius: 17, color: '#a8361b', accent: '#ffba42', desc: 'Breathes a stream of fire at close range. The burn stacks.',
@@ -396,7 +396,7 @@ export const TOWER_DEFS = {
   },
 
   tesla: {
-    id: 'tesla', name: 'Storm Sheep', short: 'Sheep', role: 'Lightning that jumps', cat: 'elemental',
+    id: 'tesla', name: 'Storm Cat', short: 'Storm', role: 'Lightning that jumps', cat: 'elemental',
     cost: 440, range: 130, rate: 1.05, dmg: 22, dmgType: 'voltaic', pierce: 1, canPlaceWater: true,
     chainCount: 4, isChain: true,
     radius: 18, color: '#2b4f78', accent: '#ffe169', desc: 'Lightning that jumps between 4 enemies and does 2.2 times damage to shields. Can stand on water.',
@@ -412,7 +412,7 @@ export const TOWER_DEFS = {
         ]
       },
       {
-        name: 'Static Wool',
+        name: 'Static Fur',
         tiers: [
           up('Stored Charge', 205, 'Stuns for 0.6s. Bosses for less.', t => { most(t, 'stunDur', 0.6); }),
           up('Static Radar', 375, 'Sees stealth, and shields it hits do not grow back for 10s.', t => { t.seeStealth = true; t.shieldLock = true; }),
@@ -435,7 +435,7 @@ export const TOWER_DEFS = {
   },
 
   refinery: {
-    id: 'refinery', name: 'Banker Pig', short: 'Pig', role: 'Makes gold', cat: 'construct',
+    id: 'refinery', name: 'Banker Cat', short: 'Banker', role: 'Makes gold', cat: 'construct',
     cost: 680, range: 96, rate: 0, dmg: 0, dmgType: 'kinetic', canPlaceWater: true,
     isEconomy: true, waveGold: 95,
     radius: 21, color: '#9e7419', accent: '#ffe169', desc: 'Earns 95 gold every round. It does not fight.',
@@ -447,7 +447,7 @@ export const TOWER_DEFS = {
           up('Coin Press', 520, '85 more gold a round.', t => { t.waveGold += 85; }),
           up('Solar Smeltery', 1450, '340 more gold a round.', t => { t.waveGold += 340; }),
           up('Treasury', 3800, '680 more gold a round and +10 ward a round.', t => { t.waveGold += 680; t.wardPerWave += 10; }),
-          up('Central Mint', 9200, '1,850 more gold a round, and nearby Pigs earn 25% more.', t => { t.waveGold += 1850; t.mintAura = 0.25; })
+          up('Central Mint', 9200, '1,850 more gold a round, and nearby Banker Cats earn 25% more.', t => { t.waveGold += 1850; t.mintAura = 0.25; })
         ]
       },
       {
@@ -474,7 +474,7 @@ export const TOWER_DEFS = {
   },
 
   assassin: {
-    id: 'assassin', name: 'Ninja Cat', short: 'Cat', role: 'Fast blades, sees stealth', cat: 'ballistics',
+    id: 'assassin', name: 'Ninja Cat', short: 'Ninja', role: 'Fast blades, sees stealth', cat: 'ballistics',
     cost: 370, range: 138, rate: 1.35, dmg: 34, dmgType: 'kinetic', pierce: 1, isHitscan: true,
     seeStealth: true, critChance: 0.20,
     radius: 16, color: '#2b3642', accent: '#e85d75', desc: 'Sees stealth and strikes one enemy at a time. 20% of hits crit for double damage.',
@@ -513,7 +513,7 @@ export const TOWER_DEFS = {
   },
 
   medic: {
-    id: 'medic', name: 'Medic Dog', short: 'Dog', role: 'Clears jams, guards lives', cat: 'tactical',
+    id: 'medic', name: 'Medic Cat', short: 'Medic', role: 'Clears jams, guards lives', cat: 'tactical',
     cost: 360, range: 155, rate: 0.9, dmg: 10, dmgType: 'arcane', pierce: 2,
     antiJam: true, cleanses: true, cleanseCd: 3.5, wardPerWave: 3,
     radius: 17, color: '#2b8a82', accent: '#ffffff', desc: 'Clears jams from nearby towers, cannot be jammed, and adds 3 ward a round. Ward is lost before lives.',
@@ -525,7 +525,7 @@ export const TOWER_DEFS = {
           up('Shield Relay', 350, '+6 ward a round.', t => { t.wardPerWave += 6; }),
           up('Warm Soup', 780, '+2 lives a round. Not in Survival.', t => { t.healPerWave += 2; }),
           up('Sanctuary Dome', 1680, '+10 ward a round. Jams on nearby towers last half as long. New ability: Aegis Restore.', t => { t.auraAntiJam = true; t.wardPerWave += 10; t.abilityId = 'aegis_restore'; }),
-          up('Shrine of the Good Dog', 4600, '+70 range, +28 ward a round, +6 lives a round. No tower on the map can be jammed.', t => { t.globalAntiJam = true; t.wardPerWave += 28; t.healPerWave += 6; t.range += 70; })
+          up('Shrine of Nine Lives', 4600, '+70 range, +28 ward a round, +6 lives a round. No tower on the map can be jammed.', t => { t.globalAntiJam = true; t.wardPerWave += 28; t.healPerWave += 6; t.range += 70; })
         ]
       },
       {
@@ -552,7 +552,7 @@ export const TOWER_DEFS = {
   },
 
   summoner: {
-    id: 'summoner', name: 'Wizard Rabbit', short: 'Rabbit', role: 'Magic and summoned helpers', cat: 'construct',
+    id: 'summoner', name: 'Wizard Cat', short: 'Wizard', role: 'Magic and summoned helpers', cat: 'construct',
     cost: 490, range: 150, rate: 0.72, dmg: 18, dmgType: 'arcane', pierce: 3, projSpeed: 480,
     summonType: 'golem', summonCd: 7.5, maxSummons: 2,
     radius: 19, color: '#2b5e66', accent: '#62f5df', desc: 'Throws magic and calls up to 2 stone golems that walk up the road and fight.',
@@ -591,7 +591,7 @@ export const TOWER_DEFS = {
   },
 
   ranger: {
-    id: 'ranger', name: 'Archer Deer', short: 'Deer', role: 'Bow, best against flyers', cat: 'ballistics',
+    id: 'ranger', name: 'Archer Cat', short: 'Archer', role: 'Bow, best against flyers', cat: 'ballistics',
     cost: 330, range: 175, rate: 1.45, dmg: 16, dmgType: 'kinetic', pierce: 3, projSpeed: 640,
     antiAirBonus: 0.40, seeStealth: true,
     radius: 17, color: '#45753b', accent: '#c9f25c', desc: 'A long-range archer that sees stealth and does 40% more damage to flyers.',
@@ -619,10 +619,10 @@ export const TOWER_DEFS = {
       {
         name: 'Far Sight',
         tiers: [
-          up('Eagle Eye', 155, '+45 range. Arrows fly 15% faster.', t => { t.range += 45; t.projSpeed *= 1.15; }),
+          up('Sharp Eye', 155, '+45 range. Arrows fly 15% faster.', t => { t.range += 45; t.projSpeed *= 1.15; }),
           up('Beacon Flare', 310, 'Towers in its range see stealth too.', t => { t.auraStealth = true; }),
           up('Swift Quiver', 690, 'Shoots 3 quick arrows one after another with a longer pause between bursts. 15% of hits crit for double damage.', t => { t.burst = 3; t.rate *= 0.5; t.critChance += 0.15; }),
-          up('Homing Feathers', 1540, '+24 damage, and 35% more damage to elites and bosses. Arrows follow their target.', t => { t.homing = true; t.dmg += 24; t.eliteBonus += 0.35; }),
+          up('Homing Arrows', 1540, '+24 damage, and 35% more damage to elites and bosses. Arrows follow their target.', t => { t.homing = true; t.dmg += 24; t.eliteBonus += 0.35; }),
           up('Dawnbreaker', 4400, '+75 damage, 3 arrows at a time. Its range grows to 640. Fires 45% faster.', t => { t.range = 640; t.multiShot = 3; t.dmg += 75; t.rate *= 1.45; })
         ]
       }
@@ -630,7 +630,7 @@ export const TOWER_DEFS = {
   },
 
   trapper: {
-    id: 'trapper', name: 'Trapper Badger', short: 'Badger', role: 'Mines on the road', cat: 'construct',
+    id: 'trapper', name: 'Trapper Cat', short: 'Trapper', role: 'Mines on the road', cat: 'construct',
     cost: 360, range: 135, rate: 0.7, dmg: 22, dmgType: 'explosive',
     dropMines: true, mineCd: 3.1, mineDmg: 42, maxMines: 8,
     radius: 18, color: '#6b4f35', accent: '#f07b32', desc: 'Lays a mine on the road every 3.1s, up to 8, and shoots what gets close.',
@@ -662,14 +662,14 @@ export const TOWER_DEFS = {
           up('Long Throw', 340, '+45 range.', t => { t.range += 45; }),
           up('Loot Boxes', 780, '65 more gold a round. Every mine pays 12 gold.', t => { t.trapGold = 12; t.waveGold += 65; }),
           up('Double Charge', 1750, '190 more gold a round. Mines go off twice and pay 18 gold each time. 6 more fit on the road.', t => { t.waveGold += 190; t.maxMines += 6; t.trapGold = 18; t.mineCharges = 2; }),
-          up('Golden Badger', 4950, '480 more gold a round. Mines do 220 more damage and pay 40 gold each time.', t => { t.waveGold += 480; t.trapGold = 40; t.mineDmg += 220; })
+          up('Golden Trapper', 4950, '480 more gold a round. Mines do 220 more damage and pay 40 gold each time.', t => { t.waveGold += 480; t.trapGold = 40; t.mineDmg += 220; })
         ]
       }
     ]
   },
 
   chronomancer: {
-    id: 'chronomancer', name: 'Clock Tortoise', short: 'Tortoise', role: 'Slows time', cat: 'tactical',
+    id: 'chronomancer', name: 'Clock Cat', short: 'Clock', role: 'Slows time', cat: 'tactical',
     cost: 560, range: 148, rate: 0.78, dmg: 18, dmgType: 'arcane', pierce: 8,
     isPulse: true, slowFactor: 0.38, slowDur: 2.6,
     radius: 19, color: '#1c6d75', accent: '#75f2e6', desc: 'Every tick of its shell slows up to 8 enemies by 38%.',
@@ -708,7 +708,7 @@ export const TOWER_DEFS = {
   },
 
   sunweaver: {
-    id: 'sunweaver', name: 'Sunbeam Rooster', short: 'Rooster', role: 'Beam that grows hotter', cat: 'elemental',
+    id: 'sunweaver', name: 'Sunbeam Cat', short: 'Sunbeam', role: 'Beam that grows hotter', cat: 'elemental',
     cost: 460, range: 165, rate: 2.2, dmg: 15, dmgType: 'thermal', isBeam: true, seeStealth: true,
     radius: 18, color: '#b86b1b', accent: '#fff099', desc: 'A beam of sunlight that gets up to 3 times as strong the longer it holds one enemy. Sees stealth.',
     paths: [
@@ -727,7 +727,7 @@ export const TOWER_DEFS = {
         tiers: [
           up('High Perch', 210, '+38 range.', t => { t.range += 38; }),
           up('Purifying Ray', 410, '1.8 times damage to shields. Poisons for 14 a second.', t => { most(t, 'poisonDps', 14); most(t, 'shieldMult', 1.8); }),
-          up('First Crow', 880, 'Nearby towers fire 15% faster and see stealth.', t => { most(t, 'auraSpeed', 0.15); t.auraStealth = true; }),
+          up('First Light', 880, 'Nearby towers fire 15% faster and see stealth.', t => { most(t, 'auraSpeed', 0.15); t.auraStealth = true; }),
           up('Golden Comb', 1880, 'Nearby towers do 18% more damage. Enemies it hits take 25% more damage for 4s.', t => { most(t, 'weakenDur', 4.0); most(t, 'auraDmg', 0.18); }),
           up('Beacon of Dawn', 5200, '+80 range. Every tower on the map sees stealth. Nearby towers fire 34% faster and do 28% more damage, and what it hits takes 45% more damage.', t => { t.range += 80; t.auraSpeed = 0.34; t.auraDmg = 0.28; t.globalStealth = true; t.weakenStrong = true; })
         ]
@@ -746,7 +746,7 @@ export const TOWER_DEFS = {
   },
 
   warden: {
-    id: 'warden', name: 'Hammer Rhino', short: 'Rhino', role: 'Ground slams, pushes back', cat: 'tactical',
+    id: 'warden', name: 'Hammer Cat', short: 'Hammer', role: 'Ground slams, pushes back', cat: 'tactical',
     cost: 450, range: 128, rate: 0.82, dmg: 28, dmgType: 'explosive', pierce: 7,
     isPulse: true, knockback: 18,
     radius: 19, color: '#4a5568', accent: '#f5b82e', desc: 'Slams the ground, hits up to 7 enemies and pushes them back.',
@@ -785,7 +785,7 @@ export const TOWER_DEFS = {
   },
 
   gunboat: {
-    id: 'gunboat', name: 'Gunboat Otter', short: 'Otter', role: 'Boat with guns, water only', cat: 'ballistics',
+    id: 'gunboat', name: 'Gunboat Cat', short: 'Gunboat', role: 'Boat with guns, water only', cat: 'ballistics',
     cost: 460, range: 172, rate: 1.3, dmg: 20, dmgType: 'kinetic', pierce: 3, projSpeed: 560, multiShot: 2, spread: 0.06,
     canPlaceWater: true, waterOnly: true,
     radius: 21, color: '#a4552f', accent: '#ffe9c2', desc: 'A river boat with 2 guns and a long reach. It only floats on water.',
@@ -813,7 +813,7 @@ export const TOWER_DEFS = {
       {
         name: 'River Trade',
         tiers: [
-          up('Crow’s Nest', 180, '+35 range. Sees stealth.', t => { t.range += 35; t.seeStealth = true; }),
+          up('Lookout Mast', 180, '+35 range. Sees stealth.', t => { t.range += 35; t.seeStealth = true; }),
           up('Fish Market', 420, '60 more gold a round.', t => { t.waveGold += 60; }),
           up('Trade Route', 1150, '190 more gold a round. Upgrades of nearby towers cost 8% less.', t => { t.waveGold += 190; t.auraDiscount = 0.08; }),
           up('Harbour Bell', 2300, '220 more gold a round. Nearby towers fire 20% faster.', t => { t.waveGold += 220; t.auraSpeed = 0.20; }),
@@ -824,7 +824,7 @@ export const TOWER_DEFS = {
   },
 
   pilot: {
-    id: 'pilot', name: 'Pilot Goose', short: 'Goose', role: 'Plane that circles and shoots', cat: 'construct',
+    id: 'pilot', name: 'Pilot Cat', short: 'Pilot', role: 'Plane that circles and shoots', cat: 'construct',
     cost: 780, range: 118, rate: 2.0, dmg: 22, dmgType: 'kinetic', pierce: 3, projSpeed: 640,
     isPlane: true, flightR: 105, planeSpeed: 165,
     radius: 22, color: '#c8d4dc', accent: '#e2574a', desc: 'Its plane circles the runway and shoots at whatever is near the plane.',
@@ -856,7 +856,7 @@ export const TOWER_DEFS = {
           up('Tail Wind', 380, 'Flies 25% faster, in a circle 45 wider.', t => { t.planeSpeed *= 1.25; t.flightR += 45; }),
           up('Autopilot', 950, '+20 damage. The plane leaves its circle and follows the enemies it aims for, anywhere on the map.', t => { t.dmg += 20; t.autopilot = true; }),
           up('Homing Shots', 2100, '+30 damage. Fires 50% faster. Shots follow their target.', t => { t.dmg += 30; t.rate *= 1.5; t.homing = true; }),
-          up('Flock Leader', 6200, '+75 damage. Two more geese fly beside it with the same guns.', t => { t.dmg += 75; t.wingmen = 2; })
+          up('Wing Leader', 6200, '+75 damage. Two more planes fly beside it with the same guns.', t => { t.dmg += 75; t.wingmen = 2; })
         ]
       }
     ]

@@ -1,56 +1,50 @@
 // The cats: faces, bodies and tails, painted flat with an ink edge. Every fighter is a cat; coat, ears, eyes and build tell them apart.
 // Everything is drawn upright and looking a little to the right; TowerArt mirrors it for the other side.
 
-import { ink, shade, alpha, OUTLINE } from './SpriteKit.js';
+import { ink, shade, alpha, edge, form, OUTLINE } from './SpriteKit.js';
 
 const TAU = Math.PI * 2;
 export const CREAM = '#fff3d6', WHITE = '#ffffff', GOLD = '#ffcf3f', STEEL = '#b9c6d3', DARK = '#3b4656', NOSE = '#2a1f26', ORANGE = '#ff9d2e';
 
 // ---------- Brushes ----------
 const paths = new Map();
-/** SVG path text to a reusable path. */
+/** SVG path text to a reusable path. Each path remembers its rough box, which the light needs. */
 export function P(d) {
   let p = paths.get(d);
-  if (!p) { p = new Path2D(d); paths.set(d, p); }
+  if (!p) {
+    p = new Path2D(d);
+    if (!/[a-zHVS]/.test(d)) { // plain absolute coordinates only
+      const n = d.match(/-?\d*\.?\d+/g).map(Number); let x0 = 99, x1 = -99, y0 = 99, y1 = -99;
+      for (let i = 0; i + 1 < n.length; i += 2) { x0 = Math.min(x0, n[i]); x1 = Math.max(x1, n[i]); y0 = Math.min(y0, n[i + 1]); y1 = Math.max(y1, n[i + 1]); }
+      p.box = [x0, y0, x1 - x0, y1 - y0];
+    }
+    paths.set(d, p);
+  }
   return p;
 }
-export function E(x, y, rx, ry = rx, rot = 0) { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, TAU); return p; }
-export function R(x, y, w, h, r = 1.5) { const p = new Path2D(); p.roundRect(x, y, w, h, r); return p; }
+export function E(x, y, rx, ry = rx, rot = 0) { const p = new Path2D(); p.ellipse(x, y, rx, ry, rot, 0, TAU); const w = Math.abs(Math.cos(rot)) * rx + Math.abs(Math.sin(rot)) * ry, h = Math.abs(Math.sin(rot)) * rx + Math.abs(Math.cos(rot)) * ry; p.box = [x - w, y - h, w * 2, h * 2]; return p; }
+export function R(x, y, w, h, r = 1.5) { const p = new Path2D(); p.roundRect(x, y, w, h, r); p.box = [x, y, w, h]; return p; }
 export function starPath(n, outer, inner, x = 0, y = 0, rot = -Math.PI / 2) {
   const p = new Path2D();
   for (let i = 0; i < n * 2; i++) { const a = Math.PI * i / n + rot, r = i % 2 ? inner : outer; p[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * r, y + Math.sin(a) * r); }
-  p.closePath();
+  p.closePath(); p.box = [x - outer, y - outer, outer * 2, outer * 2];
   return p;
 }
-const shadows = new Map();
-/** The shaded side of a paint: deeper and a little warmer, so yellow turns amber and not khaki. */
-function under(hex) {
-  let v = shadows.get(hex);
-  if (!v) {
-    const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
-    v = r > b + 40 ? g > 165 ? [r * 0.92, g * 0.79, b * 0.68] : [r * 0.8, g * 0.68, b * 0.62] : [r * 0.7, g * 0.74, b * 0.84];
-    v = `rgb(${v.map(Math.round).join(',')})`;
-    shadows.set(hex, v);
-  }
-  return v;
-}
-/** Flat paint, a darker lower right edge, a light upper left edge, ink around it. */
-export function paint(g, path, color, line = 1.7, rim = 1) {
+/** Colour, light and shade, and an outline in a deep tone of the same colour. gloss: 0 cloth and fur, 1 polished. */
+export function paint(g, path, color, line = 1.7, rim = 1, gloss = 0) {
   const p = typeof path === 'string' ? P(path) : path;
   g.fillStyle = color; g.fill(p);
-  if (rim && color[0] === '#') {
-    g.save(); g.clip(p);
-    g.translate(-1.4 * rim, -1.8 * rim); g.lineWidth = 4.2 * rim; g.strokeStyle = under(color); g.stroke(p);
-    g.translate(2.7 * rim, 3.4 * rim); g.lineWidth = 2 * rim; g.strokeStyle = 'rgba(255,255,255,0.4)'; g.stroke(p);
-    g.restore();
-  }
-  if (line) { g.lineWidth = line; g.strokeStyle = OUTLINE; g.stroke(p); }
+  if (rim && p.box && color[0] === '#') form(g, p, p.box, gloss, color);
+  if (line) { g.lineWidth = line; g.strokeStyle = edge(color); g.stroke(p); }
 }
 /** Paint without ink, for markings. */
 export const mark = (g, path, color) => { g.fillStyle = color; g.fill(typeof path === 'string' ? P(path) : path); };
 export function line(g, d, color = OUTLINE, w = 1.4) { g.strokeStyle = color; g.lineWidth = w; g.stroke(typeof d === 'string' ? P(d) : d); }
 /** A painted stroke with an ink edge. */
-export function cord(g, d, color, w = 3) { line(g, d, OUTLINE, w + 2.6); line(g, d, color, w); }
+export function cord(g, d, color, w = 3) {
+  line(g, d, edge(color), w + 2.6); line(g, d, color, w);
+  if (w >= 2.2) { g.save(); g.translate(-w * 0.14, -w * 0.18); line(g, d, 'rgba(255,250,222,0.38)', w * 0.34); g.restore(); }
+}
 export function both(g, fn) { for (const s of [-1, 1]) { g.save(); g.scale(s, 1); fn(s); g.restore(); } }
 
 // ---------- The cats ----------
@@ -58,19 +52,19 @@ export function both(g, fn) { for (const s of [-1, 1]) { g.save(); g.scale(s, 1)
  * fur      coat                soft     muzzle and belly          mark     stripes, spots, patches
  * eye      colour of the eyes (a pair for odd eyes)               mood     slant of the brows: 0 calm, 0.4 fierce
  * coat     markings, any of: stripes spots rosettes mask blaze cap patch calico halves
- * ears     point | big | fold | tuft | round                      wide     build, 1 is slim
+ * ears     point | big | tuft | short                      wide     build, 1 is slim
  * fluff    1 long cheeks, 2 a full ruff                           tail     thin | full | ringed | short
  * socks    colour of the paws (default: a darker coat)            extra    one thing nobody else has, see EXTRAS
  */
 const CATS = {
   marksman:     { fur: '#f58a32', soft: CREAM, mark: '#b9501a', eye: '#b6ec52', coat: ['stripes'], tail: 'ringed', socks: CREAM },
   hedgehog:     { fur: '#f4d9a8', soft: '#fff6e0', mark: '#8a5836', eye: '#ffb63a', coat: ['mask'], extra: 'spikes', mood: 0.26, tail: 'thin' },
-  artillery:    { fur: '#8d5733', soft: '#e8c08c', mark: '#5a351d', eye: '#ffd24a', coat: ['stripes'], ears: 'round', wide: 1.14, fluff: 1, tail: 'full', mood: 0.16 },
+  artillery:    { fur: '#8d5733', soft: '#e8c08c', mark: '#5a351d', eye: '#ffd24a', coat: ['stripes'], ears: 'short', wide: 1.14, fluff: 1, tail: 'full', mood: 0.16 },
   cryomancer:   { fur: '#eaf6ff', soft: WHITE, mark: '#86bfe8', eye: '#38b4f2', coat: ['stripes'], ears: 'point', fluff: 1, tail: 'full', socks: '#9fd0f0' },
   engineer:     { fur: '#fffaf0', soft: WHITE, mark: '#ee9238', mark2: '#4a3a38', eye: '#8fd65a', coat: ['calico'], tail: 'ringed', socks: WHITE },
   alchemist:    { fur: '#f2b8a4', soft: '#fbd9c9', mark: '#c97f70', eye: '#9cf26a', coat: [], ears: 'big', extra: 'wrinkles', tail: 'thin', mood: 0.02 },
   commander:    { fur: '#f7c25a', soft: '#fff2cf', mark: '#c9802a', eye: '#58c9a8', coat: ['stripes'], fluff: 2, tail: 'full', wide: 1.05, mood: 0.18 },
-  sniper:       { fur: '#7f91a8', soft: '#c2cedb', mark: '#55657a', eye: '#ffb42e', coat: [], ears: 'fold', tail: 'thin', mood: 0.34 },
+  sniper:       { fur: '#7f91a8', soft: '#c2cedb', mark: '#55657a', eye: '#ffb42e', coat: ['stripes'], tail: 'thin', mood: 0.34 },
   pyromancer:   { fur: '#e2492a', soft: '#ffcf6a', mark: '#8c1f10', eye: '#ffe14a', coat: ['stripes'], ears: 'tuft', extra: 'embers', tail: 'full', mood: 0.3 },
   tesla:        { fur: '#fff4cf', soft: WHITE, mark: '#e0b85e', eye: '#4fc4ff', coat: [], fluff: 0, extra: 'static', tail: 'full' },
   refinery:     { fur: '#3b3d4e', soft: WHITE, mark: WHITE, eye: '#ffd640', coat: ['blaze'], wide: 1.14, tail: 'short', socks: WHITE, mood: 0.04, extra: 'jowls' },
@@ -78,17 +72,17 @@ const CATS = {
   medic:        { fur: '#ffffff', soft: '#ffffff', mark: '#f0a458', eye: '#5fc4f0', coat: ['patch'], tail: 'ringed', mood: 0 },
   summoner:     { fur: '#8f7ad0', soft: '#e9e0ff', mark: '#6450a8', eye: '#8af8e2', coat: ['cap'], ears: 'big', tail: 'full', socks: '#e9e0ff', mood: 0.08 },
   ranger:       { fur: '#d8a45c', soft: '#fff0cf', mark: '#5e3a1c', eye: '#8fdc50', coat: ['spots'], ears: 'tuft', tail: 'ringed', mood: 0.14 },
-  trapper:      { fur: '#b4b2ae', soft: '#f6f3ea', mark: '#3c3a42', eye: '#f6a83a', coat: ['bandit', 'stripes'], ears: 'round', fluff: 1, tail: 'ringed', mood: 0.28 },
+  trapper:      { fur: '#b4b2ae', soft: '#f6f3ea', mark: '#3c3a42', eye: '#f6a83a', coat: ['bandit', 'stripes'], ears: 'short', fluff: 1, tail: 'ringed', mood: 0.28 },
   chronomancer: { fur: '#efa14a', soft: '#fff3dc', mark: '#423b4c', eye: ['#5ff0dc', '#ffd84a'], coat: ['halves'], extra: 'brows', tail: 'thin', mood: -0.1 },
   sunweaver:    { fur: '#ffe39a', soft: '#fff8e0', mark: '#f08f2a', eye: '#ff7f3a', coat: ['cap', 'mask'], ears: 'big', extra: 'rays', tail: 'ringed', mood: 0.14 },
-  warden:       { fur: '#6c7d96', soft: '#bcc8d6', mark: '#465468', eye: '#ffc23a', coat: ['stripes'], ears: 'round', wide: 1.16, extra: 'scar', tail: 'short', mood: 0.36 },
+  warden:       { fur: '#6c7d96', soft: '#bcc8d6', mark: '#465468', eye: '#ffc23a', coat: ['stripes'], ears: 'short', wide: 1.16, extra: 'scar', tail: 'short', mood: 0.36 },
   gunboat:      { fur: '#ffffff', soft: '#ffffff', mark: '#a5683a', eye: '#3fb6e8', coat: ['cap'], tail: 'ringed', mood: 0.02 },
   pilot:        { fur: '#f5e6cb', soft: '#fff7e6', mark: '#5c4034', eye: '#4cb6f5', coat: ['mask', 'points'], tail: 'thin', socks: '#5c4034', mood: 0.2 },
   // Heroes
   vance:   { fur: '#97a5b8', soft: '#f2f5f9', mark: '#566477', eye: '#4fb0ee', coat: ['stripes'], ears: 'tuft', fluff: 1, extra: 'scar', tail: 'full', mood: 0.32, wide: 1.04 },
-  lyra:    { fur: '#eef2f6', soft: WHITE, mark: '#66738a', eye: '#36baf0', coat: ['rosettes'], ears: 'round', fluff: 1, tail: 'ringed', mood: 0.24 },
+  lyra:    { fur: '#eef2f6', soft: WHITE, mark: '#66738a', eye: '#36baf0', coat: ['rosettes'], ears: 'short', fluff: 1, tail: 'ringed', mood: 0.24 },
   kaelith: { fur: '#f0502a', soft: '#ffd05a', mark: '#a82814', eye: '#ffc62e', coat: ['mask'], extra: 'flames', tail: 'full', mood: 0.32 },
-  orin:    { fur: '#7c4a32', soft: '#eec79c', mark: '#4c2a1c', eye: '#ffce3a', coat: ['stripes'], ears: 'round', wide: 1.16, extra: 'beard', tail: 'short', mood: 0.3 },
+  orin:    { fur: '#7c4a32', soft: '#eec79c', mark: '#4c2a1c', eye: '#ffce3a', coat: ['stripes'], ears: 'short', wide: 1.16, extra: 'beard', tail: 'short', mood: 0.3 },
   tinker7: { fur: '#a9b9c9', soft: '#dfe8f0', mark: '#5e7186', eye: '#5ff5e6', coat: [], extra: 'robot', tail: 'thin', mood: 0 },
   vespera: { fur: '#5d4788', soft: '#cdb0ec', mark: '#3c2c60', eye: '#ff4a62', coat: ['cap'], ears: 'big', extra: 'fangs', tail: 'thin', mood: 0.36 },
   zephyr:  { fur: '#fbfaf5', soft: WHITE, mark: '#7a5230', eye: '#ffca34', coat: ['points', 'cap'], ears: 'tuft', fluff: 1, extra: 'bolt', tail: 'full', mood: 0.4 },
@@ -101,8 +95,7 @@ const CHEEKS = 'M0,-10 C7.5,-10 12.4,-6 12.6,-0.5 L16.8,1.6 L13.4,3.8 L16,7.4 L1
 const EARS = {
   point: ['M-12.2,0 C-13.6,-6 -14,-13 -12.8,-18.2 C-8.500,-16.5 -4,-12.5 -1.5,-8.6Z', 'M-10.4,-5 C-11.3,-9 -11.6,-12.6 -11.2,-14.6 C-8.500,-13 -6.3,-10.8 -5,-8.7Z'],
   big: ['M-11.6,2 C-16,-6 -18.4,-15 -17.4,-21.5 C-10.5,-20 -4,-14.5 -1.2,-8.4Z', 'M-10.8,-3 C-13.8,-9 -15.6,-14.6 -15.2,-18 C-10.500,-16.5 -6.4,-12.6 -4.6,-8.8Z'],
-  round: ['M-12.4,-1 C-16.6,-7 -15.4,-14.6 -10.4,-15.2 C-6.500,-15.6 -3.4,-12 -2,-8.6Z', 'M-10.6,-5.4 C-12.8,-9 -12,-12.2 -9.6,-12.4 C-7.600,-12.4 -6,-10.6 -5.2,-9Z'],
-  fold: ['M-12.4,-2.5 C-14.2,-7.5 -12.8,-12 -9.4,-12.6 C-6,-12.8 -3.4,-11 -2,-9Z', 'M-13.6,-4.4 C-13,-8.6 -10,-10.8 -5,-9.6 C-7.200,-6.4 -10.4,-4.2 -13.6,-4.400Z'],
+  short: ['M-12.8,-1 C-15,-6 -15.6,-10.800 -14.4,-15 C-9.500,-14.600 -5,-12 -2.4,-8.8Z', 'M-11.4,-5 C-12.8,-8.600 -13,-10.800 -12.6,-12.300 C-9.800,-11.800 -7.4,-10.600 -5.8,-9Z'],
   tuft: ['M-12.2,0 C-13.6,-6 -14.2,-13 -13,-18 C-8.500,-16.5 -4,-12.5 -1.5,-8.6Z', 'M-10.4,-5 C-11.3,-9 -11.6,-12.6 -11.2,-14.6 C-8.500,-13 -6.3,-10.8 -5,-8.7Z']
 };
 
@@ -114,7 +107,7 @@ function drawEars(g, c, f) {
     const paintIt = s < 0 && f.coat.includes('calico') ? f.mark2 : dark ? f.mark : f.fur;
     if (kind === 'tuft') paint(g, 'M-13.6,-13 L-16,-24.5 L-10.2,-16.500Z', f.extra === 'embers' ? ORANGE : f.mark, 1.4);
     paint(g, outer, paintIt);
-    if (kind === 'fold') paint(g, inner, shade(f.fur, -0.12), 1.3, 0); else mark(g, inner, f.extra === 'robot' ? '#5ff5e6' : '#f59aa8');
+    mark(g, inner, f.extra === 'robot' ? '#5ff5e6' : '#f59aa8');
     g.restore();
   }
 }
@@ -188,12 +181,12 @@ function drawFace(g, c, f) {
   g.save(); g.scale(f.wide ? 1 + (f.wide - 1) * 0.5 : 1, 1);
   if (f.fluff === 2) { const ruff = c.top >= 5 ? shade(f.mark, 0.12) : f.mark; paint(g, starPath(15, 18.5, 14.5, 0, 2.500), ruff); mark(g, starPath(15, 15.500, 12.500, 0, 2.500, 0.1), shade(ruff, 0.25)); }
   extra?.(g, c, f, true); drawEars(g, c, f);
-  paint(g, skull, f.fur);
-  g.save(); g.clip(P(skull)); drawCoat(g, f); g.restore(); line(g, skull, OUTLINE, 1.7);
+  mark(g, skull, f.fur); g.save(); g.clip(P(skull)); drawCoat(g, f);
   // Muzzle: two soft pads, a small nose, whiskers
   if (f.coat.includes('blaze')) mark(g, 'M0,-9.6 C1.500,-5 1.500,-1 3.500,2 C7,2.500 9,5 7.500,7.500 C5,9.600 2,9.8 0,9.8 C-2,9.8 -5,9.6 -7.5,7.500 C-9,5 -7,2.500 -3.5,2 C-1.5,-1 -1.5,-5 0,-9.600Z', WHITE);
   const pad = f.coat.includes('mask') && !f.coat.includes('cap') ? shade(f.mark, 0.28) : f.soft;
-  both(g, () => mark(g, E(-2.7, 5.7, 3.9, 3.1), pad));
+  both(g, () => mark(g, E(-2.7, 5.7, 3.9, 3.1), pad)); g.restore();
+  form(g, P(skull), P(skull).box, f.extra === 'robot' ? 0.9 : 0.12, f.fur, 0.62); line(g, skull, edge(f.fur), 1.8);
   const lash = pad === '#57506a' || f.fur === '#3b3d4e' ? '#d9d3e6' : alpha(OUTLINE, 0.6);
   both(g, () => line(g, 'M-7.6,5 L-15.2,3.700 M-7.4,6.700 L-14.6,8.300', lash, 0.9));
   eyes(g, c, f);
@@ -241,7 +234,7 @@ export function drawBody(g, id, c) {
   const f = FACES[id], has = (k) => f.coat.includes(k), wide = f.wide || 1, trunk = 'M0,-3 C6,-3 8.500,1 9.200,6 C9.800,11.500 6,14.200 0,14.200 C-6,14.200 -9.8,11.500 -9.2,6 C-8.5,1 -6,-3 0,-3Z';
   both(g, () => paint(g, E(-4.9, 13.2, 4, 2.9), f.socks || shade(f.fur, -0.12), 1.5));
   g.save(); g.scale(wide, 1);
-  paint(g, trunk, c.wool || f.fur);
+  mark(g, trunk, c.wool || f.fur);
   g.save(); g.clip(P(trunk));
   if (has('halves')) mark(g, 'M0,-4 L-12,-4 L-12,16 L0,16Z', f.mark);
   if (has('calico')) { mark(g, E(-8, 3, 4.500, 4), f.mark2); mark(g, E(8.500, 9, 4, 4.500), f.mark); }
@@ -251,6 +244,6 @@ export function drawBody(g, id, c) {
   if (has('spots')) both(g, () => { for (const [x, y] of [[-6.8, 2.500], [-7.800, 6], [-6.900, 9.500]]) mark(g, E(x, y, 1), f.mark); });
   if (has('rosettes')) both(g, () => { line(g, E(-7, 4, 1.2), f.mark, 1); line(g, E(-7.5, 8.5, 1.2), f.mark, 1); });
   if (f.extra === 'robot') { mark(g, R(-4, 4.500, 8, 6.500, 1.500), '#12303a'); mark(g, E(0, 7.8, 1.9), f.eye); }
-  g.restore(); line(g, trunk, OUTLINE, 1.7);
+  g.restore(); form(g, P(trunk), P(trunk).box, f.extra === 'robot' ? 0.8 : 0, c.wool || f.fur, 0.7); line(g, trunk, edge(f.fur), 1.7);
   g.restore();
 }

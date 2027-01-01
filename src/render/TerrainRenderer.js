@@ -2,7 +2,7 @@
 // Static ground is painted once at display resolution; only things that move are drawn per frame.
 
 import { WORLD } from '../config/balance.js';
-import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, OUTLINE, FONT } from './SpriteKit.js';
+import { sprite, blit, ball, oval, slab, poly, ngon, star, gem, glow, ink, shade, alpha, vivid, edge, OUTLINE, FONT } from './SpriteKit.js';
 import { distToSegment as segInfo } from '../engine/PathSystem.js';
 import { SCENES, paintLandmark } from './Scenery.js';
 
@@ -25,6 +25,7 @@ const BIOMES = {
   eclipse: { ground: ['#7a5596', '#573c7c', '#38285c'], road: ['#2a1f44', '#8f78a8', '#b9a2cc'], leaf: ['#5a2f8a', '#8a4fc4', '#e0a4ff'], tree: 'crystal', deco: 'lava', deco2: ['#ffb52e', '#c98bff', '#ff7a4a'], glow: '#ffc86a' }
 };
 const stillQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const GRASSY = new Set(['meadow', 'river', 'autumn', 'bayou', 'ruins']);
 const DARK_BIOMES = new Set(['volcano', 'eclipse', 'conduit', 'bayou']);
 
 function insideWaterEllipse(w, x, y, pad = 0) {
@@ -57,7 +58,7 @@ function paintTree(g, kind, L, v) {
     if (kind === 'planter') { slab(g, -15, 6, 30, 14, 3, '#b06f3a', 2.2); slab(g, -17, 3, 34, 6, 2.5, '#e3a553', 1.8); }
     else slab(g, -4, 8, 8, 13, 3, '#8a5a34', 2);
     const p = [[-12, 0, 11], [12, 1, 11], [0, 5, 12], [-7, -11, 11.5], [8, -11, 11], [0, -5, 13]];
-    g.fillStyle = OUTLINE; for (const [x, y, r] of p) { g.beginPath(); g.arc(x, y, r + 2, 0, 7); g.fill(); }
+    g.fillStyle = edge(d); for (const [x, y, r] of p) { g.beginPath(); g.arc(x, y, r + 2, 0, 7); g.fill(); }
     p.forEach(([x, y, r], i) => ball(g, x, y, r, i < 3 ? d : m, 0));
     for (const [x, y, r] of [[-8, -14, 6], [4, -14, 5], [-3, -6, 4.6], [10, -9, 3.6]]) { g.fillStyle = alpha(t, 0.85); g.beginPath(); g.ellipse(x, y, r, r * 0.7, -0.5, 0, 7); g.fill(); }
     if (kind === 'round' && v % 2) for (const [x, y] of [[-12, -3], [6, -2], [11, -13]]) ball(g, x, y, 2.6, '#ff5a50', 1);
@@ -128,13 +129,13 @@ export class TerrainRenderer {
     const bg = g.createLinearGradient(0, 0, W * 0.8, H);
     bg.addColorStop(0, B.ground[0]); bg.addColorStop(0.5, B.ground[1]); bg.addColorStop(1, B.ground[2]);
     g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    this.paintTurf(g, map, B);
     // Painterly blotches
     for (let i = 0; i < 70; i++) {
       const x = rand() * W, y = rand() * H, r = 26 + rand() * 74;
-      g.fillStyle = i % 2 ? alpha(B.ground[0], 0.26) : alpha(B.ground[2], 0.22);
-      g.beginPath();
-      for (let k = 0; k < 3; k++) g.ellipse(x + (rand() - 0.5) * r, y + (rand() - 0.5) * r * 0.5, r * (0.5 + rand() * 0.4), r * (0.3 + rand() * 0.25), 0, 0, 7);
-      g.fill();
+      // Soft rises and hollows
+      const px = x + (rand() - 0.5) * r, py = y + (rand() - 0.5) * r * 0.5, rr = r * (0.9 + rand() * 0.6), tone = i % 2 ? shade(B.ground[0], 0.12) : B.ground[2];
+      g.save(); g.translate(px, py); g.scale(1, 0.55); const sg = g.createRadialGradient(0, 0, 0, 0, 0, rr); sg.addColorStop(0, alpha(tone, 0.34)); sg.addColorStop(1, alpha(tone, 0)); g.fillStyle = sg; g.fillRect(-rr, -rr, rr * 2, rr * 2); g.restore();
     }
     if (scene) scene.floor(g, map, rand); else this.paintBiomeFloor(g, map, B, rand);
 
@@ -144,12 +145,13 @@ export class TerrainRenderer {
 
     // 3. Roads: drop shadow, dark rim, packed surface, sunlit crown, pebbles
     const lane = (pts, w, col, dy = 0) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => g[i ? 'lineTo' : 'moveTo'](p.x, p.y + dy)); g.stroke(); };
-    for (const p of map.paths) lane(p, tw + 14, 'rgba(12,20,34,0.24)', 6);
-    for (const p of map.paths) lane(p, tw + 10, shade(B.road[0], -0.35), 2);
-    for (const p of map.paths) lane(p, tw + 7, B.road[0]);
-    for (const p of map.paths) lane(p, tw - 1, shade(B.road[1], -0.12));
-    for (const p of map.paths) lane(p, tw - 7, B.road[1], 1);
-    for (const p of map.paths) lane(p, tw * 0.45, alpha(B.road[2], 0.55), -1);
+    const roads = (w, col, dy) => { for (const p of map.paths) lane(p, w, col, dy); };
+    for (const w of [24, 20, 16, 12]) roads(tw + w, 'rgba(16,18,34,0.085)', 3);
+    roads(tw + 8, edge(B.road[0]), 1); roads(tw + 5, B.road[0]);
+    // The surface lies a little lower than the ground: dark under the near bank, bright in the middle
+    for (let i = 0; i <= 6; i++) roads(tw + 1 - i * 1.9, shade(B.road[1], -0.3 + i * 0.05), i * 0.55);
+    for (let i = 0; i < 6; i++) roads(tw * (0.66 - i * 0.1), alpha(B.road[2], 0.17), 1);
+    this.paintGrit(g, map, B, lane, tw);
     const dressed = new Set(); // lanes that share a stretch of road dress it once
     for (const pts of map.paths) for (let i = 0; i < pts.length - 1; i++) {
       if (scene) { const id = `${pts[i].x},${pts[i].y},${pts[i + 1].x},${pts[i + 1].y}`; if (dressed.has(id)) continue; dressed.add(id); }
@@ -167,6 +169,7 @@ export class TerrainRenderer {
         else { g.save(); g.translate(x, y); blit(g, this.tuft(map.biome, B)); g.restore(); }
       }
     }
+    if (GRASSY.has(map.biome)) this.paintVerge(g, map, B, tw, roadGap);
     this.drawBridges(g, map);
 
     // 4. High-ground plateaus
@@ -193,7 +196,14 @@ export class TerrainRenderer {
     }
 
     // 6. Tree shadows are static, crowns sway live
-    for (const t of (map.trees || [])) { if (t.kind) { paintLandmark(g, t); continue; } g.fillStyle = 'rgba(12,24,34,0.3)'; g.beginPath(); g.ellipse(t.x + 8, t.y + t.r * 0.72, t.r * 1.15, t.r * 0.55, 0, 0, 7); g.fill(); }
+    for (const t of (map.trees || [])) { if (t.kind) { paintLandmark(g, t); continue; } // A long soft shadow away from the sun
+      g.save(); g.translate(t.x + t.r * 0.62, t.y + t.r * 0.95); g.rotate(0.22); g.scale(1, 0.42); const sg = g.createRadialGradient(0, 0, t.r * 0.25, 0, 0, t.r * 1.6); sg.addColorStop(0, 'rgba(14,20,44,0.5)'); sg.addColorStop(0.55, 'rgba(14,20,44,0.3)'); sg.addColorStop(1, 'rgba(14,20,44,0)'); g.fillStyle = sg; g.fillRect(-t.r * 1.7, -t.r * 1.7, t.r * 3.4, t.r * 3.4); g.restore();
+    }
+
+    // Sunlight pours in from the upper left and leaves the far corner cooler
+    g.save(); g.globalCompositeOperation = 'soft-light';
+    const sun = g.createRadialGradient(W * 0.2, -H * 0.1, 30, W * 0.3, H * 0.1, W * 0.95); sun.addColorStop(0, 'rgba(255,246,196,0.72)'); sun.addColorStop(0.5, 'rgba(255,240,190,0.12)'); sun.addColorStop(1, 'rgba(40,30,110,0.42)');
+    g.fillStyle = sun; g.fillRect(0, 0, W, H); g.restore();
 
     // 7. Colored vignette frames the field without dulling it
     const vg = g.createRadialGradient(W / 2, H / 2, H * 0.55, W / 2, H / 2, W * 0.66);
@@ -208,6 +218,56 @@ export class TerrainRenderer {
       if (roadGap(x, y) > 6) this.glints.push({ x, y, ph: rand() * 6.28 });
     }
     this.initWeather(map);
+  }
+
+  /** Blades of grass, or grains on bare ground: fine enough to read as a surface, never as objects. */
+  paintTurf(g, map, B) {
+    let s = 97; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, grass = GRASSY.has(map.biome);
+    const tones = [alpha(shade(B.ground[0], 0.28), 0.42), alpha(shade(B.ground[2], -0.12), 0.34), alpha(B.ground[0], 0.5), alpha(shade(B.ground[1], -0.2), 0.3)];
+    for (let q = 0; q < 4; q++) {
+      g.strokeStyle = g.fillStyle = tones[q]; g.lineWidth = grass ? 1.5 : 1; g.beginPath();
+      for (let i = 0; i < (grass ? 1050 : 620); i++) {
+        const x = rnd() * W, y = rnd() * H, h = 3.5 + rnd() * 4.5, l = (rnd() - 0.5) * 4;
+        if (grass) { g.moveTo(x, y); g.quadraticCurveTo(x + l * 0.2, y - h * 0.6, x + l, y - h); } else { const r = 0.5 + rnd() * 1.1; g.moveTo(x + r, y); g.ellipse(x, y, r * 1.5, r, 0, 0, 7); }
+      }
+      if (grass) g.stroke(); else g.fill();
+    }
+  }
+
+  /** Wheel ruts and fine grit on the road. */
+  paintGrit(g, map, B, lane, tw) {
+    for (const p of map.paths) for (const off of [-0.2, 0.2]) { g.save(); g.translate(off * tw * 0.7, off * tw * 0.7); lane(p, 2.6, alpha(shade(B.road[1], -0.35), 0.1)); g.restore(); }
+    let s = 31; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (const tone of [alpha(shade(B.road[1], -0.42), 0.34), alpha(shade(B.road[2], 0.3), 0.5)]) {
+      g.fillStyle = tone; g.beginPath();
+      for (const pts of map.paths) for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+        for (let d = 0; d < len; d += 3.2) { const o = (rnd() - 0.5) * (tw - 5), r = 0.4 + rnd() * 0.8, x = a.x + ux * d - uy * o, y = a.y + uy * d + ux * o; g.moveTo(x + r, y); g.arc(x, y, r, 0, 7); }
+      }
+      g.fill();
+    }
+  }
+
+  /** Grass hangs over the edge of the road, so no border looks drawn with a ruler. */
+  paintVerge(g, map, B, tw, roadGap) {
+    let s = 53; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const tones = [shade(B.ground[2], -0.22), B.ground[2], B.ground[1], shade(B.ground[0], 0.1)];
+    tones.forEach((tone, q) => {
+      g.fillStyle = tone; g.beginPath();
+      for (const pts of map.paths) for (let i = 0; i < pts.length - 1; i++) {
+        const a = pts[i], b = pts[i + 1], len = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+        for (let d = rnd() * 6; d < len; d += 6.5) for (const side of [-1, 1]) {
+          // Clumps with gaps between them
+          if (Math.sin((a.x + ux * d) * 0.071 + side * 2) + Math.sin((a.y + uy * d) * 0.093 + d * 0.045) + rnd() * 1.1 < 0.35) continue;
+          const o = side * (tw / 2 + 4.5 + rnd() * 2.5), x = a.x + ux * d - uy * o, y = a.y + uy * d + ux * o;
+          if (roadGap(x, y) < 3.4 || insideWaterEllipse(map.water, x, y, 12)) continue;
+          // Blades lean towards the road and upwards
+          const reach = 4.5 + rnd() * 4 - q * 0.6, lx = x + uy * side * reach * 0.75 + (rnd() - 0.5) * 3, down = -ux * side, ly = y + down * reach * (down > 0.3 ? 0.95 : 0.6) - (down > 0.3 ? 0 : 2.4), px = ux * 1.7, py = uy * 1.7;
+          g.moveTo(x - px, y - py); g.quadraticCurveTo((x + lx) / 2 - px, (y + ly) / 2 - py - 1, lx, ly); g.quadraticCurveTo((x + lx) / 2 + px, (y + ly) / 2 + py - 1, x + px, y + py);
+        }
+      }
+      g.fill();
+    });
   }
 
   tuft(id, B) {

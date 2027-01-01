@@ -13,13 +13,13 @@ export const BOSS_DEFS = {
       { hpPct: 0.33, label: 'Overheated Core', desc: 'Drops its armor, speeds up by 45% and releases Magma Fiends.' }
     ],
     slamCooldown: 9.0, slamRange: 175, slamDur: 3.0,
-    desc: 'A walking foundry. Its shockwaves jam towers, so keep a Medic Dog close and a Potion Frog to melt the armor.'
+    desc: 'A walking foundry. Its shockwaves jam towers, so keep a Medic Cat close and a Potion Cat to melt the armor.'
   },
   zephyrax: {
     id: 'zephyrax', name: 'Zephyrax', subtitle: 'The Storm Sovereign',
     wave: 40, hp: 18500, shield: 5200, speed: 34, armor: 12, reward: 1400, starCores: 25, radius: 36, flying: true,
     color: '#254c6b', accent: '#f5cb3b',
-    weakness: 'Voltaic to break the shield, then the Sniper Owl',
+    weakness: 'Voltaic to break the shield, then the Sniper Cat',
     resistances: { explosive: 0.65, voltaic: 1.1 },
     phases: [
       { hpPct: 1.0, label: 'Gale Flight', desc: 'Soars over bends behind a recharging storm shield.' },

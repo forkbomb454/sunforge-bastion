@@ -551,10 +551,10 @@ export class HudUI {
     const tips = tr(lang, [
       ['Layers', 'Break a shell and the faster ones inside spill out. One big hit goes through several layers.'],
       ['Armor', 'Shrugs off small hits. Use explosive, poison or armor pierce.'],
-      ['Shields', 'The Sheep does 2.2 times the damage to them.'],
+      ['Shields', 'The Storm Cat does 2.2 times the damage to them.'],
       ['Healing', 'Poison stops most of it.'],
-      ['Stealth', 'The Deer, Cat and Rooster see it from the start. Many others learn to.'],
-      ['Jamming', 'The Medic Dog clears it.'],
+      ['Stealth', 'The Archer, Ninja and Sunbeam Cats see it from the start. Many others learn to.'],
+      ['Jamming', 'The Medic Cat clears it.'],
       ['Tier 5', 'A finished tower can still ascend three times.']
     ], [
       ['الطبقات', 'اكسر القشرة فيخرج ما بداخلها وهو أسرع. الضربة القوية تخترق عدة طبقات.'],

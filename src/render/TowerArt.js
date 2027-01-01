@@ -290,6 +290,8 @@ export function drawWarden(g, o) {
     if (defId === 'tesla') { paintCoil(q, c); q.translate(0, -7); }
     drawBody(q, c.id, c);
     dress(q, c, c.face.wide || 1);
+    // The big head shades the chest
+    q.globalCompositeOperation = 'source-atop'; const sh = q.createRadialGradient(0, -5, 4, 0, -4, 13.5); sh.addColorStop(0, 'rgba(58,26,70,0.42)'); sh.addColorStop(0.6, 'rgba(58,26,70,0.16)'); sh.addColorStop(1, 'rgba(58,26,70,0)'); q.fillStyle = sh; q.fillRect(-26, -20, 52, 34); q.globalCompositeOperation = 'source-over';
   }));
 
   const gunId = spec.gun || defId, gun = GUNS[gunId];

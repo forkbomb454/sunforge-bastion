@@ -44,7 +44,7 @@ export const GAME_MODES = [
     id: 'spec_ops', name: 'Special Ops', badge: 'OPS',
     targetWave: 40, startGold: 1100, lives: 80, costMult: 1.0, hpMult: 1.22, speedMult: 1.10, rewardMult: 1.15,
     stealthBoost: true, shieldBoost: true, noRefinery: true, starCores: 62,
-    desc: 'More stealth and shields than usual, and no Banker Pig.'
+    desc: 'More stealth and shields than usual, and no Banker Cat.'
   }
 ];
 

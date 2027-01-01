@@ -42,7 +42,7 @@ export const TALENT_DEFS = [
   { id: 'her_aura',    branch: 'hero',      name: 'Inspiring Banner',  maxRank: 1, cost: 45, costStep: 0,  desc: 'Hero boosts attack speed of adjacent towers by +8%.' },
   // Tactical (5)
   { id: 'tac_speed',   branch: 'tactical',  name: 'Clockwork Oiling',  maxRank: 3, cost: 20, costStep: 15, desc: '+4% attack speed per rank.' },
-  { id: 'tac_first',   branch: 'tactical',  name: 'First Volley',      maxRank: 1, cost: 30, costStep: 0,  desc: 'Your first Crossbow Fox in every match is free.' },
+  { id: 'tac_first',   branch: 'tactical',  name: 'First Volley',      maxRank: 1, cost: 30, costStep: 0,  desc: 'Your first Crossbow Cat in every match is free.' },
   { id: 'tac_elev',    branch: 'tactical',  name: 'High Ground Edge',  maxRank: 2, cost: 25, costStep: 20, desc: '+10% bonus damage on Elevated Pads per rank.' },
   { id: 'tac_cores',   branch: 'tactical',  name: 'Core Prospector',   maxRank: 2, cost: 30, costStep: 20, desc: '+15% Star-Cores earned from victories and bosses per rank.' },
   { id: 'tac_dual',    branch: 'tactical',  name: 'Dual Apex License', maxRank: 1, cost: 65, costStep: 0,  desc: 'You may own 2 of each tier 5 tower instead of one.' }
@@ -110,7 +110,7 @@ export const ACHIEVEMENT_DEFS = [
   { id: 'secret_demo',    name: 'Demolition Crew',     cores: 30, secret: true, desc: 'Clear 2 obstacles in one match.' },
   { id: 'secret_untouch', name: 'Untouchable Core',    cores: 50, secret: true, desc: 'Win without losing a life.' },
   { id: 'secret_gilded',  name: 'Gilded Overkill',     cores: 40, secret: true, desc: 'Hold more than 15,000 gold during a round.' },
-  { id: 'secret_chrono',  name: 'Chrono Paradox',      cores: 45, secret: true, desc: 'Use Time Stop with a Medic Dog close to the Clock Tortoise.' }
+  { id: 'secret_chrono',  name: 'Chrono Paradox',      cores: 45, secret: true, desc: 'Use Time Stop with a Medic Cat close to the Clock Cat.' }
 ];
 
 export const RELIC_DEFS = [
@@ -122,7 +122,7 @@ export const RELIC_DEFS = [
   { id: 'relic_ward',       name: 'Aegis Core Battery',    color: '#3fd4c2', desc: '+25 instant ward and +5 ward per round.' },
   { id: 'relic_venom',      name: 'Corrosive Alembics',    color: '#a8f05b', desc: '+30% burn and poison damage and +20% status duration.' },
   { id: 'relic_haste',      name: 'Chrono Ratchet',        color: '#75f2e6', desc: '-18% cooldown on every ability.' },
-  { id: 'relic_crit',       name: 'Eagle Telemetry',       color: '#ffcf70', desc: '+10% global crit chance and tier 3+ towers see stealth.' },
+  { id: 'relic_crit',       name: 'Long Telemetry',       color: '#ffcf70', desc: '+10% global crit chance and tier 3+ towers see stealth.' },
   { id: 'relic_titan',      name: 'Titan-Bane Cores',      color: '#e85d75', desc: '+25% damage against elites and bosses.' },
   { id: 'relic_summon',     name: 'Automaton Dynamo',      color: '#d99e32', desc: '+35% damage for summons, sentries and mines.' },
   { id: 'relic_highground', name: 'Surveyor Standard',     color: '#7ac460', desc: '+12% range and +10% fire rate for every tower.' }
