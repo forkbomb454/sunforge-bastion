@@ -588,7 +588,7 @@ export function killEnemy(state, enemy, source, saveMgr) {
     source.cd = 0;
   }
 
-  // Potion Frog, Strong Acid path tier 5: what it defeats bursts and poisons its neighbours
+  // Potion Cat, Strong Acid path tier 5: what it defeats bursts and poisons its neighbours
   if (source && source.deathBlast) {
     addImpact(state, enemy.x, enemy.y, 58, 'arcane', '#a8f05b', true);
     for (const o of [...state.enemies]) {

@@ -1,4 +1,4 @@
-// Puts the animals together: which animal stands for which tower, what it wears on each path, and how it moves.
+// Puts the cats together: which cat stands for which tower, what it wears on each path, and how it moves.
 // A unit is a few cached pictures (stand, back, tail, body, weapon, head). It never tips over: it mirrors to face
 // its target, and only the weapon turns.
 
@@ -74,9 +74,9 @@ function paintStand(g, top, path, asc, isHero, accent, suit) {
   if (!isHero) for (let i = 0; i < Math.min(5, top); i++) { const a = Math.PI / 2 - (i - (Math.min(5, top) - 1) / 2) * 0.42; paint(g, E(Math.cos(a) * 16 * big, Math.sin(a) * 7 * big + drop * 0.5, 2.2), i === 4 ? WHITE : ['#ff8a4c', '#59d8ff', '#a6ee5c'][path], 1.1, 0); }
 }
 
-// ---------- Rigs that are more than an animal on a stand ----------
+// ---------- Rigs that are more than an cat on a stand ----------
 function paintCoil(g, c) {
-  // The storm sheep sits on this
+  // The Storm Cat sits on this
   paint(g, 'M-13,15 L-10,8 L10,8 L13,15 Q0,19 -13,15Z', DARK);
   for (let i = 0; i < 2 + (c.top >= 3 ? 1 : 0); i++) paint(g, E(0, 13.5 - i * 3.4, 12.5 - i * 0.7, 3.8), i % 2 ? '#d9702a' : '#f7a14e', 1.4);
 }
@@ -113,7 +113,7 @@ function paintRunway(g, c) {
   else { paint(g, R(-20, -2, 11, 9, 1), WOOD, 1.5); paint(g, 'M-22,-1 L-14.5,-8 L-7,-1Z', '#c4432c', 1.5); mark(g, R(-16.5, 2, 4, 5, 0.5), '#3a2417'); }
   cord(g, 'M16,5 L16,-12', STEEL, 1.5); paint(g, `M16,-12 L25,-10.5 L25,-7 L16,-6Z`, ORANGE, 1.3); mark(g, 'M19,-11.3 L21.500,-10.9 L21.500,-6.7 L19,-6.300Z', WHITE); if (t[1] >= 3) { cord(g, 'M9,3 L9,-6', STEEL, 1.5); paint(g, 'M3,-13 Q7,-4 15,-7 Q9,-8 3,-13Z', STEEL, 1.3); }
 }
-/** The plane from above, nose towards +x. The goose's head is added upright on top. */
+/** The plane from above, nose towards +x. The Pilot Cat's head is added upright on top. */
 function paintPlane(g, c) {
   const { t, top, suit } = c, [a, b, d] = t, span = 21 + top * 1.3, skin = top >= 5 ? shade(suit, 0.05) : top >= 1 ? suit : '#e2b24a', wingC = top >= 5 ? GOLD : top >= 3 ? CREAM : '#f0d28a';
   both2(g, (s) => {
@@ -131,7 +131,7 @@ const RED2 = '#d8452f';
 const both2 = (g, fn) => { fn(-1); fn(1); };
 
 // ---------- Moving parts ----------
-/** The animal's own flash at the tip of its weapon. left: 1 at the shot, 0 when it is over. */
+/** The cat's own flash at the tip of its weapon. left: 1 at the shot, 0 when it is over. */
 function muzzleFlash(g, x, style, k, left) {
   const pic = style && muzzlePicture(style);
   if (!pic) return;
@@ -189,7 +189,7 @@ function paintHead(g, c) {
 /** Tall hats, antlers and hulls need a little more room in a square portrait. */
 export const portraitFit = (id) => ({ summoner: 0.88, kaelith: 0.86, tesla: 0.88, tinker7: 0.9, gunboat: 0.84, commander: 0.92, pilot: 0.9, ranger: 0.92, zephyr: 0.94, malakor: 0.92 })[id] || 1;
 
-/** Seconds are split so each animal blinks on its own beat. */
+/** Seconds are split so each cat blinks on its own beat. */
 const blinking = (time, seed) => ((time * 0.29 + seed * 0.377) % 1) < 0.035;
 
 /** Head with its blink, drawn upright. */
@@ -218,7 +218,7 @@ export function drawPlane(g, o) {
 }
 
 /**
- * padR keeps the stand near the unit's true footprint while the animal is drawn larger on small screens.
+ * padR keeps the stand near the unit's true footprint while the cat is drawn larger on small screens.
  * @param o { defId, color, accent, r, padR, angle, tiers, ascended, isHero, level, time, recoil, charge, muzzleFlash, seed, style, flight }
  */
 export function drawWarden(g, o) {
@@ -268,7 +268,7 @@ export function drawWarden(g, o) {
   g.scale(1 + recoil * (still ? -0.03 : 0.035) - breathe * 0.008, 1 - recoil * (still ? -0.07 : 0.045) + breathe * 0.016);
   g.translate(0, -foot);
 
-  // Behind the animal
+  // Behind the cat
   const worn = top >= 3 ? (isHero ? spec.back : spec.backs[path]) : null, backs = worn && worn !== spec.always ? [worn, spec.always].filter(Boolean) : [spec.always].filter(Boolean);
   for (const back of boat ? [] : backs) {
     const flap = /wings|feathers/.test(back) ? 1 + Math.sin(time * 3.1 + seed) * 0.035 + recoil * 0.05 : 1;

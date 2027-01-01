@@ -68,20 +68,20 @@ const jag = (g, len, w, color, out) => line(g, w, color, () => { g.moveTo(2, 0);
 
 // ---------- Shots: they fly towards +x and fit in 16 units ----------
 const SHOTS = {
-  // Fox: a crossbow bolt whose head grows broader
+  // Crossbow Cat: a crossbow bolt whose head grows broader
   marksman: (g, c, p) => { shaft(g, -10, 6, p ? shade(c, 0.35) : WOOD, 2 + p * 0.4); const h = 4.4 + p * 1.1; poly(g, [13 + p, 0, 3, -h, 5, 0, 3, h], p > 1 ? '#fff4c4' : STEEL, 1.3); both(d => poly(g, [-4, d, -11.5, d * (4.8 + p), -10, d * 0.8], c, 1)); if (p) both(d => poly(g, [0, d, -5, d * (4 + p), -4, d * 0.8], shade(c, 0.5), 0.9)); },
   hedgehog: (g, c, p) => { const h = 2.6 + p * 0.7; poly(g, [13.5, 0, 0, -h, -10, 0, 0, h], c, 1.5); poly(g, [13.5, 0, 4, -h * 0.6, 4, h * 0.6], '#5b3420', 0); if (p > 1) both(d => poly(g, [-1, d * 1.6, -9, d * 5.4, -5, d * 1.2], shade(c, 0.4), 1)); },
-  // Bear: a fat rocket with fins in the path colour
+  // Rocket Cat: a fat rocket with fins in the path colour
   artillery: (g, c, p) => { both(d => poly(g, [-3, d * 3, -10, d * (7 + p), -8, d * 2], c, 1.2)); slab(g, -8.5, -3.8 - p * 0.4, 13.5, 7.6 + p * 0.8, 2, p > 1 ? '#ffe9b0' : '#f4f1e6', 1.5); g.fillStyle = c; for (let i = 0; i <= p; i++) g.fillRect(-5 + i * 3, -3.2 - p * 0.4, 1.6, 6.4 + p * 0.8); poly(g, [13.5 + p * 0.8, 0, 4.5, -4.2 - p * 0.4, 4.5, 4.2 + p * 0.4], p > 1 ? '#ffcf3f' : RED, 1.4); },
   cryomancer: (g, c, p) => { poly(g, [14, 0, 1, 3.8 + p * 0.8, -9, 1.6, -9, -1.6, 1, -3.8 - p * 0.8], c, 1.5); poly(g, [14, 0, 1, -3.8 - p * 0.8, -8, -1, -2, 0], '#f2fdff', 0); if (p) both(d => poly(g, [-1, d * 2.4, -10, d * 7, -7, d * 1.6], shade(c, 0.5), 1)); },
   engineer: (g, c, p) => { shaft(g, -7, 5, '#c3cfda', 2.2 + p * 0.3); slab(g, -10, -4 - p * 0.5, 3.6, 8 + p, 1, c, 1.3); poly(g, [11 + p, 0, 3.6, -2.8 - p * 0.4, 3.6, 2.8 + p * 0.4], p > 1 ? '#fff0b0' : '#eef4fa', 1.2); if (p) slab(g, -4.4, -2.9, 2.4, 5.8, 0.6, shade(c, 0.4), 1); },
-  // Lizard, third path: a ball of molten rock
+  // Fire Cat, third path: a ball of molten rock
   pyromancer: (g, c, p) => { g.beginPath(); g.moveTo(-13, 0); g.quadraticCurveTo(-4, -8, 4, -6); g.quadraticCurveTo(10, 0, 4, 6); g.quadraticCurveTo(-4, 8, -13, 0); g.fillStyle = c; g.fill(); ink(g, 1.4, '#a82a08'); ball(g, 2.6, 0, 4.8, p > 1 ? '#fff0a0' : '#ffb52e', 0); poly(g, [5, -3, 7.4, 0, 4.6, 2.8, 2, 0.6], '#7a4636', 0.8); },
   gunboat: (g, c, p) => { ball(g, 0, 0, 5.8 + p * 0.5, '#465268', 1.6); g.beginPath(); g.arc(0, 0, 3.6 + p * 0.4, -1.1, 1.1); ink(g, 2.1, c); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-2.2, -2.7, 1.7, 1.1, -0.7, 0, TAU); g.fill(); },
-  // Otter's cannon: a heavy ball that already glows
+  // Gunboat Cat's cannon: a heavy ball that already glows
   shell: (g, c, p) => { ball(g, 0, 0, 8.4, p > 1 ? '#7a3f34' : '#38435a', 1.8); star(g, 5, 4.8, 2.1); g.fillStyle = c; g.fill(); g.fillStyle = 'rgba(255,255,255,0.8)'; g.beginPath(); g.ellipse(-3.4, -4.4, 2.4, 1.4, -0.7, 0, TAU); g.fill(); },
   alchemist: (g, c, p) => { slab(g, -11, -2.1, 5.4, 4.2, 1, WOOD, 1.1); g.beginPath(); g.arc(0.6, 0, 6.2 + p * 0.6, 0, TAU); g.fillStyle = '#eefcff'; g.fill(); ink(g, 1.6); g.beginPath(); g.arc(0.6, 0, 4.9 + p * 0.6, -0.5, Math.PI + 0.2); g.fillStyle = c; g.fill(); g.fillStyle = WHITE; for (let i = 0; i <= p; i++) { g.beginPath(); g.arc(-1 + i * 2.2, 1.4 + (i % 2) * 1.8, 0.9, 0, TAU); g.fill(); } },
-  // Goose: a slim tracer round, never mistaken for the otter's round shot
+  // Pilot Cat: a slim tracer round, never mistaken for the Gunboat Cat's round shot
   pilot: (g, c, p) => { slab(g, -9, -2.2 - p * 0.3, 10, 4.4 + p * 0.6, 1.2, c, 1.3); poly(g, [11 + p, 0, 7, -2.1 - p * 0.3, 0.5, -2.2 - p * 0.3, 0.5, 2.2 + p * 0.3, 7, 2.1 + p * 0.3], '#fff4d0', 1.2); if (p) both(d => poly(g, [-5, d * 2, -11, d * 5, -9, d * 1.6], STEEL, 0.9)); },
   ranger: (g, c, p) => { shaft(g, -13, 8, '#fff3d6', 1.6 + p * 0.2); poly(g, [15, 0, 6, -4 - p * 0.8, 8.4, 0, 6, 4 + p * 0.8], p > 1 ? '#fff0a0' : '#c5d2de', 1.2); for (let i = 0; i <= Math.min(1, p) + 1; i++) both(d => { g.save(); g.translate(-6 - i * 3.6, 0); g.rotate(d * 2.55); leafAt(g, 6.6, 2.2, i % 2 ? shade(c, 0.35) : c); g.restore(); }); },
   trapper: (g, c, p) => { for (let i = -1; i <= 1; i++) slab(g, -7, i * 3.7 - 1.9, 13, 3.9, 1.2, i ? c : shade(c, 0.25), 1.2); g.fillStyle = '#4a3324'; g.fillRect(-3, -5.8, 2.4, 11.6); g.beginPath(); g.moveTo(6, -1); g.quadraticCurveTo(10, -6, 12, -2); ink(g, 1.6, WOOD); star(g, 6, 3.4 + p, 1.4); g.save(); g.translate(12, -2); star(g, 6, 3.2 + p * 0.8, 1.3); g.fillStyle = '#fff0a0'; g.fill(); g.restore(); },
@@ -130,47 +130,47 @@ const i6 = (p) => (p > 1 ? '#ffffff' : '#d8f6ff');
 // ---------- Hits: centred, and each fits in 24 units ----------
 /** `s` grows the picture a little with each stage, on top of the size it is drawn at. */
 const HITS = {
-  // Fox: four bolts cross in an X
+  // Crossbow Cat: four bolts cross in an X
   marksman: (g, c, p) => { around(g, 4, () => poly(g, [4, 0, 19 + p, -2.6 - p * 0.7, 16, 0, 19 + p, 2.6 + p * 0.7], c, 1.6), 0.785); star(g, 4, 7 + p, 2.8); g.fillStyle = WHITE; g.fill(); if (p) around(g, 4, () => line(g, 1.7, shade(c, 0.45), () => { g.moveTo(11, -4); g.lineTo(15, 0); g.lineTo(11, 4); })); },
-  // Hedgehog: quills stand in the shell, tips outwards
+  // Needle Cat: needles stand in the shell, tips outwards
   hedgehog: (g, c, p) => { around(g, 6 + p * 2, (i) => { poly(g, [i % 2 ? 17 : 21, 0, 6, -2.3, 6, 2.3], c, 1.4); poly(g, [i % 2 ? 17 : 21, 0, 13, -1.1, 13, 1.1], '#5b3420', 0); }, 0.2); ball(g, 0, 0, 4 + p, WHITE, 0); },
-  // Bear: petals of fire with rubble between
+  // Rocket Cat: petals of fire with rubble between
   artillery: (g, c, p) => { const n = 7 + p; around(g, n, (i) => { g.beginPath(); g.moveTo(4, -4); g.quadraticCurveTo(12, -8, i % 2 ? 17 : 22, -1.5); g.quadraticCurveTo(14, 1, 5, 5); g.closePath(); g.fillStyle = i % 2 ? c : '#ff8a2a'; g.fill(); ink(g, 1.4, i % 2 ? shade(c, -0.65) : '#8f3208'); }); star(g, 10, 12.5, 8, 0.3); g.fillStyle = '#ffc93a'; g.fill(); star(g, 9, 8, 5); g.fillStyle = '#fffbe0'; g.fill(); around(g, 4 + p, (i) => poly(g, [17, -2.6 - (i % 2), 21.5, -1, 20, 2.6, 16.5, 2], '#5d5560', 1), 0.62); },
-  // Penguin: a full snowflake
+  // Ice Cat: a full snowflake
   cryomancer: (g, c, p) => around(g, 6, () => line(g, 2 + p * 0.3, p > 1 ? WHITE : '#eefcff', () => { g.moveTo(0, 0); g.lineTo(18 + p, 0); g.moveTo(9, 0); g.lineTo(13, -5); g.moveTo(9, 0); g.lineTo(13, 5); if (p) { g.moveTo(14, 0); g.lineTo(17, -3.6); g.moveTo(14, 0); g.lineTo(17, 3.6); } }, shade(c, -0.42)), 0.26),
-  // Owl: a gun sight closes on the spot
+  // Sniper Cat: a gun sight closes on the spot
   sniper: (g, c, p) => { line(g, 2.2, c, () => g.arc(0, 0, 12, 0, TAU)); around(g, 4, () => line(g, 2.2, c, () => { g.moveTo(9, 0); g.lineTo(20 + p, 0); })); if (p) { g.beginPath(); g.arc(0, 0, 16.5, 0, TAU); g.setLineDash([5, 5.4]); ink(g, 1.8, WHITE); g.setLineDash([]); } star(g, 4, 6 + p, 1.9, 0.785); g.fillStyle = WHITE; g.fill(); },
-  // Beaver: a hexagon nut and flying filings
+  // Builder Cat: a hexagon nut and flying filings
   engineer: (g, c, p) => { around(g, 6 + p * 2, (i) => { g.beginPath(); g.moveTo(14, 0); g.lineTo(i % 2 ? 18 : 21.5, 0); g.lineCap = 'round'; ink(g, 3.4, DARK); ink(g, 1.7, '#fff0b0'); }, 0.26); g.beginPath(); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 11.5, Math.sin(a) * 11.5); } g.closePath(); g.moveTo(5, 0); g.arc(0, 0, 5, 0, TAU, true); g.fillStyle = c; g.fill(); ink(g, 1.8); },
-  // Lizard: tongues of flame lick up
+  // Fire Cat: tongues of flame lick up
   pyromancer: (g, c, p) => { flame(g, -9, 3, 1.02, c); flame(g, 9, 3, 1.02, c); if (p) { flame(g, -15, 8, 0.7, shade(c, 0.2)); flame(g, 15, 8, 0.7, shade(c, 0.2)); } flame(g, 0, -2, 1.45 + p * 0.12, p > 1 ? c : '#ff7a22', p > 1 ? WHITE : '#fff0a0'); },
-  // Sheep: forks of static around a tuft of wool
+  // Storm Cat: forks of static around a tuft of fur
   tesla: (g, c, p) => { around(g, 5 + p, () => jag(g, 20 + p, 2.2, c, shade(c, -0.66)), 0.2); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; ball(g, Math.cos(a) * 4, Math.sin(a) * 4, 3.4, '#fffdf2', 0); } ball(g, 0, 0, 4, WHITE, 0); },
-  // Otter: a crown of water
+  // Gunboat Cat: a crown of water
   gunboat: (g, c, p) => { g.beginPath(); g.ellipse(0, 11, 17 + p, 5.4, 0, 0, TAU); g.fillStyle = 'rgba(110,200,245,0.7)'; g.fill(); ink(g, 1.8, '#2f7fae'); both(d => { for (const [x, h, w] of [[17, 7, 3.6], [9, 15, 4.2]]) line(g, w, '#dff6ff', () => { g.moveTo(d * 3.6, 11); g.quadraticCurveTo(d * x * 0.42, 8 - h * 1.35, d * x, 8 - h); }, '#2f7fae'); }); line(g, 4.6, WHITE, () => { g.moveTo(0, 11); g.lineTo(0, -8 - p); }, '#2f7fae'); for (const [x, y, r] of [[0, -16, 3.6], [-14, -13, 2.7], [14, -13, 2.7], [-21, -4, 2], [21, -4, 2]].slice(0, 3 + p)) ball(g, x, y, r, '#bfeaff', 1.4); ball(g, 0, 10, 5 + p * 0.8, c, 1.4); },
-  // Frog: a splat that drips and bubbles
+  // Potion Cat: a splat that drips and bubbles
   alchemist: (g, c, p) => { g.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * TAU, r = 11.5 + Math.sin(a * 5) * 3.8 + Math.sin(a * 3 + 1) * 1.6; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fillStyle = c; g.fill(); ink(g, 2, shade(c, -0.68)); for (const [x, y, r] of [[-3, -3, 4], [5, 2, 2.8], [-1, 6, 2], [14, -11, 3.4], [-15, -9, 2.8], [12, 13, 2.4]].slice(0, 4 + p)) { g.beginPath(); g.arc(x, y, r, 0, TAU); g.fillStyle = shade(c, 0.6); g.fill(); ink(g, 1.1, shade(c, -0.5)); } },
-  // Lion: chevrons of rank
+  // Captain Cat: chevrons of rank
   commander: (g, c, p) => { for (let i = 0; i <= 1 + Math.min(1, p); i++) line(g, 4.4, i % 2 ? '#fff3c4' : c, () => { g.moveTo(-13, 10 - i * 8.6); g.lineTo(0, 0 - i * 8.6); g.lineTo(13, 10 - i * 8.6); }); if (p > 1) { g.save(); g.translate(0, 14); star(g, 5, 6, 2.6, -Math.PI / 2); g.fillStyle = c; g.fill(); ink(g, 1.3); g.restore(); } },
-  // Goose: bullet holes in a row, and feathers
-  pilot: (g, c, p) => { for (const x of [-12, 0, 12].slice(0, 3)) { g.save(); g.translate(x, x * 0.16); star(g, 6, 7.4 + p, 3); g.fillStyle = c; g.fill(); ink(g, 1.4); g.beginPath(); g.arc(0, 0, 2.6, 0, TAU); g.fillStyle = '#fffbe0'; g.fill(); g.restore(); } for (const [x, y, a] of [[-7, -11, -0.6], [9, -12, 0.5], [2, 13, 2.6]].slice(0, 1 + p)) { g.save(); g.translate(x, y); g.rotate(a); leafAt(g, 10, 3.2, WHITE); g.restore(); } },
-  // Deer: an antler of leaves
+  // Pilot Cat: bullet holes in a row, and spent shells
+  pilot: (g, c, p) => { for (const x of [-12, 0, 12].slice(0, 3)) { g.save(); g.translate(x, x * 0.16); star(g, 6, 7.4 + p, 3); g.fillStyle = c; g.fill(); ink(g, 1.4); g.beginPath(); g.arc(0, 0, 2.6, 0, TAU); g.fillStyle = '#fffbe0'; g.fill(); g.restore(); } for (const [x, y, a] of [[-7, -11, -0.6], [9, -12, 0.5], [2, 13, 2.6]].slice(0, 1 + p)) { g.save(); g.translate(x, y); g.rotate(a); poly(g, [-4.5, -2, 3.5, -2, 5.5, 0, 3.5, 2, -4.5, 2], '#ffcf45', 1.2); g.restore(); } },
+  // Archer Cat: a fan of leaves
   ranger: (g, c, p) => { both(d => { for (let i = 0; i <= 1 + Math.min(1, p); i++) { g.save(); g.scale(d, 1); g.rotate(-0.15 - i * 0.62); g.translate(4, 0); leafAt(g, 15 + p - i * 1.4, 4.6, i % 2 ? shade(c, 0.35) : c); g.restore(); } }); poly(g, [0, 17 + p, -4, 3, 0, 6, 4, 3], '#fff3d6', 1.5); star(g, 4, 5, 1.6, -0.8); g.fillStyle = WHITE; g.fill(); },
-  // Badger: the jaws of a trap
+  // Trapper Cat: the jaws of a trap
   trapper: (g, c, p) => both(d => { g.beginPath(); g.moveTo(-18, d * 3); g.quadraticCurveTo(0, d * 24, 18, d * 3); g.lineCap = 'round'; ink(g, 7.4); ink(g, 4.6, c); const n = 5 + p; for (let i = 0; i < n; i++) { const x = -13 + 26 * i / (n - 1), y = d * (12 - x * x * 0.05); poly(g, [x - 3, y, x, y - d * 8.6, x + 3, y], '#f4f7fa', 1.2); } }),
   // Cat: three claws
   assassin: (g, c, p) => { const n = p > 1 ? 4 : 3; for (let i = 0; i < n; i++) { const m = i - (n - 1) / 2, L = 21 - Math.abs(m) * 3.4, w = 2.3 + p * 0.35; g.save(); g.rotate(0.62); g.translate(m * 9, m * 2); g.beginPath(); g.moveTo(2, -L); g.quadraticCurveTo(w + 1.4, 0, -2.4, L); g.quadraticCurveTo(-w + 0.6, 0, 2, -L); g.lineJoin = 'round'; ink(g, 3.4, '#231c30'); g.fillStyle = c; g.fill(); g.beginPath(); g.moveTo(1.6, -L * 0.8); g.quadraticCurveTo(w * 0.7 + 0.8, 0, -1.4, L * 0.75); g.quadraticCurveTo(0.4, 0, 1.6, -L * 0.8); g.fillStyle = WHITE; g.fill(); g.restore(); } },
-  // Dog: a cross and a little heart
+  // Medic Cat: a cross and a little heart
   medic: (g, c, p) => { for (const [x, y, a] of [[-11.5, -4, -0.5], [-4.4, -12, -0.15], [4.4, -12, 0.15], [11.5, -4, 0.5]]) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 4 + p * 0.3, 5.4 + p * 0.3, 0, 0, TAU); g.fillStyle = c; g.fill(); ink(g, 1.7); g.restore(); } g.beginPath(); g.moveTo(0, -3); g.bezierCurveTo(8, -3, 13, 5, 10, 11); g.bezierCurveTo(8, 15, 3, 12, 0, 12); g.bezierCurveTo(-3, 12, -8, 15, -10, 11); g.bezierCurveTo(-13, 5, -8, -3, 0, -3); g.closePath(); g.fillStyle = c; g.fill(); ink(g, 1.9); g.save(); g.translate(0, 5); plusPath(g, 5.4, 1.7); g.fillStyle = WHITE; g.fill(); g.restore(); for (const [x, y] of [[18, -14], [-18, -13]].slice(0, p)) { g.save(); g.translate(x, y); plusPath(g, 4.6, 1.5); g.fillStyle = WHITE; g.fill(); ink(g, 1.3, shade(c, -0.5)); g.restore(); } },
-  // Rhino: the ground breaks open
+  // Hammer Cat: the ground breaks open
   warden: (g, c, p) => { around(g, 6 + p, (i) => line(g, 2.6, '#4a3a2c', () => { g.moveTo(3, 0); g.lineTo(9, i % 2 ? -2.6 : 2.4); g.lineTo(13, 0.6); g.lineTo(20 + p, i % 2 ? 2.6 : -2); }, c), 0.3); for (const [x, y, s] of [[-13, -11, 4.4], [12, -13, 3.8], [15, 9, 4.2], [-11, 13, 3.4]].slice(0, 2 + p)) { g.save(); g.translate(x, y); poly(g, [-s, s * 0.6, -s * 0.5, -s * 0.8, s * 0.7, -s * 0.6, s, s * 0.7], '#b9a58c', 1.3); g.restore(); } star(g, 7, 7, 3.6); g.fillStyle = '#fff3c4'; g.fill(); },
-  // Rooster: a small sun
+  // Sunbeam Cat: a small sun
   sunweaver: (g, c, p) => { around(g, 10 + p * 2, (i) => poly(g, [i % 2 ? 15 : 21, 0, 10, -2.7, 10, 2.7], i % 2 ? '#fff0a0' : c, 1.2)); g.beginPath(); g.arc(0, 0, 8.6, 0, TAU); g.fillStyle = alpha('#fff6cf', 0.95); g.fill(); ink(g, 2.2, c); },
-  // Rabbit: a drawn spell
+  // Wizard Cat: a drawn spell
   summoner: (g, c, p) => { line(g, 2, c, () => g.arc(0, 0, 17, 0, TAU)); line(g, 1.9, '#f2fffb', () => { const n = p > 1 ? 8 : p ? 7 : 3, skip = p > 1 ? 3 : p ? 2 : 1; for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + i * skip / n * TAU; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 14, Math.sin(a) * 14); } }, shade(c, -0.55)); ball(g, 0, 0, 3.6 + p * 0.6, c, 1.2); if (p) around(g, 4, () => ball(g, 21, 0, 2 + p * 0.4, c, 1.1), 0.785); },
-  // Tortoise: a clock face
+  // Clock Cat: a clock face
   chronomancer: (g, c, p) => { g.beginPath(); g.arc(0, 0, 16, 0, TAU); g.fillStyle = alpha(c, 0.32); g.fill(); line(g, 2.4, c, () => g.arc(0, 0, 16, 0, TAU)); around(g, p ? 12 : 4, (i) => { g.beginPath(); g.moveTo(p && i % 3 ? 12.6 : 10.6, 0); g.lineTo(13.4, 0); ink(g, 2, WHITE); }); line(g, 2.2, WHITE, () => { g.moveTo(0, -10.5); g.lineTo(0, 0); g.lineTo(6.6, 3.4); }, shade(c, -0.6)); if (p > 1) around(g, 4, () => poly(g, [23, 0, 19, -3, 19, 3], c, 1)); },
-  // Pig: money
+  // Banker Cat: money
   refinery: (g, c, p) => { ball(g, 0, 0, 14 + p, c, 2); g.beginPath(); g.arc(0, 0, 10, 0, TAU); ink(g, 1.8, shade(c, -0.4)); star(g, 5, 7, 3, -Math.PI / 2); g.fillStyle = '#fffbe0'; g.fill(); },
   // Heroes
   vance: (g, c, p) => { for (let i = p; i >= 0; i--) both(d => { g.save(); g.scale(d, 1); g.translate(0, i * 5.4 - p * 1.6); g.beginPath(); g.moveTo(0, 16); g.lineTo(18, 3); g.lineTo(18, -3.6); g.lineTo(0, 9); g.closePath(); g.fillStyle = i % 2 ? '#fff3c4' : '#c4343c'; g.fill(); ink(g, 1.6); g.restore(); }); g.save(); g.translate(0, -7); star(g, 5, 13 + p, 5.6, -Math.PI / 2); g.fillStyle = c; g.fill(); ink(g, 1.8); star(g, 5, 7.4, 3.3, -Math.PI / 2); g.fillStyle = '#fff8d8'; g.fill(); g.restore(); },

@@ -102,6 +102,15 @@ check('All 21 towers × 3 paths × 5 tiers (315 upgrades) apply real mutations',
 });
 
 // 2b. The texts are promises: every number in an upgrade text is read and compared with what the upgrade changes
+check('One animal: every fighter is a cat, and no text names another one', () => {
+  for (const d of Object.values(TOWER_DEFS)) { assert.match(d.name, / Cat$/, `${d.id} is not a cat`); assert.ok(d.name.startsWith(d.short.replace(/s$/, '')), d.id); }
+  const other = /\b(fox|hedgehog|bear|penguin|owl|beaver|lizard|pig|sheep|otter|frog|lion|goose|geese|deer|badger|dog|rhino|rooster|rabbit|tortoise|quill|crow|wolf|eagle|animal)s?\b/i, found = [];
+  const walk = (v, at) => { if (typeof v === 'string') { if (/[ A-Z]/.test(v) && other.test(v)) found.push(`${at}: ${v}`); } else if (v && typeof v === 'object') for (const [q, x] of Object.entries(v)) walk(x, `${at}.${q}`); };
+  for (const [name, data] of Object.entries({ TOWER_DEFS, HERO_DEFS, ENEMY_DEFS, BOSS_DEFS, GAME_MODES })) walk(data, name);
+  for (let n = 1; n <= 60; n++) walk(getRoundHint(n), `round ${n}`);
+  assert.deepEqual(found, []);
+});
+
 check('Every number in all 315 upgrade texts matches the code', () => {
   const st = createMatchState({ mapId: 'sunlit_gate', modeId: 'standard', heroId: 'vance' }, null);
   const pct = v => v / 100;
@@ -110,13 +119,13 @@ check('Every number in all 315 upgrade texts matches the code', () => {
     [/Every (\d)(?:nd|rd) volley(?= adds)/, a => a.special.every], [/adds a cannonball that does (\d+) times/, a => (a.special.count === 1 ? a.special.mult : NaN)], [/adds two cannonballs that do (\d+) times/, a => (a.special.count === 2 ? a.special.mult : NaN)],
     [/the damage and bursts? (\d+) wide/, a => a.special.splash],
     // Neighbours first, because they share words with the tower's own numbers
-    [/nearby Pigs earn (\d+)% more/i, a => a.mintAura, pct], [/recharge in (\d+)% less time/, a => 1 - a.auraCdMult, pct],
+    [/nearby Banker Cats earn (\d+)% more/i, a => a.mintAura, pct], [/recharge in (\d+)% less time/, a => 1 - a.auraCdMult, pct],
     [/Every 7s it throws a tonic to a nearby tower: (\d+)% more damage/, a => a.tonic.dmg, pct], [/ and (\d+)% more speed for 12s/, a => (a.tonic.cd === 7 && a.tonic.dur === 12 ? a.tonic.speed : NaN), pct],
     [/Towers? near|(?:Nearby towers|and) fire (\d+)% faster/i, a => a.auraSpeed, pct], [/Nearby towers(?: see stealth)? do (\d+)% more damage|(?<=fire \d+% faster(?:,| and) |^\W*(?:and|,) )do (\d+)% more damage/i, a => a.auraDmg, pct],
     [/does (\d+)% more damage to bosses/, a => a.globalBossDmg, pct], [/, fire (\d+)% faster/, a => a.auraSpeed, pct], [/(?:Nearby towers|,| and)+ do (\d+)% more damage(?! to)/, (a, b) => a.auraDmg || a.summonPower / b.summonPower - 1, pct],
     [/(?:towers|and|,) reach (\d+) further/, a => a.auraRange], [/ignore (\d+)% more armor/, a => a.auraArmor, pct], [/hit (\d+) more enemies(?: a shot|\.)/, a => a.auraPierce],
     [/nearby towers fly (\d+)% faster/, a => a.auraProjSpeed - 0, pct],
-    [/pgrades (?:of nearby towers )?cost (\d+)% less/, a => a.auraDiscount, pct], [/all Owls shoot (\d+)% faster/, a => a.kindSpeed, pct],
+    [/pgrades (?:of nearby towers )?cost (\d+)% less/, a => a.auraDiscount, pct], [/all Sniper Cats shoot (\d+)% faster/, a => a.kindSpeed, pct],
     // Gold
     [/every kill on the map pays (\d+)% more/, a => a.globalGoldMult, pct], [/every kill in its range pays (\d+)% more/, a => a.harvesterBonus, pct],
     [/(?:kills in range|, kills) pay (\d+)% more/i, a => a.auraGold || a.harvesterBonus, pct],
@@ -167,7 +176,7 @@ check('Every number in all 315 upgrade texts matches the code', () => {
     [/(?<!towers )(?:Fires|shoot) (\d+)% faster/, (a, b) => a.rate / b.rate - 1, pct],
     [/Fires (\d+) quick shots|Shoots (\d+) quick arrows/, a => a.burst], [/\+(\d+) range/, (a, b) => a.range - b.range], [/range grows to (\d+)/, a => a.range],
     [/Pierces (\d+) more/i, (a, b) => a.pierce - b.pierce], [/Hits (\d+) more enemies/i, (a, b) => a.pierce - b.pierce], [/go(?:es)? through (\d+) enemies/, a => a.pierce],
-    [/(\d+) quills at a time/, a => a.quills], [/Holds 2 enemies at a time with (\d+) beams/, a => a.multiShot],
+    [/(\d+) needles at a time/, a => a.quills], [/Holds 2 enemies at a time with (\d+) beams/, a => a.multiShot],
     [/Breathes (\d+) flames/, a => a.multiShot + 1], [/(\d+) (?:bolts|arrows|blades|icicles|orbs|shots|beams)(?: at a time)?(?=[ ,.])/, a => a.multiShot],
     [/bounces? to (\d+) more enemies/, a => a.ricochet], [/bounces? (\d+) times/, a => a.ricochet], [/(?:split|break) into (\d+) splinters/, a => a.splitDarts],
     [/burst into (\d+) bomblets|(\d+) bomblets/, a => a.clusterCount], [/(?:Bolts|Rockets|Arrows) (?:bounce .*? and )?fly (\d+)% faster|and fly (\d+)% faster/, (a, b) => a.projSpeed / b.projSpeed - 1, pct],
@@ -542,7 +551,7 @@ check('Gunboat needs water: right on 9 maps, refused on 3, and it is the only on
   }
   assert.deepEqual(dry.sort(), ['aether_circuit', 'crown_eclipse', 'obsidian_caldera']);
   const st = createMatchState({ mapId: 'amber_bridge', modeId: 'spec_ops', heroId: 'vance' }, null);
-  assert.equal(towerAvailability(st, 'refinery').ok, false, 'Special Ops has no Pig');
+  assert.equal(towerAvailability(st, 'refinery').ok, false, 'Special Ops has no Banker Cat');
   assert.equal(canPlaceUnit(st, 'marksman', 480, 420).reason, 'Not on water');
 });
 
@@ -571,7 +580,7 @@ check('Pilot: loops round its runway, shoots from the plane, keeps flying when j
   a.run(8);
   const far = a.st.enemies[0];
   assert.ok(Math.hypot(a.tower.flight.x - far.x, a.tower.flight.y - far.y) < 190 && lost(far) > 0, 'Autopilot follows an enemy at the entrance');
-  assert.equal(a.tower.flight.wing.length, 2, 'Two geese fly beside it');
+  assert.equal(a.tower.flight.wing.length, 2, 'Two planes fly beside it');
 
   const b = range('pilot', [0, 1, 0]); b.tower.rate = 0.0001; b.tower.cd = 1e9;
   const ground = [], air = b.dummy({}, 'wisp_air');
@@ -582,11 +591,11 @@ check('Pilot: loops round its runway, shoots from the plane, keeps flying when j
   assert.ok(sellTower(b.st, b.tower, null).ok && b.st.towers.length === 0);
 });
 
-check('Hedgehog, Fox, Otter, Cat and Goose: volleys, rings, lances and side guns', () => {
+check('Needle, Crossbow, Gunboat, Ninja and Pilot Cats: volleys, rings, lances and side guns', () => {
   let r = range('hedgehog'); r.aim(r.dummy());
   const dirs = r.st.projectiles.map(p => Math.atan2(p.vy, p.vx)).sort((a, b) => a - b);
   assert.equal(dirs.length, 8);
-  for (let i = 1; i < 8; i++) assert.ok(Math.abs(dirs[i] - dirs[i - 1] - Math.PI / 4) < 1e-6, 'Quills must fly in every direction');
+  for (let i = 1; i < 8; i++) assert.ok(Math.abs(dirs[i] - dirs[i - 1] - Math.PI / 4) < 1e-6, 'Needles must fly in every direction');
   r = range('hedgehog', [0, 0, 5]); const lane = r.st.geom.lanes[0], all = [];
   for (let d = 10; d < lane.total; d += 20) all.push(r.dummy({ dist: d }));
   r.run(6);
@@ -623,11 +632,11 @@ check('Hedgehog, Fox, Otter, Cat and Goose: volleys, rings, lances and side guns
   r = range('sniper', [5, 0, 0]); r.tower.critChance = 0; e = r.dummy(); const behind = r.dummy(); behind.x = 2 * e.x - r.tower.x; behind.y = 2 * e.y - r.tower.y; r.aim(e);
   assert.ok(Math.abs(lost(behind) - lost(e)) < 1 && lost(behind) > r.tower.dmg - 1, `Titan-Killer goes on through: ${lost(e)} then ${lost(behind)}, its damage is ${r.tower.dmg}`);
   const second = r.add('sniper'); r.tower.tiers = [0, 5, 0]; rebuildTowerStats(r.st, r.tower, null);
-  assert.ok(Math.abs(getEffectiveUnitStats(r.st, second, null).speedMult - 1.22) < 1e-9, 'All Owls are faster');
+  assert.ok(Math.abs(getEffectiveUnitStats(r.st, second, null).speedMult - 1.22) < 1e-9, 'All Sniper Cats are faster');
   r = range('ranger', [0, 0, 3]); r.dummy(); r.run(0.5); assert.equal(r.tower.shotCount, 3);
 });
 
-check('Bear, Penguin, Lizard, Sheep and Rooster: bursts, spikes, storms, beams and meteors', () => {
+check('Rocket, Ice, Fire, Storm and Sunbeam Cats: bursts, spikes, storms, beams and meteors', () => {
   let r = range('artillery', [0, 1, 0]); const bare = r.dummy(), plate = r.dummy({ armor: 8 }), opt = { armoredBonus: r.tower.armoredBonus, armorPierce: 1 };
   damageEnemy(r.st, bare, 100, 'explosive', r.tower, opt); damageEnemy(r.st, plate, 100, 'explosive', r.tower, opt);
   assert.ok(Math.abs(lost(plate) / lost(bare) - 1.45) < 0.01, 'Shaped Charge is for armor');
@@ -655,7 +664,7 @@ check('Bear, Penguin, Lizard, Sheep and Rooster: bursts, spikes, storms, beams a
   assert.ok(Math.abs((1e6 - e.shield) - r.tower.dmg * 2 * 2.2) < 1, 'Shielded enemies are always crit');
 });
 
-check('Beaver, Badger, Rabbit and Deer: kits, walkers, mines, breath and rifts', () => {
+check('Builder, Trapper, Wizard and Archer Cats: kits, walkers, mines, breath and rifts', () => {
   let r = range('engineer', [3, 0, 0]); r.dummy(); r.run(24);
   assert.deepEqual([...new Set(r.st.summons.map(s => s.look))].sort(), ['arc_bot', 'ember_bot', 'frost_bot'], 'Three kinds of turret');
   r = range('engineer', [0, 0, 5]); r.dummy(); r.run(1); const h = r.st.summons.find(s => s.look === 'harvester'), d0 = h.dist; r.run(4);
@@ -691,8 +700,8 @@ check('Helpers: tonic, armor and shot auras, jam protection, cleansing, taxes an
   beside('commander', [0, 4, 0]); assert.ok(jamTower(r.st, r.tower, 4, null)); assert.equal(r.tower.jamTimer, 2, 'Half as long');
   beside('commander', [0, 5, 0]); assert.equal(jamTower(r.st, r.tower, 4, null), false); assert.equal(eff().bossBonus, 0.12);
   beside('engineer', [0, 5, 0]); assert.equal(jamTower(r.st, r.tower, 4, null), false);
-  beside('warden', [0, 2, 0]); r.tower.jamTimer = 9; r.run(4); assert.ok(r.tower.jamTimer > 4, 'The Rhino shortens jams but does not clear them');
-  beside('medic', [0, 0, 0]); r.tower.jamTimer = 9; r.run(3.6); assert.equal(r.tower.jamTimer, 0, 'The Dog does');
+  beside('warden', [0, 2, 0]); r.tower.jamTimer = 9; r.run(4); assert.ok(r.tower.jamTimer > 4, 'The Hammer Cat shortens jams but does not clear them');
+  beside('medic', [0, 0, 0]); r.tower.jamTimer = 9; r.run(3.6); assert.equal(r.tower.jamTimer, 0, 'The Medic Cat does');
   r = range('medic', [0, 0, 5], { at: { x: 355, y: 195 } }); const far = r.add('marksman', [0, 0, 0], { x: 675, y: 205 }); far.jamTimer = 9; const s = r.dummy({ dist: 20, shield: 1000, maxShield: 1000 });
   r.tower.cd = 1e9; r.run(4); assert.ok(far.jamTimer === 0 && s.shield < 700, 'Its light reaches the whole map');
 

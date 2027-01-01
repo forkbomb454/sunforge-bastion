@@ -231,7 +231,7 @@ function drawEnemy(ctx, e, time, selected, unitK) {
   ctx.restore();
 }
 
-/** What keeps a land animal dry on water: an ice floe for the penguin, a raft for the others. */
+/** What keeps a land cat dry on water: an ice floe for the Ice Cat, a raft for the others. */
 function float(ctx, defId, r, time, id) {
   const bob = Math.sin(time * 1.7 + id) * 0.7;
   ctx.save(); ctx.translate(0, r * 0.62 + bob);

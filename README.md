@@ -1,8 +1,8 @@
 # Sunforge: Bastion Protocol
 
-A tower defense game with a crew of animals, for Android phones and computers. It runs fully offline: all art is drawn in code and all sound is synthesised, so there is nothing to download while you play.
+A tower defense game with a crew of cats, for Android phones and computers. It runs fully offline: all art is drawn in code and all sound is synthesised, so there is nothing to download while you play.
 
-**[Play in the browser](https://forkbomb454.github.io/sunforge-bastion/)** · **[Get the Android app](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-android.apk)** (3.3.0, under 1 MB) · **[Get the computer version](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-pc.html)** (one file)
+**[Play in the browser](https://forkbomb454.github.io/sunforge-bastion/)** · **[Get the Android app](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-android.apk)** (3.4.0, under 1 MB) · **[Get the computer version](https://forkbomb454.github.io/sunforge-bastion/dist/sunforge-bastion-pc.html)** (one file)
 
 ![A battle in Sunlit Gate](docs/screens/battle.jpg)
 
@@ -13,13 +13,13 @@ Enemies walk the road to your core. Each one that gets through costs you lives.
 1. **Build.** Drag a tower onto the field and let go. It floats above your finger so you can see where it lands.
 2. **Start the round.** Kills and finished rounds pay gold.
 3. **Upgrade.** Every tower has three paths of five tiers. One path can go all the way, a second only to tier 2, and the third stays closed. A finished tower can ascend three more times.
-4. **Level up.** Finished rounds earn XP. Your own level brings new animals. Each animal's XP opens its upgrades on the Towers screen, and an opened upgrade stays open.
-5. **Look ahead.** Tap the round number to see the next ten rounds. Explosives and poison deal with armor, the Sheep with shields, and stealth needs someone who can see it.
+4. **Level up.** Finished rounds earn XP. Your own level brings new cats. Each cat's XP opens its upgrades on the Towers screen, and an opened upgrade stays open.
+5. **Look ahead.** Tap the round number to see the next ten rounds. A round that brings something new says so before it starts. Explosives and poison deal with armor, the Storm Cat with shields, and stealth needs someone who can see it.
 6. **Use everything.** Your hero has three abilities, and every map has a device of its own, such as an avalanche or a bell.
 
 Enemies come in layers. Break a shell and the faster ones inside spill out; a big enough hit goes straight through to the next layer.
 
-There are 21 animals with 315 upgrades, 8 heroes, 28 enemies, 5 bosses, 12 maps and 8 sets of rules, plus a new challenge every day and every week.
+There are 21 cats with 315 upgrades, 8 heroes (cats too), 28 enemies, 5 bosses, 12 maps and 8 sets of rules, plus a new challenge every day and every week.
 
 ![Choosing a battle](docs/screens/play.jpg)
 

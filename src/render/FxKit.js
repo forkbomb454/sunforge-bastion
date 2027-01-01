@@ -56,6 +56,7 @@ export const S = {
   plus: (c) => sprite(`plus:${c}`, 8, (g) => { g.beginPath(); g.moveTo(-5, 0); g.lineTo(5, 0); g.moveTo(0, -5); g.lineTo(0, 5); g.lineCap = 'round'; ink(g, 5, shade(c, -0.5)); ink(g, 2.8, '#ffffff'); }),
   bubble: (c) => sprite(`bubble:${c}`, 8, (g) => { g.beginPath(); g.arc(0, 0, 5.4, 0, TAU); g.fillStyle = alpha(c, 0.42); g.fill(); ink(g, 1.5, c); g.beginPath(); g.arc(-1.8, -1.9, 1.3, 0, TAU); g.fillStyle = '#ffffff'; g.fill(); }),
   coin: (c) => sprite(`coinbit:${c}`, 9, (g) => { ball(g, 0, 0, 6.6, c, 1.5); g.beginPath(); g.arc(0, 0, 4.1, 0, TAU); ink(g, 1.1, shade(c, -0.4)); star(g, 5, 2.8, 1.2, -Math.PI / 2); g.fillStyle = '#fffbe0'; g.fill(); }),
+  paw: (c) => sprite(`paw:${c}`, 9, (g) => { const pads = [[0, 2.6, 3.9, 3.1], [-5, -1.4, 1.7, 2.2], [-1.9, -4.5, 1.7, 2.3], [1.9, -4.5, 1.7, 2.3], [5, -1.4, 1.7, 2.2]]; for (const w of [1.5, 0]) for (const [x, y, rx, ry] of pads) { g.beginPath(); g.ellipse(x, y, rx + w, ry + w, 0, 0, TAU); g.fillStyle = w ? shade(c, -0.55) : shade(c, 0.45); g.fill(); } }),
   chevUp: (c) => sprite(`chevup:${c}`, 9, (g) => { g.beginPath(); g.moveTo(-6, 4); g.lineTo(0, -3); g.lineTo(6, 4); ink(g, 5.4); ink(g, 3.2, shade(c, 0.35)); })
 };
 

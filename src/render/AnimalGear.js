@@ -1,4 +1,4 @@
-// What the animals wear and carry: hats, coats, things on their backs, and one weapon per trade.
+// What the cats wear and carry: hats, coats, things on their backs, and one weapon per trade.
 
 import { shade, alpha, gem, glow, blit, OUTLINE } from './SpriteKit.js';
 import { P, E, R, starPath, paint, mark, line, cord, both, CREAM, WHITE, GOLD, STEEL, DARK, ORANGE } from './AnimalArt.js';
@@ -112,7 +112,7 @@ export const GUNS = {
     paws(g, c, [-1, 3], [9, 3.5]);
   },
   hedgehog(g, c) {
-    // A handful of quills, bigger and hotter as it learns
+    // A handful of needles, bigger and hotter as it learns
     const n = 1 + Math.min(4, c.top), col = c.t[1] >= 3 ? ORANGE : c.t[2] >= 3 ? ICE : CREAM;
     for (let i = 0; i < n; i++) { g.save(); g.rotate((i - (n - 1) / 2) * 0.3); paint(g, `M4,-1.7 L${17 + c.top * 1.5},0 L4,1.700Z`, col, 1.3); mark(g, `M${11 + c.top},-0.9 L${17 + c.top * 1.5},0 L${11 + c.top},0.900Z`, '#5b3420'); g.restore(); }
     paws(g, c, [4, 0.5]);

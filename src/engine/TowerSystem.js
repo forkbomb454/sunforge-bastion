@@ -133,6 +133,7 @@ export function placeTower(state, defId, x, y, saveMgr) {
   evaluateSynergies(state, saveMgr);
   addFx(state, 'dust', x, y + 8, 34, '#fff3d6', 0.5);
   addRing(state, x, y, 36, '#f5cb3b', 0.35);
+  addFx(state, 'paws', x, y + 10, 30, TOWER_DEFS[defId].accent, 1.1);
   state.events.push({ type: 'place', defId, x });
   return { ok: true, tower };
 }
@@ -582,7 +583,7 @@ export function updateTowers(state, dt, grid, saveMgr) {
     }
 
     if (volley) {
-      // Wound up, the Fox fires faster and faster for as long as something is in range
+      // Wound up, the Crossbow Cat fires faster and faster for as long as something is in range
       if (t.spoolMax) t.spin = Math.min(1, t.spin + 0.05);
       t.cd = 1 / Math.max(0.1, eff.rate * (1 + t.spoolMax * (t.spin || 0)));
       t.burstLeft = t.burst - 1;
@@ -686,7 +687,7 @@ export function updateIngots(state, dt) {
   }
 }
 
-/** Extra gold a vault puts in each wave on top of what the Pig earns. */
+/** Extra gold a vault puts in each wave on top of what the Banker Cat earns. */
 const VAULT_DEPOSIT = 85;
 
 /** Gold this tower brings in when a wave is cleared. */

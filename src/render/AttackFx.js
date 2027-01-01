@@ -260,7 +260,7 @@ export function drawOwnBeam(ctx, b, own, state, view) {
     return true;
   }
   if (b.chain) {
-    // Sheep: thick, woolly static. Eagle: thin, fast sky lightning with a gold heart
+    // Storm Cat: thick, woolly static. Zephyr: thin, fast sky lightning with a gold heart
     const eagle = s.id === 'zephyr', w = Math.min(eagle ? 3.4 : 3.8, b.width * grow * (eagle ? 0.8 : 1));
     boltPath(ctx, b.x1, b.y1, b.x2, b.y2, seed); strokeBolt(ctx, w, eagle ? (hop % 2 ? '#ffe14f' : s.c) : s.c, a);
     if (rich && hop < 2 + s.p) {
@@ -310,7 +310,7 @@ export function drawOwnBeam(ctx, b, own, state, view) {
   const cold = s.id === 'cryomancer' || s.id === 'lyra';
   line(w * 3.4, s.c, a * 0.26); line(w * 1.7, s.c, a * 0.9); line(Math.max(1.4, w * 0.7), '#ffffff', a);
   if (rich) {
-    // Icicles, quills or chevrons fly along the line, so that it is clear whose it is
+    // Icicles, needles or chevrons fly along the line, so that it is clear whose it is
     const n = Math.min(7, 2 + Math.floor(len / 130)), run = Math.atan2(dy, dx), pic = cold ? S.ice() : s.id === 'sniper' ? null : shotPicture(s);
     if (pic) for (let i = 0; i < n; i++) { const q = (now * 3 + i / n) % 1; put(ctx, pic, sx + (b.x2 - sx) * q, sy + (b.y2 - sy) * q, 0.9 + s.p * 0.14, run, a); }
     else { ctx.strokeStyle = '#ffffff'; for (let i = 0; i < 5; i++) { const d = 50 + i * 60; if (d > len) break; ctx.globalAlpha = a * 0.7; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(sx + ux * d, sy + uy * d, 4, 14, run, 0, TAU); ctx.stroke(); } }
@@ -324,7 +324,7 @@ export function drawPulse(ctx, r, s, view) {
   const t = clamp01(1 - r.life / r.maxLife), R = r.r * (0.25 + 0.75 * easeOut(t)), a = 1 - t * t, rich = view.quality !== 'low', calm = isCalm();
   if (s.id === 'warden') {
     // The hammer: cracks run out through the ground, stones jump
-    // Each crack is a wedge: wide near the hammer, closed at its end, with one lit edge. It starts well outside the rhino.
+    // Each crack is a wedge: wide near the hammer, closed at its end, with one lit edge. It starts well outside the Hammer Cat.
     const n = 5 + s.p * 2, from = 30;
     if (R > from + 14) {
       ctx.lineJoin = 'round'; ctx.beginPath();
@@ -349,13 +349,13 @@ export function drawPulse(ctx, r, s, view) {
     return;
   }
   if (s.id === 'medic') {
-    // The dog's clean light: a soft ring with crosses drifting outwards
+    // The Medic Cat's clean light: a soft ring with crosses drifting outwards
     shockwave(ctx, r.x, r.y, r.r, Math.max(0.02, t), s.c, 3.4 + s.p);
     const n = rich ? 8 + s.p * 2 : 5;
     for (let i = 0; i < n; i++) { const q = i / n * TAU + (calm ? 0 : t * 0.5); put(ctx, S.plus(s.c), r.x + Math.cos(q) * R * (i % 2 ? 0.94 : 0.62), r.y + Math.sin(q) * R * (i % 2 ? 0.94 : 0.62), 0.95 + s.p * 0.18, 0, a); }
     return;
   }
-  // Time: a dial opens. The tortoise's hands sweep forward, Malakor's sand circle turns back
+  // Time: a dial opens. The Clock Cat's hands sweep forward, Malakor's sand circle turns back
   const elephant = s.id === 'malakor', turn = calm ? 0 : (elephant ? -1 : 1) * t * 1.6, n = rich ? 12 : 6;
   ctx.lineCap = 'round'; ctx.globalAlpha = a; ctx.strokeStyle = s.c; ctx.lineWidth = 3 + s.p; ctx.beginPath(); ctx.arc(r.x, r.y, R, 0, TAU); ctx.stroke();
   ctx.beginPath(); for (let i = 0; i < n; i++) { const q = i / n * TAU + turn, inner = i % 3 ? 0.9 : 0.82; ctx.moveTo(r.x + Math.cos(q) * R * inner, r.y + Math.sin(q) * R * inner); ctx.lineTo(r.x + Math.cos(q) * R * 0.97, r.y + Math.sin(q) * R * 0.97); }
@@ -373,7 +373,7 @@ export function drawPulse(ctx, r, s, view) {
 
 // ---------- Abilities, special shots and signature attacks ----------
 /**
- * What an ability looks like where it is called. The pictures are the animal's own, so no two look alike.
+ * What an ability looks like where it is called. The pictures are the cat's own, so no two look alike.
  * spray: its shots fan out. launch: its shots go up into the sky. rise: its marks climb. coins: money fountains up. wave: its marks ride a wide ring.
  */
 const CALLS = {
@@ -446,7 +446,7 @@ function special(ctx, c, s, x, y, t, a, rich, K) {
 }
 
 // ---------- States that last: surge, storm, overclock and tonic ----------
-/** Drawn in the unit's own space, under the animal. */
+/** Drawn in the unit's own space, under the cat. */
 export function drawStates(ctx, u, view) {
   const r = u.radius * view.unitK, time = isCalm() ? 0 : view.time, rich = view.quality !== 'low', s = styleOf(u);
   if (u.tonicTimer > 0) {
@@ -459,13 +459,13 @@ export function drawStates(ctx, u, view) {
     put(ctx, sprite('state:gear', 30, (g) => { g.beginPath(); for (let i = 0; i < 48; i++) { const a = i / 48 * TAU, q = i % 4 < 2 ? 28 : 24; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); g.moveTo(20.5, 0); g.arc(0, 0, 20.5, 0, TAU, true); g.fillStyle = 'rgba(255,181,46,0.85)'; g.fill(); ink(g, 1.4, '#8a4f08'); }), 0, 4, r * 1.5 / 28, time * 2.4, 0.9);
   }
   if (u.surgeTimer > 0 || u.stormTimer > 0) {
-    // Surge: the animal's own shots circle it, ready to go
+    // Surge: the cat's own shots circle it, ready to go
     const c = s?.c || '#ff8a5a', shot = s && (shotPicture(s) || hitPicture(s)), n = u.stormTimer > 0 ? 7 : 4, own = !!shotPicture(s);
     put(ctx, glow(c), 0, 0, r * 2.2 / 16, 0, 0.6);
     for (let i = 0; i < n; i++) { const a = time * (u.stormTimer > 0 ? 6 : 4) + i / n * TAU; put(ctx, shot, Math.cos(a) * r * 1.6, 4 + Math.sin(a) * r * 1.05, (own ? 0.78 : 0.34) * view.unitK, own ? a + Math.PI / 2 : 0, 0.95); }
   }
 }
-/** The lion does not shoot: its call rolls over the towers it leads while enemies are about. */
+/** The Captain Cat does not shoot: its call rolls over the towers it leads while enemies are about. */
 export function drawCall(ctx, u, view) {
   const s = styleOf(u), p = (view.time * 0.42 + u.id * 0.27) % 1;
   if (!s || p > 0.42) return;

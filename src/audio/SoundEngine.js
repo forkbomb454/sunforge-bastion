@@ -199,7 +199,7 @@ export class SoundEngine {
     if (tier >= 5) this.play('punch', 0.16 * calm, { x: ev.x, gap: 170 });
   }
 
-  /** An ability: its ground note first, then the animal itself, a few times in quick succession. */
+  /** An ability: its ground note first, then the cat itself, a few times in quick succession. */
   call(id) {
     const c = CALLS[id];
     if (!c) { this.play('ability', 0.6, { gap: 80 }); return; }

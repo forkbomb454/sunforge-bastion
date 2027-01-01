@@ -44,7 +44,7 @@ export function sprite(key, half, paint) {
 
 let bench = null;
 /**
- * Like sprite(), but keeps only the painted part. The animals leave most of their square empty,
+ * Like sprite(), but keeps only the painted part. The cats leave most of their square empty,
  * and copying empty pixels every frame costs as much as copying full ones.
  */
 export function cutout(key, half, paint) {

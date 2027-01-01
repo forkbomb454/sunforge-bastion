@@ -135,7 +135,7 @@ const ORB = {
 const TRAIL = { explosive: '#ffb15a', cryo: '#8fe6ff', voltaic: '#ffe14f', arcane: '#69f0c8', thermal: '#ff8a2e' };
 
 /**
- * What drifts behind each animal's shots. bit: picture, n: how many at full strength, fall: how far they scatter.
+ * What drifts behind each cat's shots. bit: picture, n: how many at full strength, fall: how far they scatter.
  * Without an entry the streak alone has to do.
  */
 const WAKE = {
@@ -280,7 +280,11 @@ const FX = {
     ctx.restore(); put(ctx, S.spark4(f.color), f.x, f.y, 1.5 * (1 - t), f.seed, 1 - t);
   },
   dust(ctx, f, t) { for (let i = 0; i < 9; i++) { const a = i * 0.698 + f.seed, d = f.r * (0.35 + 0.75 * easeOut(t)); put(ctx, S.puff(f.color), f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.62, (f.r / 44) * (0.6 + t * 0.6), a, (1 - t) * 0.85); } },
+  // Paw prints: a new cat walks in and leaves its tracks, a stronger one stamps them all around
+  paws(ctx, f, t) { for (let i = 0; i < 5; i++) { const q = clamp01(t * 2.4 - i * 0.26); if (q > 0) put(ctx, S.paw(f.color), f.x - f.r * 1.15 + i * f.r * 0.5, f.y + (i % 2 ? 5 : -4), (f.r / 34) * (1.5 - 0.5 * easeOut(q)), 1.45, Math.min(1, q * 3) * clamp01((1 - t) * 2.6)); } },
   level(ctx, f, t) {
+    const steps = f.r > 32 ? 8 : 6;
+    for (let i = 0; i < steps; i++) { const a = i / steps * TAU + f.seed, d = f.r * (0.55 + 0.75 * easeOut(t)), q = clamp01(t * 3 - i * 0.09); put(ctx, S.paw(f.color), f.x + Math.cos(a) * d, f.y + Math.sin(a) * d * 0.8, (f.r / 44) * (1.45 - 0.45 * easeOut(q)), a + 1.57, q * clamp01((1 - t) * 2.2)); }
     ctx.save(); ctx.globalAlpha = 1 - t; ctx.beginPath(); ctx.ellipse(f.x, f.y + 6, f.r * (0.6 + t * 0.6), f.r * (0.32 + t * 0.32), 0, 0, TAU); ink(ctx, 5 * (1 - t) + 1, f.color); ctx.restore();
     put(ctx, S.pillar(f.color), f.x, f.y - 18, f.r / 26, 0, Math.sin(t * Math.PI) * 0.75);
     for (let i = 0; i < 3; i++) { const q = clamp01(t * 1.35 - i * 0.16); if (q > 0 && q < 1) put(ctx, S.chevUp(f.color), f.x + (i - 1) * 13, f.y + 4 - q * 44, 1.05, 0, Math.sin(q * Math.PI)); }

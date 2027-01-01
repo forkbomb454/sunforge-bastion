@@ -9,7 +9,7 @@ import { RELIC_DEFS, TOWER_LEVELS } from '../data/progression.js';
 import { ENEMY_DEFS } from '../data/enemies.js';
 import { BOSS_DEFS } from '../data/bosses.js';
 import { getTowerBaseCost, getUpgradeCost } from '../engine/GameState.js';
-import { getWavePreview } from '../engine/WaveDirector.js';
+import { getWavePreview, getRoundHint } from '../engine/WaveDirector.js';
 import { getActiveBossHUD } from '../engine/BossSystem.js';
 import { TARGET_MODES, ABILITY_META, canUpgradePath, canPlaceUnit, canAscendTower, towerAvailability, getAscendCost, getSellRefund } from '../engine/TowerSystem.js';
 import { getHeroDeployCost, getHeroGoldLevelCost } from '../engine/HeroSystem.js';
@@ -46,7 +46,7 @@ export class HudUI {
     const ids = [
       'hudRoot', 'hudLives', 'hudWard', 'hudGold', 'hudWave', 'btnRelicDraft',
       'btnSpeed', 'btnSendWave', 'btnPause',
-      'bossBarWrap', 'placeBanner', 'toastBanner', 'announcer', 'leakFlash',
+      'bossBarWrap', 'placeBanner', 'toastBanner', 'roundHint', 'announcer', 'leakFlash',
       'abilityDock', 'mapMechDock', 'sidebarBody', 'unitPanel',
       'waveOverlay', 'relicOverlay', 'pauseOverlay', 'endOverlay', 'menuToast'
     ];
@@ -181,6 +181,7 @@ export class HudUI {
     this.updateReadouts(state, lang);
     this.updateWaveProgress(state, lang);
     this.updatePlacement(state, placement, lang);
+    this.updateRoundHint(state, placement);
     this.updateBossBar(state);
     this.updateDocks(state);
 
@@ -271,6 +272,17 @@ export class HudUI {
     setText(btn.querySelector('.wave-left'), tr(lang, `${left} left`, `متبقي ${left}`));
     const fill = btn.querySelector('.wave-fill'), width = `${Math.round((1 - left / this.waveMost) * 100)}%`;
     if (fill && fill.style.width !== width) fill.style.width = width;
+  }
+
+  /** One sentence before a round that brings something new. It stays for the first seconds of that round. */
+  updateRoundHint(state, placement) {
+    const el = this.els.roundHint, n = state.wave + (state.waveActive ? 0 : 1), m = state.mode;
+    if (!el) return;
+    const text = m.bossRush || m.randomized || n > m.targetWave || state.gameOver || state.victory ? '' : getRoundHint(n);
+    if (state.waveActive !== this.hintLive) { this.hintLive = state.waveActive; this.hintUntil = performance.now() + 4500; }
+    const on = !!text && !placement?.active && (!state.waveActive || performance.now() < this.hintUntil);
+    if (on) setText(el, text);
+    el.classList.toggle('show', on);
   }
 
   /** Drop-and-Lock controls. Hidden while a finger is carrying the unit: letting go is the confirmation. */
@@ -601,7 +613,7 @@ export class HudUI {
       id: 'wave-intel-modal', title: this.t('Coming up'),
       close: `<button class="btn icon-btn" id="btnCloseWaveIntel" data-testid="btn-close-intel" aria-label="${this.t('Close')}">${ICON.close}</button>`,
       body: `<div>${getWavePreview(state, 10).map(r => `
-        <div class="wave-row ${r.bossName ? 'boss' : ''}"><strong>${r.wave}</strong><div class="foes">${this.foes(r)}</div>${r.bossName || r.tags.length ? `<small>${[r.bossName, ...r.tags.map(x => this.t(x))].filter(Boolean).join(', ')}</small>` : ''}</div>`).join('')}</div>`,
+        <div class="wave-row ${r.bossName ? 'boss' : ''}"><strong>${r.wave}</strong><div class="foes">${this.foes(r)}</div>${r.bossName || r.tags.length ? `<small>${[r.bossName, ...r.tags.map(x => this.t(x))].filter(Boolean).join(', ')}</small>` : ''}${r.hint ? `<small class="wave-hint">${r.hint}</small>` : ''}</div>`).join('')}</div>`,
       on: { '#btnCloseWaveIntel': () => this.hideWaveIntel() }
     });
   }

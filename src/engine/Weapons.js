@@ -61,7 +61,7 @@ export function getEffectiveUnitStats(state, unit, saveMgr) {
   if (hasRelic(state, 'relic_haste')) cdMult *= 0.82;
   if (hasRelic(state, 'relic_crit') && unit.tiers && Math.max(...unit.tiers) >= 3) canStealth = true;
 
-  // Sniper Owl, Rapid Rifle tier 5: every lost life makes it faster
+  // Sniper Cat, Rapid Rifle tier 5: every lost life makes it faster
   if (unit.defId === 'sniper' && unit.tiers?.[2] >= 5) speedMult += (1 - state.lives / Math.max(1, state.maxLives)) * 1.2;
 
   if (unit.surgeTimer > 0) speedMult *= unit.surgeMult || 2;
@@ -309,7 +309,7 @@ function volley(state, unit, target, eff, opts, grid, saveMgr, from, sp) {
     return;
   }
 
-  // Hits at once: the Owl, the Cat, Vespera
+  // Hits at once: the Sniper Cat, the Cat, Vespera
   if (unit.isHitscan) {
     const swift = unit.defId === 'assassin' || unit.defId === 'vespera';
     state.beams.push({ x1: x, y1: y, x2: target.x, y2: target.y, color: swift ? '#56f0d8' : '#ffe169', width: 2.2, chain: false, life: 0.13 });
@@ -515,7 +515,7 @@ const HELPERS = {
   hawk: { dmg: 24, dmgType: 'kinetic', range: 140, rate: 1.15, color: '#c9f25c', flying: true },
   turret_bot: { dmg: 20, dmgType: 'voltaic', range: 112, rate: 1.85, color: '#ffe169' }
 };
-/** The three kits of the Builder Beaver. */
+/** The three kits of the Builder Builder Cat. */
 const KITS = [
   { look: 'frost_bot', dmgType: 'cryo', color: '#8ce6ff', slowFactor: 0.35 },
   { look: 'arc_bot', dmgType: 'voltaic', color: '#ffe169', jumps: 2 },
