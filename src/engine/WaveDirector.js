@@ -47,7 +47,7 @@ function drawRound(n, rng) {
     groups.push([pick.id, Math.max(count, n < 6 ? 3 : 1), gap, at]);
     at += 4;
   }
-  if (n % 10 === 0) groups.push([n >= 30 ? 'citadel_ram' : 'war_zeppelin', 1, 0, at, 'a']);
+  if (n % 10 === 0 && n >= 30) groups.push(['war_zeppelin', 1, 0, at, 'a']);
   return groups;
 }
 

@@ -324,7 +324,7 @@ export function applyStatus(enemy, opts, saveMgr) {
       enemy.slowFactor = Math.max(enemy.slowFactor, opts.bossChill ? 0.45 : STATUS_RULES.freeze.bossChillFactor);
       enemy.slowTimer = Math.max(enemy.slowTimer, opts.freezeDur * 1.15);
     } else if (enemy.stunImmTimer <= 0) {
-      // Ice needs a moment before it takes hold again, or one Penguin could stop a round for good. A longer freeze always lands.
+      // Ice needs a moment before it takes hold again, or one Ice Cat could stop a round for good. A longer freeze always lands.
       const hold = opts.freezeDur * durMult;
       if (!(enemy.thawTimer > 0) || hold > enemy.lastFreeze) {
         enemy.freezeTimer = Math.max(enemy.freezeTimer, hold);

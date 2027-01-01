@@ -31,19 +31,19 @@ export const ROUNDS = [
 
   // ---- 11 to 20: healing, stealth, splitting, heat and heavy plate, then the first boss ----
   /* 11 */ r('first', [['mossling', 20, 0.7, 0]], 'Blight Spores heal as they walk, so finish one before you start on the next.'),
-  /* 12 */ r('first', [['veil_stalker', 8, 1.3, 0, 'a'], ['skitter', 18, 0.45, 9, 'b']], 'Veil Stalkers are hidden, and only a tower that sees stealth can shoot them. Scope Mount gives the Fox that sight.'),
+  /* 12 */ r('first', [['veil_stalker', 8, 1.3, 0, 'a'], ['skitter', 18, 0.45, 9, 'b']], 'Veil Stalkers are hidden, and only a tower that sees stealth can shoot them. Scope Mount gives the Crossbow Cat that sight.'),
   /* 13 */ r('first', [['cluster_pod', 13, 1.05, 0], ['mossling', 14, 0.65, 6]], 'Split Pods burst into three Skitters, so hit them early on the road.'),
   /* 14 */ r('mix', [['glimmer', 22, 0.45, 0], ['wisp_air', 20, 0.5, 6], ['veil_stalker', 11, 0.65, 13, 'a']]), // three kinds of hiding: behind shields, in the air, out of sight
   /* 15 */ r('test', [['bulwark', 25, 0.45, 0], ['cluster_pod', 14, 0.8, 4], ['veil_stalker', 17, 0.5, 11], ['wisp_air', 11, 0.45, 16], ['dartling', 22, 0.22, 21]]), // everything since round 11, with hidden ones in the middle of the crowd
   /* 16 */ r('first', [['ember_brute', 20, 1.05, 0]], 'Fire does nothing to a Magma Fiend, and cold hurts it most.'),
-  /* 17 */ r('first', [['iron_guard', 11, 1.75, 0, 'a'], ['skitter', 34, 0.28, 8, 'b']], 'Ironclads shrug off arrows and quills, so bring rockets or an upgrade that ignores armor.'),
+  /* 17 */ r('first', [['iron_guard', 11, 1.75, 0, 'a'], ['skitter', 34, 0.28, 8, 'b']], 'Ironclads shrug off light shots, so bring rockets or an upgrade that ignores armor.'),
   /* 18 */ r('rush', [['dartling', 34, 0.2, 0], ['wisp_air', 25, 0.32, 5], ['veil_stalker', 22, 0.29, 13], ['dartling', 34, 0.17, 20]]), // speed on the ground, in the air and out of sight
   /* 19 */ r('landmark', [['iron_guard', 13, 1.2, 0], ['mossling', 25, 0.45, 5], ['cluster_pod', 17, 0.7, 11], ['glimmer', 20, 0.35, 17], ['dartling', 28, 0.21, 24]]), // heavy plate in front, healers and runners behind: the hardest round before Kragmor
   /* 20 */ r('boss', [['kragmor', 1, 0, 0, 'a'], ['bulwark', 17, 0.85, 8, 'b'], ['ember_brute', 8, 1.2, 26]], 'Kragmor is slow, heavily armored and jams towers near it, so spread your towers out and use rockets or poison.'),
 
   // ---- 21 to 30: cold, jammers, lightning eaters, healers and the first airship ----
   /* 21 */ r('first', [['frost_husk', 22, 0.85, 0], ['skitter', 42, 0.29, 6]], 'Cold does nothing to a Rime Husk, and fire hurts it most.'),
-  /* 22 */ r('first', [['emp_saboteur', 6, 2.8, 0, 'a'], ['bulwark', 42, 0.39, 6, 'b']], 'EMP Saboteurs jam towers they pass, so aim at them first or keep a Medic Dog near.'),
+  /* 22 */ r('first', [['emp_saboteur', 6, 2.8, 0, 'a'], ['bulwark', 42, 0.39, 6, 'b']], 'EMP Saboteurs jam towers they pass, so aim at them first or keep a Medic Cat near.'),
   /* 23 */ r('first', [['arc_leech', 25, 0.7, 0], ['cluster_pod', 17, 0.8, 7]], 'Lightning barely touches an Arc Leech, and rockets hurt it most.'),
   /* 24 */ r('first', [['sky_hornet', 7, 2, 0, 'a'], ['ember_brute', 22, 0.7, 6, 'b']], 'Brass Hornets are the fastest flyers, so put reach and fast shots near the core.'),
   /* 25 */ r('test', [['iron_guard', 12, 1.2, 0], ['emp_saboteur', 3, 3.5, 5, 'a'], ['arc_leech', 12, 0.75, 9], ['sky_hornet', 5, 1.3, 16], ['veil_stalker', 14, 0.5, 21]]), // plate, jammers, shields and hornets arrive together
